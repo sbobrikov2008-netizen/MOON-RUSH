@@ -6,7 +6,7 @@ internal static class IndustrialPipeRoute
     public static Vector3[] Plan(Terrain terrain, BuildingInstance source, BuildingInstance target,
         ColonyIndustry.Resource cargo, IReadOnlyList<BuildingInstance> buildings)
     {
-        bool conveyor=cargo==ColonyIndustry.Resource.Ore;
+        bool conveyor=ColonyIndustry.IsSolid(cargo);
         Vector3 start = source.transform.TransformPoint(ColonyIndustry.Socket(source.Kind, true, cargo));
         Vector3 end = target.transform.TransformPoint(ColonyIndustry.Socket(target.Kind, false, cargo));
         Vector3 exitDirection = source.transform.right;

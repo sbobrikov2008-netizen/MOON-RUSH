@@ -1,0 +1,28 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c5e014d08412406e8505fa22ada1f8ab, type: 3}
+  m_Name: FuelStorage
+  m_EditorClassIdentifier: Assembly-CSharp::BuildingDefinition
+  kind: 15
+  title: Хранилище ракетного топлива
+  description: Хранит готовое топливо, поступающее по трубе из производственного цеха.
+  inspectionDescription: Хранит готовое топливо, поступающее по трубе из производственного цеха.
+  characteristics: Две горизонтальные цистерны на 120 ед. топлива.
+  thumbnail: {fileID: 2800000, guid: 3879b454b4ea4da8af4555d6039634c9, type: 3}
+  prefab: {fileID: 100000, guid: 24e7e7b0b0914a4982bb22ba1458a6cd, type: 3}
+  footprintRadius: 24
+  maximumSlope: 11
+  maximumRelief: 2.4
+  capacity: 0
+  powerDemandKw: 1.8
+  powerPriority: 8
+  maximumCount: 0

@@ -51,7 +51,7 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
     Material solarZoneMaterial, landingHazardMaterial;
     LandingHazard landingHazard;
     Vector3 hazardCenter = new Vector3(float.PositiveInfinity,0f,0f);
-    bool landingNoticeActive, landingWarningRequested;
+
     const string LandingWarningText = "Не рекомендуется строить рядом с посадочной площадкой. При посадке ракеты возможно повреждение сооружений";
     readonly List<PressureNetwork.Edge> networkEdges = new List<PressureNetwork.Edge>();
     Vector3[] proposedRoute;
@@ -77,7 +77,7 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
     RectTransform inspectionPanel;
     ScrollRect inspectionScroll;
     TextMeshProUGUI inspectionTitle;
-    TextMeshProUGUI inspectionDescription;
+    TextMeshProUGUI inspectionDescription,inspectionPower,inspectionStock,landingHint;
     TextMeshProUGUI inspectionCharacteristics;
     RawImage inspectionImage;
     BuildingInstance inspectedBuilding;
@@ -95,9 +95,6 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
     Quaternion placementFacing, defaultPlacementFacing, lastFootingFacing;
     DockingInsertion plannedInsertion;
     PressureCorridor sampledCorridor;
-    Button solarBreakerButton, surfaceDoorButton;
-    TextMeshProUGUI surfaceDoorLabel;
-    TextMeshProUGUI solarBreakerLabel;
     float nextPowerCheck;
 
     public int TotalHousingCapacity
@@ -600,7 +597,7 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
 
     static bool HasPhysicalDock(BuildingKind kind) => kind == BuildingKind.DockingNode ||
         kind == BuildingKind.AirlockCapsule || kind == BuildingKind.ScienceLab ||
-        kind == BuildingKind.Refinery || kind == BuildingKind.FuelWorks;
+        kind == BuildingKind.Refinery || kind == BuildingKind.FuelWorks || kind==BuildingKind.FuelStorage;
 
     void AddPortCaps(BuildingInstance building)
     {
@@ -675,7 +672,7 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
             ? "Подключения:\n• " + (corridor.First != null ? corridor.First.Definition.title : "Узел сети переходов") +
                 "\n• " + (corridor.Second != null ? corridor.Second.Definition.title : "Узел сети переходов")
             : definition.characteristics?.Trim() ?? string.Empty;
-        removeBuildingButton.gameObject.SetActive(true);
+        removeBuildingButton.gameObject.SetActive(false);
         RefreshInspectionThumbnail();
         if (!inspectionImages.ContainsKey(building) && building.TryGetComponent<LunarLandingPad>(out _))
             StartCoroutine(RenderThumbnail(definition, shot =>
@@ -704,7 +701,7 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
         }
         else inspectionOutline.loop = true;
         inspectionOutline.gameObject.SetActive(true);
-        inspectionPanel.gameObject.SetActive(building.Kind!=BuildingKind.ScienceLab);
+        inspectionPanel.gameObject.SetActive(true);
         RefreshBuildingActions();
         UpdateInspectionScale();
         LayoutRebuilder.ForceRebuildLayoutImmediate(inspectionScroll.content);
@@ -806,17 +803,13 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
         string stock = industry.Stock(inspectedBuilding);
         string details=PowerStatusText(inspectedBuilding);
         if(inspectedBuilding.Kind==BuildingKind.LandingPad) details+=" · автономное питание";
-        inspectionDescription.text=description+"\n\n"+details+
-            $"\nПотребление {inspectedBuilding.RequiredKw:F2} кВт · Получает {inspectedBuilding.ReceivedKw:F2} кВт"+
-            (stock.Length==0?string.Empty:"\n"+stock);
-        bool solar = inspectedBuilding.Kind == BuildingKind.SolarStation;
-        solarBreakerButton.gameObject.SetActive(solar);
-        bool hasDoor = inspectedBuilding.Kind == BuildingKind.AirlockCapsule &&
-            inspectedBuilding.TryGetComponent(out LunarBaseModule capsule) && capsule.SurfaceDoor != null;
-        surfaceDoorButton.gameObject.SetActive(hasDoor);
-        if (hasDoor) surfaceDoorLabel.text = inspectedBuilding.GetComponent<LunarBaseModule>().SurfaceDoorOpen
-            ? "Закрыть наружную дверь" : "Открыть наружную дверь";
-        if (solar) solarBreakerLabel.text = !disabledSolar.Contains(inspectedBuilding) ? "Отключить подачу" : "Включить подачу";
+        inspectionDescription.text=description;
+        string generation=inspectedBuilding.Kind==BuildingKind.SolarStation?
+            $"Выработка {(disabledSolar.Contains(inspectedBuilding)?0f:inspectedBuilding.Definition.solarCapacityKw*CachedSunlight(inspectedBuilding)):F1} кВт\n":"";
+        inspectionPower.text=generation+$"Потребление {inspectedBuilding.RequiredKw:F2} кВт · Получает {inspectedBuilding.ReceivedKw:F2} кВт\n"+details;
+        inspectionStock.text=stock;
+        inspectionStock.gameObject.SetActive(stock.Length>0);
+
     }
 
     void ToggleSurfaceDoor()
@@ -895,7 +888,7 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
                 if (hangar == null || !hangar.isActiveAndEnabled || command == null || !command.isActiveAndEnabled) break;
                 Vector3[] route = SolarPowerCable.Plan(terrain, hangar.transform.position, hangar.transform.rotation,
                     hangar.Definition.footprintRadius, command, placed, powerCables.Values, hangar,
-                    new Vector3(side * 15.94f, .76f, -4.7f), Vector3.right * side, searchLimit: 500);
+                    new Vector3(side * 27.895f, .76f, -11.045f), Vector3.right * side, searchLimit: 500);
                 if (route != null)
                 {
                     powerCables[hangar] = SolarPowerCable.Install(hangar, command, route);
@@ -935,7 +928,7 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
             }
         }
         if (landingHazard != null) landingHazard.gameObject.SetActive(visible);
-        landingWarningRequested=visible && warning;
+        if(landingHint!=null) landingHint.gameObject.SetActive(visible && warning);
     }
 
     BuildingInstance CommandPost()
@@ -1242,6 +1235,11 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
         feedback.enableAutoSizing = true;
         feedback.fontSizeMin = 12f;
         feedback.fontSizeMax = 16f;
+        landingHint=Label(Rect("Landing site warning",canvas.transform,Bottom,Bottom,
+            new Vector2(0f,156f),new Vector2(660f,37f)),LandingWarningText,14,NoticeYellow);
+        landingHint.alignment=TextAlignmentOptions.Center;
+        FitHudText(landingHint,11f,14f);
+        landingHint.gameObject.SetActive(false);
         help.gameObject.SetActive(false);
         CreateInspectionPanel(canvas.transform);
         CreateColonyHud(canvas.transform);
@@ -1289,23 +1287,13 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
         frame.gameObject.AddComponent<LayoutElement>().preferredHeight = 184f;
         inspectionImage = Thumbnail(frame, null);
         inspectionDescription = InspectionText("Purpose", 17, Light);
+        inspectionPower = InspectionText("Electricity", 16, Light);
         RectTransform divider = Rect("Characteristics divider", content, leftTop, leftTop, Vector2.zero, Vector2.zero);
         divider.gameObject.AddComponent<LayoutElement>().preferredHeight = 1f;
         Fill(divider, Card).raycastTarget = false;
         inspectionCharacteristics = InspectionText("Characteristics", 17, Muted);
+        inspectionStock = InspectionText("Resources and operation", 16, Light);
         AddScrollbar(inspectionScroll, inspectionPanel, -56f, viewportHeight - 40f);
-        RectTransform breakerRow = Rect("Solar breaker", content, leftTop, leftTop, Vector2.zero, Vector2.zero);
-        breakerRow.gameObject.AddComponent<LayoutElement>().preferredHeight = 36f;
-        solarBreakerButton = MakeButton(breakerRow, Card, ToggleSolarPower);
-        solarBreakerLabel = Label(Rect("Breaker label", breakerRow, leftTop, leftTop,
-            new Vector2(10f, -5f), new Vector2(310f, 27f)), "Отключить подачу", 17, Light);
-        solarBreakerLabel.raycastTarget = false;
-        RectTransform doorRow = Rect("Surface door",content,leftTop,leftTop,Vector2.zero,Vector2.zero);
-        doorRow.gameObject.AddComponent<LayoutElement>().preferredHeight = 36f;
-        surfaceDoorButton = MakeButton(doorRow,Card,ToggleSurfaceDoor);
-        surfaceDoorLabel = Label(Rect("Surface door label",doorRow,leftTop,leftTop,
-            new Vector2(10f,-5f),new Vector2(310f,27f)), "Открыть наружную дверь",17,Light);
-        surfaceDoorLabel.raycastTarget = false;
         RectTransform removeRow = Rect("Remove corridor row", content, leftTop, leftTop, Vector2.zero, Vector2.zero);
         removeRow.gameObject.AddComponent<LayoutElement>().preferredHeight = 36f;
         removeBuildingButton = MakeButton(removeRow, Card, RemoveInspectedBuilding);

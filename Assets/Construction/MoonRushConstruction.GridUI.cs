@@ -8,7 +8,6 @@ public sealed partial class MoonRushConstruction
     enum NoticeKind { Emergency, Warning, Positive }
     static readonly Color NoticeRed=new Color32(255,125,137,255);
     static readonly Color NoticeYellow=new Color32(255,202,115,255);
-    static readonly Color NoticeGreen=new Color32(128,235,177,255);
 
     sealed class NoticeRow
     {
@@ -22,12 +21,10 @@ public sealed partial class MoonRushConstruction
 
     readonly NoticeRow[] noticeRows=new NoticeRow[3];
     readonly Queue<string> emergencyNotices=new Queue<string>();
-    readonly Queue<(NoticeKind kind,string message)> pendingNotices=new Queue<(NoticeKind,string)>();
-    readonly HashSet<string> postedNotices=new HashSet<string>();
+
     readonly Dictionary<BuildingInstance,BuildingPowerStatus> observedPower=new Dictionary<BuildingInstance,BuildingPowerStatus>();
     readonly List<BuildingInstance> removedPowerSites=new List<BuildingInstance>();
-    readonly List<string> newlyShed=new List<string>(), recovered=new List<string>(), connectedNotices=new List<string>(), disconnectedNotices=new List<string>();
-    bool observedDeficit;
+    readonly List<string> newlyShed=new List<string>(), brokenGrid=new List<string>();
     TextMeshProUGUI gridStatus;
     Image powerBackground;
     readonly List<Image> powerIcon=new List<Image>();
@@ -77,6 +74,7 @@ public sealed partial class MoonRushConstruction
             rect.gameObject.SetActive(false);
         }
         CreateBuildingActions(canvas);
+        CreateMessageHistory(canvas);
     }
 
     void UpdatePowerMeter(ColonyPowerNetwork.Balance balance)
@@ -106,68 +104,58 @@ public sealed partial class MoonRushConstruction
 
     void SyncGridWarnings(ColonyPowerNetwork.Balance balance)
     {
-        bool deficit=balance.Demand-balance.Served>.005f;
-        newlyShed.Clear(); recovered.Clear(); connectedNotices.Clear(); disconnectedNotices.Clear(); removedPowerSites.Clear();
+        newlyShed.Clear(); brokenGrid.Clear(); removedPowerSites.Clear();
         foreach(var item in observedPower)
             if(item.Key==null || !item.Key.isActiveAndEnabled) removedPowerSites.Add(item.Key);
         foreach(var site in removedPowerSites) observedPower.Remove(site);
         foreach(var site in placed)
         {
             if(site==null || !site.isActiveAndEnabled || site.Kind==BuildingKind.LandingPad) continue;
-            bool known=observedPower.TryGetValue(site,out var old);
+            bool wasWorking=observedPower.TryGetValue(site,out var old) && old==BuildingPowerStatus.Powered;
             var state=site.PowerStatus;
             observedPower[site]=state;
-            if(deficit && state==BuildingPowerStatus.Unpowered && (!observedDeficit || !known || old!=state))
-                newlyShed.Add(site.Definition.title);
-            if(known && old==state) continue;
-            if(state==BuildingPowerStatus.Disconnected)
-                disconnectedNotices.Add(site.Definition.title);
-            if(state==BuildingPowerStatus.Powered)
-            {
-                if(known && (old==BuildingPowerStatus.Unpowered || site.RecentlyRestored)) recovered.Add(site.Definition.title);
-                else connectedNotices.Add(site.Definition.title);
-            }
+            if(!wasWorking || state==BuildingPowerStatus.Powered) continue;
+            if(state==BuildingPowerStatus.Unpowered) newlyShed.Add(site.Definition.title);
+            else if(state==BuildingPowerStatus.Disconnected) brokenGrid.Add(site.Definition.title);
+
         }
-        if(newlyShed.Count>0) NotifySites(NoticeKind.Emergency,"Недостаточно электроэнергии. Отключены: ",newlyShed);
-        else if(deficit && !observedDeficit) Notify(NoticeKind.Emergency,"Недостаточно электроэнергии");
-        NotifySites(NoticeKind.Warning,"Не подключены к электросети: ",disconnectedNotices);
-        NotifySites(NoticeKind.Positive,"Электроснабжение восстановлено: ",recovered);
-        NotifySites(NoticeKind.Positive,"Подключены к электросети: ",connectedNotices);
-        observedDeficit=deficit;
+        var clauses=new List<string>(3);
+        if(newlyShed.Count>0) clauses.Add("Недостаточно электроэнергии. Отключены: "+FormatSites(newlyShed));
+        if(brokenGrid.Count>0) clauses.Add("Разрыв электросети. Отключены: "+FormatSites(brokenGrid));
+
+        if(clauses.Count>0) Notify(NoticeKind.Emergency,string.Join("\n",clauses));
     }
 
-    void NotifySites(NoticeKind kind,string prefix,List<string> names)
+    static string FormatSites(List<string> names)
     {
-        if(names.Count==0) return;
         var counts=new Dictionary<string,int>();
         foreach(string name in names)
             counts[name]=counts.TryGetValue(name,out int count)?count+1:1;
-        string page=prefix;
+        var labels=new List<string>(counts.Count);
         foreach(var item in counts)
-        {
-            string entry=item.Key+(item.Value>1?$" ×{item.Value}":"");
-            if(page.Length>prefix.Length && page.Length+entry.Length>132)
-            {
-                Notify(kind,page);
-                page=prefix;
-            }
-            if(page.Length>prefix.Length) page+=", ";
-            page+=entry;
-        }
-        if(page.Length>prefix.Length) Notify(kind,page);
+            labels.Add(item.Key+(item.Value>1?$" ×{item.Value}":""));
+        return string.Join(", ",labels);
     }
 
     void Notify(NoticeKind kind,string message)
     {
-        if(!postedNotices.Add(message)) return;
-        if(kind==NoticeKind.Emergency) emergencyNotices.Enqueue(message);
-        else pendingNotices.Enqueue((kind,message));
+        switch(kind)
+        {
+            case NoticeKind.Emergency:
+                ArchiveNotice(kind,message);
+                emergencyNotices.Enqueue(message.Length<=146?message:
+                    message.Substring(0,Mathf.Max(6,message.LastIndexOf(' ',125)))+"… Полный список в истории");
+                break;
+            case NoticeKind.Warning:
+            case NoticeKind.Positive:
+                // Reserved for a later revision.
+                break;
+        }
     }
 
     void TickHud()
     {
-        if(landingWarningRequested && !landingNoticeActive) Notify(NoticeKind.Warning,LandingWarningText);
-        landingNoticeActive=landingWarningRequested;
+
         if(panel.gameObject.activeSelf)
         {
             catalogFade.alpha=Mathf.MoveTowards(catalogFade.alpha,catalogOpen?1f:0f,Time.unscaledDeltaTime*6.8f);
@@ -179,19 +167,15 @@ public sealed partial class MoonRushConstruction
         {
             if(row.Message!=null && time-row.Started>=5.9f)
             {
-                postedNotices.Remove(row.Message);
                 row.Message=null;
                 row.Rect.gameObject.SetActive(false);
             }
-            if(row.Message==null && (emergencyNotices.Count>0 || pendingNotices.Count>0))
+            if(row.Message==null && emergencyNotices.Count>0)
             {
-                (NoticeKind kind,string message) next=emergencyNotices.Count>0 ?
-                    (NoticeKind.Emergency,emergencyNotices.Dequeue()) : pendingNotices.Dequeue();
-                row.Message=row.Text.text=next.message;
+                row.Message=row.Text.text=emergencyNotices.Dequeue();
                 row.Started=time;
-                row.Icon.text=next.kind==NoticeKind.Positive?"+":"!";
-                row.Icon.color=row.AccentBar.color=next.kind==NoticeKind.Positive?NoticeGreen:
-                    next.kind==NoticeKind.Emergency?NoticeRed:NoticeYellow;
+                row.Icon.text="!";
+                row.Icon.color=row.AccentBar.color=NoticeRed;
                 row.Rect.gameObject.SetActive(true);
             }
         }

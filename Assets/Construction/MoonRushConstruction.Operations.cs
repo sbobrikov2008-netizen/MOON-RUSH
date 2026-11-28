@@ -129,7 +129,7 @@ public sealed partial class MoonRushConstruction
         IReadOnlyList<(Vector3 center, float radius)> modules)
     {
         link.Visual.GetComponent<IndustrialPipeVisual>().SetRoute(
-            SolarPowerCable.FitCrossings(terrain,link.Path,spans,modules,link.Cargo==ColonyIndustry.Resource.Ore?1.15f:.49f));
+            SolarPowerCable.FitCrossings(terrain,link.Path,spans,modules,ColonyIndustry.IsSolid(link.Cargo)?1.15f:.49f));
     }
 
     void InspectPipe(ColonyIndustry.Pipe pipe)
@@ -138,14 +138,14 @@ public sealed partial class MoonRushConstruction
         CloseInspection();
         inspectedPipe = pipe;
         SetCatalogOpen(false);
-        bool belt=pipe.Cargo==ColonyIndustry.Resource.Ore;
+        bool belt=ColonyIndustry.IsSolid(pipe.Cargo);
         inspectionTitle.text = belt ? "Герметичный конвейер" : "Промышленный трубопровод";
         inspectionDescription.text = belt ? "Закрытая лента перевозки лунной породы." :
             "Перевозит материалы между промышленными сооружениями.";
         inspectionCharacteristics.text = pipe.Source.Definition.title + " → " + pipe.Target.Definition.title;
         inspectionImage.enabled = false;
-        solarBreakerButton.gameObject.SetActive(false);
-        surfaceDoorButton.gameObject.SetActive(false);
+        inspectionPower.text="";
+        inspectionStock.gameObject.SetActive(false);
         removeBuildingButton.gameObject.SetActive(true);
         inspectionPanel.gameObject.SetActive(true);
         UpdateInspectionScale();

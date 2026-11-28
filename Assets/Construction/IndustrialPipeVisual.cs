@@ -15,10 +15,12 @@ internal sealed class IndustrialPipeVisual : MonoBehaviour
     MeshFilter[] rockFilters;
     float travel;
     bool conveyor, running;
+    float pipeScale=1f;
 
-    internal void Initialize(Material body, Material collar, Material stripe, Material glass = null, Material ore = null, Material warningLight = null)
+    internal void Initialize(Material body, Material collar, Material stripe, Material glass = null, Material ore = null, Material warningLight = null,bool refined=false,bool fuel=false)
     {
         conveyor=glass!=null;
+        pipeScale=fuel?1.65f:1f;
         materials=conveyor?new[]{body,collar,stripe,glass,collar}:new[]{body,collar,stripe};
         activeMaterials=conveyor?new[]{body,collar,stripe,glass,warningLight}:materials;
         if(!conveyor) return;
@@ -34,17 +36,17 @@ internal sealed class IndustrialPipeVisual : MonoBehaviour
         for(int type=0;type<cargoMeshes.Length;type++)
         {
             var rock=new ExpeditionMesh(1);
-            const int sides=7;
+            int sides=refined?6:7;
             var bottom=new Vector3[sides];
             var shoulders=new Vector3[sides];
             for(int i=0;i<sides;i++)
             {
                 float angle=i*Mathf.PI*2f/sides;
-                float width=.22f+.045f*((i*3+type*7)%4);
+                float width=refined?.21f:.22f+.045f*((i*3+type*7)%4);
                 bottom[i]=new Vector3(Mathf.Cos(angle)*width,.006f,Mathf.Sin(angle)*width);
                 shoulders[i]=bottom[i]*(.67f+.08f*((i+type)%3))+Vector3.up*(.12f+.035f*((i*2+type)%5));
             }
-            var top=new Vector3((type-1.5f)*.07f,.29f+type*.035f,-.07f);
+            var top=refined?Vector3.up*.18f:new Vector3((type-1.5f)*.07f,.29f+type*.035f,-.07f);
             for(int i=0;i<sides;i++)
             {
                 int j=(i+1)%sides;
@@ -172,7 +174,7 @@ internal sealed class IndustrialPipeVisual : MonoBehaviour
                     shape.Box(1,(a+b)*.5f+right*side,new Vector3(.12f,.23f,length+.07f),rotation);
                 shape.Tube(1,(a+b)*.5f-right*.68f,(a+b)*.5f+right*.68f,.075f,.075f,6);
             }
-            else shape.Tube(0,a-axis*.04f,b+axis*.04f,.33f,.33f);
+            else shape.Tube(0,a-axis*.04f,b+axis*.04f,.33f*pipeScale,.33f*pipeScale);
             while(fitting<length)
             {
                 Vector3 p=a+axis*fitting;
@@ -190,8 +192,8 @@ internal sealed class IndustrialPipeVisual : MonoBehaviour
                 }
                 else
                 {
-                    shape.Tube(1,p-axis*.12f,p+axis*.12f,.42f,.42f);
-                    shape.Tube(2,p+axis*.075f,p+axis*.15f,.429f,.429f);
+                    shape.Tube(1,p-axis*.12f,p+axis*.12f,.42f*pipeScale,.42f*pipeScale);
+                    shape.Tube(2,p+axis*.075f,p+axis*.15f,.429f*pipeScale,.429f*pipeScale);
                     shape.Box(1,p+Vector3.up*-.38f,new Vector3(.64f,.19f,.47f),rotation);
                     if(i%3==0)
                     {
@@ -231,7 +233,7 @@ internal sealed class IndustrialPipeVisual : MonoBehaviour
         proxy.transform.SetPositionAndRotation((a+b)*.5f+Vector3.up*(conveyor?.35f:0f),
             Quaternion.LookRotation(delta));
         var hit=proxy.GetComponent<BoxCollider>();
-        hit.size=new Vector3(conveyor?1.73f:.67f,conveyor?.92f:.67f,delta.magnitude+.025f);
+        hit.size=new Vector3(conveyor?1.73f:.67f*pipeScale,conveyor?.92f:.67f*pipeScale,delta.magnitude+.025f);
         hit.isTrigger=true;
     }
 

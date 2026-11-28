@@ -4,7 +4,9 @@ using UnityEngine;
 
 internal sealed class ColonyIndustry
 {
-    internal enum Resource { Ore, Water, Refined }
+    internal enum Resource { Ore, Water, Refined, Fuel }
+    internal const double FuelCapacity=120d, FactoryFuelCapacity=20d, HangarCapacity=80d;
+    internal static bool IsSolid(Resource cargo) => cargo==Resource.Ore || cargo==Resource.Refined;
     internal sealed class Pipe
     {
         public BuildingInstance Source, Target;
@@ -74,6 +76,9 @@ internal sealed class ColonyIndustry
                     }
                     else input.Water += delta;
                     break;
+                case BuildingKind.FuelStorage:
+                    if(building.TryGetComponent(out LunarBaseModule storage)) storage.SetFuelReserve(Get(building).Fuel);
+                    break;
                 case BuildingKind.Refinery:
                 case BuildingKind.FuelWorks:
                     int required=building.Kind==BuildingKind.Refinery ? 1<<(int)Resource.Ore :
@@ -82,7 +87,7 @@ internal sealed class ColonyIndustry
                         (available & required)==required;
                     Store process = Get(building);
                     bool hasFeed=building.Kind==BuildingKind.Refinery ? process.Ore>.0001 :
-                        process.Refined>.0001 && process.Water>.0001;
+                        process.Refined>.0001 && process.Water>.0001 && process.Fuel<FactoryFuelCapacity;
                     if(building.TryGetComponent(out LunarBaseModule hall))
                     {
                         hall.SetProcessing(connected && hasFeed);
@@ -98,7 +103,8 @@ internal sealed class ColonyIndustry
                     }
                     else
                     {
-                        double amount = Math.Min(capacity, Math.Min(process.Refined, process.Water));
+                        double amount = Math.Min(Math.Max(0d,FactoryFuelCapacity-process.Fuel),
+                            Math.Min(capacity, Math.Min(process.Refined, process.Water)));
                         process.Refined -= amount;
                         process.Water -= amount;
                         process.Fuel += amount;
@@ -113,8 +119,14 @@ internal sealed class ColonyIndustry
             if(pipe.Transit!=null)
             {
                 Store sender=Get(pipe.Source),receiver=Get(pipe.Target);
-                receiver.Ore+=pipe.Transit.Tick(seconds,powered,sender.Ore,out double loaded);
-                sender.Ore-=loaded;
+                if(pipe.Cargo==Resource.Ore)
+                    MoveSolid(ref sender.Ore,ref receiver.Ore);
+                else MoveSolid(ref sender.Refined,ref receiver.Refined);
+                void MoveSolid(ref double from,ref double to)
+                {
+                    to+=pipe.Transit.Tick(seconds,powered,from,out double loaded);
+                    from-=loaded;
+                }
                 if(pipe.Belt!=null) pipe.Belt.SyncCargo();
                 continue;
             }
@@ -124,9 +136,10 @@ internal sealed class ColonyIndustry
             switch (pipe.Cargo)
             {
                 case Resource.Water: Transfer(ref a.Water, ref b.Water, flow); break;
-                default: Transfer(ref a.Refined, ref b.Refined, flow); break;
+                case Resource.Fuel: Transfer(ref a.Fuel,ref b.Fuel,Math.Min(flow,Math.Max(0d,FuelCapacity-b.Fuel))); break;
             }
         }
+        if(labPowered && ResearchRemaining<=0f) BeginResearch(true,true,false);
         if (ResearchRemaining > 0f && (EarthResearch || labPowered))
         {
             ResearchRemaining = Mathf.Max(0f, ResearchRemaining - seconds);
@@ -149,18 +162,59 @@ internal sealed class ColonyIndustry
             case BuildingKind.MaterialsStation: return $"Реголит в буфере: {stock.Ore:F1}";
             case BuildingKind.WaterStation: return $"Вода в буфере: {stock.Water:F1}";
             case BuildingKind.Refinery: return $"Реголит: {stock.Ore:F1} · Концентрат: {stock.Refined:F1}";
-            case BuildingKind.FuelWorks: return $"Концентрат: {stock.Refined:F1} · Вода: {stock.Water:F1} · Топливо: {stock.Fuel:F1}";
-            case BuildingKind.ScienceLab: return $"Образцы: {Samples} · Исследований: {Surveys}";
+            case BuildingKind.FuelWorks: return $"Концентрат: {stock.Refined:F1} · Вода: {stock.Water:F1}\nГотовое топливо: {stock.Fuel:F1} / {FactoryFuelCapacity:F0} ед."+
+                (stock.Fuel>=FactoryFuelCapacity ? "\nБуфер заполнен. Производство приостановлено." : "");
+            case BuildingKind.FuelStorage:
+                string inlet="Трубопровод не подключён";
+                foreach(var connection in pipes)
+                    if(connection.Target==item && connection.Cargo==Resource.Fuel && connection.Visual!=null && connection.Source!=null)
+                    {
+                        inlet=connection.Source.HasPower && item.HasPower?"Трубопровод подключён":
+                            "Трубопровод подключён · перекачка остановлена";
+                        break;
+                    }
+                return $"Топливо: {stock.Fuel:F1} / {FuelCapacity:F0} ед. ({stock.Fuel/FuelCapacity:P0})\n{inlet}";
+            case BuildingKind.CargoHangar:
+                return $"Парковка: 6 луноходов\nМатериалы: {stock.Ore+stock.Refined:F1} / {HangarCapacity:F0} ед."+
+                    $"\nРеголит: {stock.Ore:F1} · Концентрат: {stock.Refined:F1}";
+            case BuildingKind.ScienceLab:
+                string progress=ResearchRemaining>0f && !EarthResearch ?
+                    (item.HasPower?$"Анализ образца: {Mathf.CeilToInt(ResearchRemaining)} с":"Исследование приостановлено") :
+                    (item.HasPower?"Ожидание образцов":"Лаборатория обесточена");
+                return $"Образцов в очереди: {Samples} · Месторождений: {Surveys}\n{progress}";
             default: return string.Empty;
         }
     }
 
     public static bool TryCargo(BuildingKind from, BuildingKind to, out Resource cargo)
     {
-        cargo = from == BuildingKind.WaterStation ? Resource.Water :
-            from == BuildingKind.Refinery ? Resource.Refined : Resource.Ore;
-        return (from == BuildingKind.MaterialsStation && to == BuildingKind.Refinery) ||
-            ((from == BuildingKind.WaterStation || from == BuildingKind.Refinery) && to == BuildingKind.FuelWorks);
+        cargo=from==BuildingKind.WaterStation?Resource.Water:from==BuildingKind.Refinery?Resource.Refined:
+            from==BuildingKind.FuelWorks?Resource.Fuel:Resource.Ore;
+        return (from==BuildingKind.MaterialsStation && to==BuildingKind.Refinery) ||
+            ((from==BuildingKind.WaterStation || from==BuildingKind.Refinery) && to==BuildingKind.FuelWorks) ||
+            (from==BuildingKind.FuelWorks && to==BuildingKind.FuelStorage);
+    }
+
+    internal double StoreMaterials(BuildingInstance hangar,IReadOnlyList<BuildingInstance> buildings)
+    {
+        if(hangar==null || hangar.Kind!=BuildingKind.CargoHangar) return 0d;
+        Store cargo=Get(hangar);
+        var available=Math.Max(0d,HangarCapacity-cargo.Ore-cargo.Refined);
+        double moved=0d;
+        foreach(BuildingInstance building in buildings)
+        {
+            if(available<=0d) break;
+            if(building==null || (building.Kind!=BuildingKind.MaterialsStation && building.Kind!=BuildingKind.Refinery)) continue;
+            if(pipes.Exists(link=>link.Source==building && IsSolid(link.Cargo))) continue;
+            Store origin=Get(building);
+            bool raw=building.Kind==BuildingKind.MaterialsStation;
+            double amount=Math.Min(available,raw?origin.Ore:origin.Refined);
+            if(raw) { origin.Ore-=amount; cargo.Ore+=amount; }
+            else { origin.Refined-=amount; cargo.Refined+=amount; }
+            available-=amount;
+            moved+=amount;
+        }
+        return moved;
     }
 
     public bool Free(BuildingInstance source, BuildingInstance destination, Resource cargo)
@@ -173,7 +227,7 @@ internal sealed class ColonyIndustry
     public void Add(BuildingInstance source, BuildingInstance destination, Resource cargo, GameObject visual, Vector3[] path)
     {
         var pipe=new Pipe { Source=source,Target=destination,Cargo=cargo,Visual=visual,Path=path };
-        if(cargo==Resource.Ore)
+        if(IsSolid(cargo))
         {
             pipe.Transit=new ConveyorTransit(path);
             if(visual!=null && visual.TryGetComponent(out pipe.Belt)) pipe.Belt.BindCargo(pipe.Transit);
@@ -196,17 +250,22 @@ internal sealed class ColonyIndustry
     public void Remove(Pipe pipe)
     {
         if(!pipes.Remove(pipe)) return;
-        if(pipe.Transit!=null && pipe.Source!=null) Get(pipe.Source).Ore+=pipe.Transit.Recover();
+        if(pipe.Transit==null || pipe.Source==null) return;
+        Store source=Get(pipe.Source);
+        if(pipe.Cargo==Resource.Ore) source.Ore+=pipe.Transit.Recover();
+        else source.Refined+=pipe.Transit.Recover();
     }
     public void Forget(BuildingInstance building) => stores.Remove(building);
     public void CollectSample() => Samples++;
 
     public static bool HasOutput(BuildingKind kind) =>
-        kind == BuildingKind.MaterialsStation || kind == BuildingKind.WaterStation || kind == BuildingKind.Refinery;
+        kind == BuildingKind.MaterialsStation || kind == BuildingKind.WaterStation || kind == BuildingKind.Refinery || kind==BuildingKind.FuelWorks;
 
     public static Vector3 Socket(BuildingKind kind, bool output, Resource cargo)
     {
         if (kind == BuildingKind.Refinery) return output ? new Vector3(10.05f, .86f, 2.9f) : new Vector3(-10.05f, .86f, 1.9f);
+        if(kind==BuildingKind.FuelStorage) return new Vector3(-18.03f,.86f,6.9f);
+        if(kind==BuildingKind.FuelWorks && output) return new Vector3(15.23f,.86f,-1.9f);
         if (kind == BuildingKind.FuelWorks) return cargo == Resource.Water ?
             new Vector3(15.23f, .86f, 3.8f) : new Vector3(-15.23f, .86f, 1.9f);
         return new Vector3(9.04f, .86f, -4.5f);

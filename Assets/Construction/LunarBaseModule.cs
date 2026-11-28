@@ -77,6 +77,7 @@ public sealed class LunarBaseModule : MonoBehaviour
                 case BuildingKind.ScienceLab: BuildScienceLab(); break;
                 case BuildingKind.Refinery: BuildProcessingHall(); break;
                 case BuildingKind.FuelWorks: BuildFuelWorks(); break;
+                case BuildingKind.FuelStorage: BuildFuelStorage(); break;
                 case BuildingKind.SolarStation: BuildSolarStation(); break;
                 case BuildingKind.WaterStation: BuildWaterStation(); break;
                 case BuildingKind.OxygenStation: BuildOxygenStation(); break;
@@ -106,7 +107,8 @@ public sealed class LunarBaseModule : MonoBehaviour
         assets.Palette ??= new[]
         {
             Surface("Ceramic-coated pressure panels", new Color(.77f, .80f, .78f),
-                kind==BuildingKind.FuelWorks?.68f:.34f,kind==BuildingKind.FuelWorks?.49f:.33f),
+                (kind==BuildingKind.FuelWorks || kind==BuildingKind.FuelStorage)?.68f:.34f,
+                (kind==BuildingKind.FuelWorks || kind==BuildingKind.FuelStorage)?.49f:.33f),
             Surface("Brushed aluminium frames", new Color(.33f, .42f, .47f), .63f, .46f),
             Surface("Graphite thermal shielding", new Color(.095f, .125f, .147f), .36f, .35f),
             Surface("Safety bands and technical panels", kind==BuildingKind.MaterialsStation ?
@@ -128,7 +130,7 @@ public sealed class LunarBaseModule : MonoBehaviour
         GetComponent<MeshFilter>().sharedMesh = mesh;
         GetComponent<MeshRenderer>().sharedMaterials = materials;
         if (kind == BuildingKind.DockingNode || kind == BuildingKind.CargoHangar || kind == BuildingKind.AirlockCapsule || kind == BuildingKind.ScienceLab ||
-            kind == BuildingKind.Refinery || kind == BuildingKind.FuelWorks)
+            kind == BuildingKind.Refinery || kind == BuildingKind.FuelWorks || kind==BuildingKind.FuelStorage)
         {
             GetComponent<BoxCollider>().enabled = false;
             gameObject.AddComponent<MeshCollider>().sharedMesh = mesh;
@@ -149,6 +151,7 @@ public sealed class LunarBaseModule : MonoBehaviour
             fuelGauges=new Transform[3];
             BuildFuelGauges();
         }
+        if(kind==BuildingKind.FuelStorage) BuildStorageGauges();
         if (mining) BuildMovingMine();
         if (kind == BuildingKind.OxygenStation) BuildCoolingRotors();
         if (kind == BuildingKind.AirlockCapsule) BuildSurfaceDoor();
@@ -201,7 +204,7 @@ public sealed class LunarBaseModule : MonoBehaviour
         renderer.shadowCastingMode = ShadowCastingMode.Off;
         renderer.receiveShadows = false;
         if (kind == BuildingKind.DockingNode || kind == BuildingKind.CargoHangar || kind == BuildingKind.AirlockCapsule || kind == BuildingKind.ScienceLab ||
-            kind == BuildingKind.Refinery || kind == BuildingKind.FuelWorks) windows.AddComponent<MeshCollider>().sharedMesh = glassMesh;
+            kind == BuildingKind.Refinery || kind == BuildingKind.FuelWorks || kind==BuildingKind.FuelStorage) windows.AddComponent<MeshCollider>().sharedMesh = glassMesh;
         ReleaseBuildBuffers();
     }
 
@@ -645,8 +648,8 @@ public sealed class LunarBaseModule : MonoBehaviour
             Box(Shell,new Vector3(side*8.06f,4.13f,-10.91f),new Vector3(13.30f,7.08f,.27f));
             Box(Frame,new Vector3(side*1.51f,2.03f,-11.0f),new Vector3(.18f,2.81f,.28f));
             Beam(Frame,new Vector3(side*5.3f,floor+.018f,-8.8f),new Vector3(side*5.3f,floor+.018f,10.4f),.045f);
-            Equipment(new Vector3(side*7.58f,floor,1.69f),2.09f,2.69f);
-            Box(Window,new Vector3(side*7.58f,1.70f,3.10f),new Vector3(.53f,.24f,.055f));
+            Equipment(new Vector3(side*13.1f,floor,1.69f),2.09f,2.69f);
+            Box(Window,new Vector3(side*13.1f,1.70f,3.10f),new Vector3(.53f,.24f,.055f));
         }
         Box(Frame,new Vector3(0f,8.91f,11.0f),new Vector3(15.27f,.35f,.52f));
         Box(Shell,new Vector3(0f,9.2f,10.94f),new Vector3(15.34f,.47f,.29f));
@@ -705,11 +708,11 @@ public sealed class LunarBaseModule : MonoBehaviour
         for(int side=-1;side<=1;side+=2)
         {
             float x=side*3.03f;
-            Box(Frame,new Vector3(x,.64f,6.5f),new Vector3(3.4f,.035f,4.3f));
+
             InteriorLight(new Vector3(x,12.4f,4.25f),new Color(.92f,.96f,1f),17f,7.6f);
             for(int bench=0;bench<2;bench++)
             {
-                Vector3 work=new Vector3(side*10.8f,.62f,3.0f+bench*3.5f);
+                Vector3 work=new Vector3(side*13.2f,.62f,3.0f+bench*3.5f);
                 Box(Frame,work+Vector3.up*1.03f,new Vector3(3.15f,.20f,1.19f));
                 Box(Dark,work+new Vector3(-.87f,.53f,0f),new Vector3(.48f,1.04f,.88f));
                 Box(Dark,work+new Vector3(.86f,.53f,0f),new Vector3(.48f,1.04f,.88f));
@@ -729,9 +732,9 @@ public sealed class LunarBaseModule : MonoBehaviour
             }
             for(int tier=0;tier<3;tier++)
             {
-                Box(Frame,new Vector3(side*10.3f,1.05f+tier*.79f,-8.67f),new Vector3(4.1f,.12f,1.17f));
+                Box(Frame,new Vector3(side*13.2f,1.05f+tier*.79f,-8.67f),new Vector3(4.1f,.12f,1.17f));
                 for(int tool=0;tool<7;tool++)
-                    Box(tool%3==0?Frame:Dark,new Vector3(side*10.3f-1.70f+tool*.53f,1.30f+tier*.79f,-8.64f),
+                    Box(tool%3==0?Frame:Dark,new Vector3(side*13.2f-1.70f+tool*.53f,1.30f+tier*.79f,-8.64f),
                         new Vector3(.40f,.32f,.63f));
             }
         }
@@ -739,17 +742,32 @@ public sealed class LunarBaseModule : MonoBehaviour
         Beam(Frame,new Vector3(-8.2f,18.40f,-6.4f),new Vector3(-8.2f,20.97f,-6.4f),.12f);
         Beam(Frame,new Vector3(-9.45f,20.52f,-6.4f),new Vector3(-6.98f,20.52f,-6.4f),.10f);
         Box(Beacon,new Vector3(-8.2f,20.98f,-6.4f),new Vector3(.15f,.17f,.15f));
-        Box(Frame,new Vector3(8.75f,floor+.034f,-1.35f),new Vector3(3.8f,.031f,3.5f));
+        for(int i=frameStart;i<vertices.Count;i++) vertices[i]=HangarPlan(vertices[i]);
+        for(int i=paneStart;i<glassVertices.Count;i++) glassVertices[i]=HangarPlan(glassVertices[i]);
+        for(int side=-1;side<=1;side+=2)
+        for(int bay=-1;bay<=1;bay++)
+        {
+            float z=bay*13.55f-1.5f;
+            float x=side*14.4f;
+            Box(Dark,new Vector3(x,.626f,z),new Vector3(10.6f,.018f,12.25f));
+            for(int edge=-1;edge<=1;edge+=2)
+            {
+                Box(Frame,new Vector3(x+edge*5.16f,.649f,z),new Vector3(.13f,.026f,11.92f));
+                Box(Seat,new Vector3(x,.649f,z+edge*6.07f),new Vector3(10.44f,.026f,.13f));
+            }
+        }
 
     }
+
+    static Vector3 HangarPlan(Vector3 v) => new Vector3(v.x*1.75f,v.y,v.z*2.35f);
 
     void BuildCargoDoor()
     {
         // The separate gate mesh starts raised. A later controller can lower it on the guide rails.
-        CargoGate=Machinery("Cargo gate (open)",new Vector3(0f,10.22f,11.03f),()=>{
+        CargoGate=Machinery("Cargo gate (open)",HangarPlan(new Vector3(0f,10.22f,11.03f)),()=>{
             for(int blade=0;blade<6;blade++)
-                Box(Frame,new Vector3(0f,blade*.16f,0f),new Vector3(14.9f,.135f,.26f));
-            Box(Frame,new Vector3(0f,.02f,.16f),new Vector3(14.72f,.045f,.061f));
+                Box(Frame,new Vector3(0f,blade*.16f,0f),new Vector3(26.075f,.135f,.34f));
+            Box(Frame,new Vector3(0f,.02f,.16f),new Vector3(25.76f,.045f,.061f));
         });
     }
 
@@ -1061,6 +1079,7 @@ public sealed class LunarBaseModule : MonoBehaviour
 
         Pipe(new Vector3(-14.92f,1.04f,3.32f),new Vector3(14.92f,1.04f,3.32f),.31f);
         Pipe(new Vector3(-15.11f,.86f,1.9f),new Vector3(-8.97f,.86f,1.9f),.34f);
+        Pipe(new Vector3(15.11f,.86f,-1.9f),new Vector3(10f,.86f,-1.9f),.47f);
         Pipe(new Vector3(15.11f,.86f,3.8f),new Vector3(9.10f,.86f,3.8f),.34f);
         for(int side=-1;side<=1;side+=2)
         {
@@ -1092,9 +1111,67 @@ public sealed class LunarBaseModule : MonoBehaviour
     internal void SetFuelReserve(double quantity)
     {
         if(fuelGauges==null) return;
-        float height=Mathf.Clamp01((float)quantity/20f);
+        float height=Mathf.Clamp01((float)(quantity/(kind==BuildingKind.FuelStorage?ColonyIndustry.FuelCapacity:ColonyIndustry.FactoryFuelCapacity)));
         foreach(Transform gauge in fuelGauges)
             if(gauge!=null) gauge.localScale=new Vector3(1f,Mathf.Max(.002f,height),1f);
+    }
+
+    void BuildFuelStorage()
+    {
+        Foundation(0f,0f,36f,30f);
+        for(int bank=-1;bank<=1;bank+=2)
+        {
+            float x=bank*8.3f;
+            Vector3 tank=new Vector3(x,6.12f,0f);
+            Axial(Shell,tank,Vector3.forward,36,(-13.55f,.08f),(-13.3f,1.44f),(-12.56f,2.9f),
+                (-11.12f,4.02f),(-9.68f,4.26f),(9.68f,4.26f),(11.12f,4.02f),(12.56f,2.9f),(13.3f,1.44f),(13.55f,.08f));
+            foreach(float z in new[]{-9.5f,-6.45f,-3.22f,0f,3.22f,6.45f,9.5f})
+            {
+                Axial(Frame,tank,Vector3.forward,36,(z-.1f,4.275f),(z-.054f,4.37f),(z+.054f,4.37f),(z+.1f,4.275f));
+                foreach(float side in new[]{-1f,1f})
+                    Box(Shell,new Vector3(x+side*4.26f,6.04f,z),new Vector3(.16f,.27f,.31f));
+            }
+            foreach(float z in new[]{-8.5f,0f,8.5f})
+            {
+                Box(Dark,new Vector3(x,.9f,z),new Vector3(9.6f,.63f,2f));
+                Box(Frame,new Vector3(x,2.17f,z),new Vector3(7.12f,.42f,1.41f));
+                for(int side=-1;side<=1;side+=2)
+                {
+                    Beam(Frame,new Vector3(x+side*4f,1.14f,z),new Vector3(x+side*2.67f,3.21f,z),.57f);
+                    Beam(Dark,new Vector3(x+side*.76f,1.14f,z),new Vector3(x+side*3.28f,3.32f,z),.31f);
+                }
+            }
+            Vector3 catwalk=new Vector3(x+bank*4.66f,4.87f,-.05f);
+            Box(Frame,catwalk,new Vector3(1.44f,.23f,16.6f));
+            ServiceRail(catwalk+new Vector3(bank*.66f,0f,-8.16f),catwalk+new Vector3(bank*.66f,0f,8.16f),12);
+            ServiceLadder(new Vector3(catwalk.x,.78f,8.3f),4.95f);
+            Box(Dark,new Vector3(x+.79f,5.44f,13.35f),new Vector3(.51f,1.64f,.25f));
+            Box(Beacon,new Vector3(x,10.43f,-6.32f),new Vector3(.24f,.14f,.23f));
+            Pipe(new Vector3(x,5.8f,13.41f),new Vector3(x,5.8f,14.44f),.34f);
+            Pipe(new Vector3(x,5.8f,14.44f),new Vector3(x,1.27f,14.44f),.34f);
+            Pump(new Vector3(x,1.27f,13.62f));
+            Axial(Frame,new Vector3(x,1.72f,14.48f),Vector3.up,12,(0f,.12f),(.58f,.12f));
+            Axial(Dark,new Vector3(x,2.3f,14.48f),Vector3.up,16,(0f,.41f),(.096f,.41f));
+        }
+        Pipe(new Vector3(-8.3f,1.27f,14.44f),new Vector3(8.3f,1.27f,14.44f),.32f);
+        Pipe(new Vector3(-18.03f,.86f,6.9f),new Vector3(-15.7f,.86f,6.9f),.47f);
+        Pipe(new Vector3(-15.7f,1.13f,6.9f),new Vector3(-15.7f,1.13f,14.44f),.39f);
+        Pipe(new Vector3(-15.7f,1.27f,14.44f),new Vector3(-8.3f,1.27f,14.44f),.39f);
+        Equipment(new Vector3(0f,.64f,3.8f),3.76f,4.4f);
+        Box(Frame,new Vector3(0f,.54f,-12.46f),new Vector3(3.52f,.14f,5.1f));
+        for(int side=-1;side<=1;side+=2)
+            Box(Shell,new Vector3(side*1.66f,2.03f,-12.46f),new Vector3(.29f,2.8f,5.0f));
+        Box(Frame,new Vector3(0f,3.54f,-12.46f),new Vector3(3.59f,.3f,5.0f));
+        InteriorLight(new Vector3(0f,5.03f,11.64f),new Color(.68f,.85f,1f),13f,4.4f);
+    }
+
+    void BuildStorageGauges()
+    {
+        fuelGauges=new Transform[2];
+        for(int i=0;i<fuelGauges.Length;i++)
+            fuelGauges[i]=Machinery("Storage level",new Vector3((i==0?-8.3f:8.3f)+.79f,4.68f,13.49f),()=>
+                Box(Window,new Vector3(0,.71f,0),new Vector3(.24f,1.42f,.07f)));
+        SetFuelReserve(0);
     }
 
     void BuildSolarStation()
@@ -1814,6 +1891,7 @@ public sealed class LunarBaseModule : MonoBehaviour
     void InteriorLight(Vector3 position, Color color, float range, float intensity)
     {
         if(kind==BuildingKind.ScienceLab) position=EnlargeLab(position);
+        if(kind==BuildingKind.CargoHangar) position=HangarPlan(position);
         assets.Lamps.Add((position,color,range,intensity));
         CreateInteriorLight(position,color,range,intensity);
     }

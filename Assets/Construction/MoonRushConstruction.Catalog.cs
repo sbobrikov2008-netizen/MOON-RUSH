@@ -92,8 +92,9 @@ public sealed partial class MoonRushConstruction
         Add(BuildingKind.MaterialsStation,1);
         AddTool(true);
         Add(BuildingKind.Refinery,1);
-        AddTool(false);
         Add(BuildingKind.FuelWorks,1);
+        AddTool(false);
+        Add(BuildingKind.FuelStorage,1);
         RefreshButtons();
         SetCatalogTab(0);
 
@@ -102,7 +103,7 @@ public sealed partial class MoonRushConstruction
             if(!byKind.TryGetValue(kind,out var definition)) return;
             string caption=definition.title;
             if(kind==BuildingKind.MaterialsStation) caption="Станция добычи ископаемых";
-            if(kind==BuildingKind.FuelWorks) caption="Цех производства ракетного топлива";
+            if(kind==BuildingKind.FuelWorks) caption="Цех очистки и производства топлива";
             string description=definition.description;
             if(definition.capacity>0) description+=$" Вместимость — {definition.capacity} чел.";
             var button=CreateCatalogCard(catalogPages[page],caption,description,definition.thumbnail,
@@ -119,8 +120,8 @@ public sealed partial class MoonRushConstruction
         void AddTool(bool conveyor)
         {
             string title=conveyor?"Герметичный промышленный конвейер":"Промышленный трубопровод";
-            string purpose=conveyor?"Перевозит реголит от добывающей станции в перерабатывающий цех.":
-                "Подаёт воду и концентрат в цех производства ракетного топлива.";
+            string purpose=conveyor?"Конвейер перевозит твёрдые материалы между промышленными сооружениями. Соединяет станцию добычи с перерабатывающим цехом, а перерабатывающий цех — с цехом производства топлива.":
+                "Промышленный трубопровод транспортирует готовое ракетное топливо из производственного цеха в топливное хранилище.";
             var thumbnail=Resources.Load<Texture2D>(conveyor?"ConveyorCatalog":"PipelineCatalog");
             CreateCatalogCard(catalogPages[1],title,purpose,thumbnail,()=>BeginPipe(conveyor),out _,out _);
         }
@@ -136,7 +137,7 @@ public sealed partial class MoonRushConstruction
         var heading=Label(Rect("Building title",card,TopLeft,TopLeft,new Vector2(12f,-148f),new Vector2(258f,46f)),
             title,19,Light,FontStyles.Bold);
         FitHudText(heading,15f,19f);
-        var details=Label(Rect("Building purpose",card,TopLeft,TopLeft,new Vector2(12f,-195f),new Vector2(258f,49f)),
+        var details=Label(Rect("Building purpose",card,TopLeft,TopLeft,new Vector2(12f,-195f),new Vector2(258f,51f)),
             description,14,Muted);
         FitHudText(details,11f,14f);
         status=Label(Rect("Availability",card,TopLeft,TopLeft,new Vector2(12f,-249f),new Vector2(255f,19f)),

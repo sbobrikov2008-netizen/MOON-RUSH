@@ -20,7 +20,7 @@ public sealed partial class MoonRushConstruction
     readonly Dictionary<ColonyIndustry.Resource, Material> pipeMaterials =
         new Dictionary<ColonyIndustry.Resource, Material>();
     float lastIndustryTick;
-    bool conveyorMode;
+    bool conveyorMode, waterMode;
     Material conveyorGlass;
     bool showNewDeposit;
 
@@ -34,8 +34,6 @@ public sealed partial class MoonRushConstruction
         if(industry.Surveys>before)
         {
             RevealDeposit(industry.Surveys);
-            Notify(NoticeKind.Positive,"Исследование завершено");
-            Notify(NoticeKind.Positive,"Обнаружено месторождение");
             if(showNewDeposit && depositMap!=null) depositMap.SetActive(true);
             showNewDeposit=false;
         }
@@ -48,6 +46,12 @@ public sealed partial class MoonRushConstruction
         if(site==null) return;
         bool lab=site.Kind==BuildingKind.ScienceLab;
         if(!lab && HasResearchLab()) return;
+        if(lab && revealMap && site.HasPower && industry.ResearchRemaining>0f && !industry.EarthResearch)
+        {
+            showNewDeposit=true;
+            RefreshBuildingActions();
+            return;
+        }
         if(industry.BeginResearch(lab && site.HasPower,lab,site.Kind==BuildingKind.LandingPad))
         {
             showNewDeposit=revealMap;
@@ -107,7 +111,7 @@ public sealed partial class MoonRushConstruction
         item.ProductionMultiplier=deposits.Exists(p => (p-local).sqrMagnitude < 18f*18f) ? 1.5f : 1f;
     }
 
-    void BeginPipe(bool conveyor)
+    void BeginPipe(bool conveyor,bool water=false,BuildingInstance source=null)
     {
         Cancel();
         CloseInspection();
@@ -115,9 +119,11 @@ public sealed partial class MoonRushConstruction
         selectionFrame=Time.frameCount;
         pipeMode=true;
         conveyorMode=conveyor;
+        waterMode=water;
+        pipeStart=source;
         feedback.transform.parent.gameObject.SetActive(true);
-        feedback.text=conveyor ? "Герметичный конвейер · Выберите буровую станцию" :
-            "Трубопровод · Выберите водную станцию или перерабатывающий цех";
+        feedback.text=conveyor?"Конвейер · Выберите добывающую станцию или перерабатывающий цех":
+            water?"Водопровод · Выберите цех производства топлива":"Трубопровод · Выберите цех производства топлива";
     }
 
     void UpdatePipes()
@@ -136,10 +142,10 @@ public sealed partial class MoonRushConstruction
             result.collider.GetComponentInParent<BuildingInstance>() : null;
         if (pipeStart == null)
         {
-            if (hit == null || (conveyorMode ? hit.Kind!=BuildingKind.MaterialsStation :
-                hit.Kind!=BuildingKind.WaterStation && hit.Kind!=BuildingKind.Refinery))
+            if (hit == null || (conveyorMode ? hit.Kind!=BuildingKind.MaterialsStation && hit.Kind!=BuildingKind.Refinery :
+                hit.Kind!=(waterMode?BuildingKind.WaterStation:BuildingKind.FuelWorks)))
             {
-                feedback.text=conveyorMode ? "Начните с буровой станции" : "Выберите водную станцию или перерабатывающий цех";
+                feedback.text=conveyorMode?"Выберите добывающую станцию или перерабатывающий цех":"Выберите источник трубы";
                 return;
             }
             pipeStart=hit;
@@ -147,10 +153,10 @@ public sealed partial class MoonRushConstruction
             return;
         }
         if (hit == null || !ColonyIndustry.TryCargo(pipeStart.Kind,hit.Kind,out var cargo) ||
-            conveyorMode != (cargo==ColonyIndustry.Resource.Ore))
+            conveyorMode != ColonyIndustry.IsSolid(cargo) || waterMode!=(cargo==ColonyIndustry.Resource.Water))
         {
-            feedback.text=conveyorMode ? "Конвейер подключается к перерабатывающему цеху" :
-                "Трубопровод подключается к топливному цеху";
+            feedback.text=conveyorMode?"Цепочка конвейера: добыча → переработка → топливный цех":
+                waterMode?"Выберите топливный цех":"Выберите хранилище ракетного топлива";
             return;
         }
         if (!industry.Free(pipeStart,hit,cargo))
@@ -182,7 +188,10 @@ public sealed partial class MoonRushConstruction
         }
         root.AddComponent<IndustrialPipeVisual>().Initialize(material, OperationsMaterial("Pipe collar", new Color(.19f,.23f,.27f)),
             OperationsMaterial("Pipe safety stripe", new Color(.96f,.36f,.08f)), conveyorMode?conveyorGlass:null,
-            conveyorMode?OperationsMaterial("Conveyor basalt",new Color(.38f,.32f,.27f)):null,warningLight);
+            conveyorMode?(cargo==ColonyIndustry.Resource.Refined?
+                OperationsMaterial("Concentrate granules",new Color(.67f,.72f,.79f)):
+                OperationsMaterial("Conveyor basalt",new Color(.38f,.32f,.27f))):null,warningLight,
+            cargo==ColonyIndustry.Resource.Refined,cargo==ColonyIndustry.Resource.Fuel);
         industry.Add(pipeStart,hit,cargo,root,route);
         RefreshCableCrossings();
         Cancel();
@@ -194,10 +203,11 @@ public sealed partial class MoonRushConstruction
         if (ColonyIndustry.HasOutput(kind))
         {
             var type = kind == BuildingKind.WaterStation ? ColonyIndustry.Resource.Water : kind == BuildingKind.Refinery ?
-                ColonyIndustry.Resource.Refined : ColonyIndustry.Resource.Ore;
+                ColonyIndustry.Resource.Refined : kind==BuildingKind.FuelWorks?ColonyIndustry.Resource.Fuel:ColonyIndustry.Resource.Ore;
             Socket(true,type,1f);
         }
         if (kind == BuildingKind.Refinery) Socket(false,ColonyIndustry.Resource.Ore,-1f);
+        if(kind==BuildingKind.FuelStorage) Socket(false,ColonyIndustry.Resource.Fuel,-1f);
         if (kind == BuildingKind.FuelWorks)
         {
             Socket(false,ColonyIndustry.Resource.Refined,-1f);
@@ -207,7 +217,7 @@ public sealed partial class MoonRushConstruction
         void Socket(bool output,ColonyIndustry.Resource type,float side)
         {
             Vector3 at=item.transform.TransformPoint(ColonyIndustry.Socket(kind,output,type));
-            if(type==ColonyIndustry.Resource.Ore)
+            if(ColonyIndustry.IsSolid(type))
             {
                 var frame=GameObject.CreatePrimitive(PrimitiveType.Cube);
                 frame.name="Стыковочный кожух конвейера";
@@ -228,7 +238,7 @@ public sealed partial class MoonRushConstruction
     {
         if (pipeMaterials.TryGetValue(cargo,out Material result)) return result;
         result=OperationsMaterial(cargo.ToString(),cargo==ColonyIndustry.Resource.Water?new Color(.20f,.63f,.91f,1f):
-            cargo==ColonyIndustry.Resource.Refined?new Color(.73f,.72f,.66f,1f):new Color(.96f,.56f,.19f,1f));
+            cargo==ColonyIndustry.Resource.Refined?new Color(.73f,.72f,.66f,1f):new Color(.53f,.57f,.63f,1f));
         pipeMaterials.Add(cargo,result);
         return result;
     }

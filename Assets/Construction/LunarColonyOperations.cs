@@ -30,7 +30,7 @@ internal sealed class LunarColonyOperations : MonoBehaviour
     float closeAirlockAt, launchTime;
     (Transform root, Transform exhaust, Light glow, Transform[] legs) rocket;
     int planFrame=-1;
-    const float RoverClearance=3.79f, PersonClearance=.39f, RoverRampExit=32f;
+    const float RoverClearance=3.79f, PersonClearance=.39f, RoverRampExit=51.7f;
     readonly Collider[] movementHits=new Collider[48];
     static readonly float[] AlternativeTurns={0f,-24f,24f,-48f,48f,-72f,72f,-108f,108f};
     const float Countdown=5f, Descent=12f, SurfaceStay=30f, Ascent=10f;
@@ -528,7 +528,7 @@ internal sealed class LunarColonyOperations : MonoBehaviour
         {
             float z=Mathf.Lerp(RoverRampExit,6.1f,(entering?i:20-i)/20f);
             Vector3 point=Local(hangar,0f,.62f,z);
-            if(z>10.9f)
+            if(z>CargoHangarRamp.Footprint.yMin)
             {
                 point=Grounded(point);
                 if(Physics.Raycast(point+Vector3.up*3f,Vector3.down,out RaycastHit hit,3.1f) &&

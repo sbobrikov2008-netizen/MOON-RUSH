@@ -66,7 +66,7 @@ internal static class ColonyPowerNetwork
             }
             bool inGrid = connected.Contains(building) || pressure.Contains(building);
             if (building.Kind == BuildingKind.MaterialsStation || building.Kind == BuildingKind.Refinery ||
-                building.Kind == BuildingKind.FuelWorks) inGrid = pressure.Contains(building);
+                (building.Kind == BuildingKind.FuelWorks || building.Kind==BuildingKind.FuelStorage)) inGrid = pressure.Contains(building);
             if (building.TryGetComponent(out PressureCorridor corridor))
                 inGrid = PressureNetwork.IsConnected(corridor) && pressure.Contains(corridor.First);
             if (!inGrid)

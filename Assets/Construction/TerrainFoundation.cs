@@ -53,9 +53,10 @@ public sealed class TerrainFoundation : MonoBehaviour
     static readonly Footprint[] Mining = { new Footprint(0, -1.25f, 18.2f, 17.5f), new Footprint(4.75f, 8.15f, 7.4f, 5.8f) };
     static readonly Footprint[] Airlock = { new Footprint(0,0,9f,10f), new Footprint(0,6.10f,3.25f,2.25f) };
     static readonly Footprint[] Fuel = {new Footprint(0,1.1f,30.5f,27f)};
+    static readonly Footprint[] Storage={new Footprint(0,0,36f,30f)};
     static readonly Footprint[] Lab = { new Footprint(0,0,24.4f,18.7f) };
     static readonly Footprint[] Processing = { new Footprint(0,0,20.3f,16.5f) };
-    static readonly Footprint[] Hangar = { new Footprint(0, 0, 32f, 22f) };
+    static readonly Footprint[] Hangar = { new Footprint(0, 0, 56f, 51.7f) };
     static readonly Footprint[] Node = { new Footprint(0, 0, 9.64f, 9.64f, 8, Mathf.PI / 8f) };
     static readonly Footprint[] Solar = SolarFeet();
 
@@ -73,6 +74,7 @@ public sealed class TerrainFoundation : MonoBehaviour
             case BuildingKind.ScienceLab: return Lab;
             case BuildingKind.Refinery: return Processing;
             case BuildingKind.FuelWorks: return Fuel;
+            case BuildingKind.FuelStorage: return Storage;
             case BuildingKind.CargoHangar: return Hangar;
             case BuildingKind.DockingNode: return Node;
             case BuildingKind.SolarStation: return Solar;

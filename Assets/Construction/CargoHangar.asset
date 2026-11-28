@@ -14,10 +14,10 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BuildingDefinition
   kind: 10
   title: Транспортно-грузовой ангар
-  description: Предназначен для хранения, обслуживания и зарядки луноходов, строительных роботов, оборудования и грузов
+  description: Предназначен для хранения и обслуживания луноходов, а также хранения материалов, оборудования и грузов лунной колонии.
   thumbnail: {fileID: 2800000, guid: 6ef2eb7703b04a459e7f1fc7fef240bb, type: 3}
   prefab: {fileID: 100000, guid: f7a6802c84b641268bafd679a5bb9851, type: 3}
-  footprintRadius: 19.45
+  footprintRadius: 39
   maximumSlope: 11
   maximumRelief: 2.4
   capacity: 0
@@ -25,8 +25,8 @@ MonoBehaviour:
   solarCapacityKw: 0
   powerPriority: 7
   maximumCount: 0
-  inspectionDescription: Предназначен для хранения, обслуживания и зарядки луноходов, строительных роботов, оборудования и грузов
+  inspectionDescription: Предназначен для хранения и обслуживания луноходов, а также хранения материалов, оборудования и грузов лунной колонии.
   characteristics: |-
-    • Два лунохода
+    • Шесть парковочных мест и отдельная складская зона
     • Ремонтная зона и зарядные станции
     • Электрический ввод для подключения кабелем

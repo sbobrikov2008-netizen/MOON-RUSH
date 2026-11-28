@@ -1,0 +1,124 @@
+using System;
+using System.Collections.Generic;
+using System.Text;
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+
+public sealed partial class MoonRushConstruction
+{
+    readonly List<(NoticeKind kind,string message,DateTime time)> messageArchive =
+        new List<(NoticeKind,string,DateTime)>();
+    int unreadMessages;
+    bool confirmClearMessages;
+    RectTransform messageHistory;
+    ScrollRect messageScroll;
+    TextMeshProUGUI messageList,messageBadge,clearMessagesLabel;
+
+    void CreateMessageHistory(Transform canvas)
+    {
+        var button=Rect("Open message history",canvas,Vector2.one,Vector2.one,new Vector2(-28f,-17f),new Vector2(61f,42f));
+        HudButton(button,()=>ShowMessageHistory(!messageHistory.gameObject.activeSelf));
+        var letter=Rect("Envelope",button,Middle,Middle,new Vector2(0f,-1f),new Vector2(26f,16f));
+        var envelope=Fill(letter,Light);
+        Round(envelope);
+        envelope.raycastTarget=false;
+        for(int side=-1;side<=1;side+=2)
+        {
+            var flap=Rect("Envelope fold",letter,Middle,Middle,new Vector2(side*5.7f,1.5f),new Vector2(13f,1.6f));
+            flap.localRotation=Quaternion.Euler(0f,0f,side*31f);
+            Fill(flap,HudTile).raycastTarget=false;
+        }
+        var counter=Rect("Unread messages",button,Vector2.one,Middle,new Vector2(-1f,-1f),new Vector2(27f,23f));
+        var badgeImage=Fill(counter,NoticeRed);
+        Round(badgeImage);
+        badgeImage.raycastTarget=false;
+        messageBadge=Centered(counter,"",12,Panel);
+        counter.gameObject.SetActive(false);
+
+        messageHistory=Rect("Message history",canvas,Vector2.one,Vector2.one,new Vector2(-28f,-69f),new Vector2(382f,336f));
+        Round(Fill(messageHistory,HudSurface));
+        Label(Rect("Messages heading",messageHistory,TopLeft,TopLeft,new Vector2(14f,-12f),new Vector2(290f,34f)),
+            "История сообщений",20,Light,FontStyles.Bold);
+        var close=Rect("Close messages",messageHistory,Vector2.one,Vector2.one,new Vector2(-11f,-10f),new Vector2(36f,32f));
+        HudButton(close,()=>ShowMessageHistory(false));
+        Centered(close,"×",22,Light);
+        var viewport=Stretch("Message history viewport",messageHistory,14f,58f,14f,55f);
+        Fill(viewport,Color.clear);
+        viewport.gameObject.AddComponent<RectMask2D>();
+        messageScroll=viewport.gameObject.AddComponent<ScrollRect>();
+        messageScroll.viewport=viewport;
+        messageScroll.vertical=true;
+        messageScroll.horizontal=false;
+        messageScroll.movementType=ScrollRect.MovementType.Clamped;
+        var content=Rect("Messages archive",viewport,TopLeft,TopLeft,Vector2.zero,new Vector2(0f,0f));
+        content.anchorMax=Vector2.one;
+        content.gameObject.AddComponent<ContentSizeFitter>().verticalFit=ContentSizeFitter.FitMode.PreferredSize;
+        messageList=Label(content,"",15,Light);
+        messageList.alignment=TextAlignmentOptions.TopLeft;
+        WrapText(messageList);
+        messageScroll.content=content;
+
+        var clear=Rect("Clear messages",messageHistory,new Vector2(1f,0f),new Vector2(1f,0f),new Vector2(-14f,12f),new Vector2(213f,35f));
+        HudButton(clear,ClearMessageHistory);
+        clearMessagesLabel=Centered(clear,"Очистить историю",14,Light);
+        messageHistory.gameObject.SetActive(false);
+    }
+
+    void ArchiveNotice(NoticeKind kind,string message)
+    {
+        messageArchive.Add((kind,message,DateTime.Now));
+        if(messageHistory!=null && messageHistory.gameObject.activeSelf) RenderMessageHistory();
+        else unreadMessages++;
+        SyncMessageBadge();
+    }
+
+    void SyncMessageBadge()
+    {
+        if(messageBadge==null) return;
+        messageBadge.transform.parent.gameObject.SetActive(unreadMessages>0);
+        messageBadge.text=unreadMessages.ToString();
+    }
+
+    void ShowMessageHistory(bool visible)
+    {
+        confirmClearMessages=false;
+        clearMessagesLabel.text="Очистить историю";
+        messageHistory.gameObject.SetActive(visible);
+        if(!visible) return;
+        unreadMessages=0;
+        SyncMessageBadge();
+        RenderMessageHistory();
+    }
+
+    void ClearMessageHistory()
+    {
+        if(messageArchive.Count==0) return;
+        if(!confirmClearMessages)
+        {
+            confirmClearMessages=true;
+            clearMessagesLabel.text="Подтвердить очистку";
+            return;
+        }
+        messageArchive.Clear();
+        unreadMessages=0;
+        ShowMessageHistory(true);
+    }
+
+    void RenderMessageHistory()
+    {
+        var text=new StringBuilder();
+        for(int i=messageArchive.Count-1;i>=0;i--)
+        {
+            var entry=messageArchive[i];
+            string label=entry.kind==NoticeKind.Emergency?"Экстренное":
+                entry.kind==NoticeKind.Warning?"Предупреждение":"Событие";
+            text.Append("<color=#FF7D89>").Append(label).Append(" · ").Append(entry.time.ToString("HH:mm:ss"))
+                .Append("</color>\n").AppendLine(entry.message).AppendLine();
+        }
+        messageList.text=text.Length==0?"Сообщений пока нет":text.ToString().TrimEnd();
+        LayoutRebuilder.ForceRebuildLayoutImmediate(messageScroll.content);
+        messageScroll.StopMovement();
+        messageScroll.verticalNormalizedPosition=1f;
+    }
+}
