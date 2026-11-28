@@ -11,9 +11,11 @@ internal sealed class LunarColonyOperations : MonoBehaviour
         public readonly Queue<Vector3> Route = new Queue<Vector3>();
         public float Next, Cycle, NextClearanceCheck;
         public int Trips;
-        public bool HasWork, Docking, OnRamp, HasDestination;
+        public bool HasWork, Docking, OnRamp, HasDestination, LeavingHangar;
         public Vector3 Destination;
-        public float Speed, Turn, WorkTime, BestDistance, Gait;
+        public float Speed, Turn, WorkTime, BestDistance, Gait, StepClock;
+        public readonly Vector3[] FootPlant = new Vector3[2];
+        public readonly bool[] FootPlanted = new bool[2];
         public int Task, Attempts, StalledLegs;
         public Transform Sample;
     }
@@ -30,7 +32,8 @@ internal sealed class LunarColonyOperations : MonoBehaviour
     float closeAirlockAt, launchTime;
     (Transform root, Transform exhaust, Light glow, Transform[] legs) rocket;
     int planFrame=-1;
-    const float RoverClearance=3.79f, PersonClearance=.39f, RoverRampExit=51.7f;
+    const float RoverClearance=3.79f, PersonClearance=.39f, RoverParkingZ=6.1f;
+    static float RoverRampExit => CargoHangarRamp.Footprint.yMax+7f;
     readonly Collider[] movementHits=new Collider[48];
     static readonly float[] AlternativeTurns={0f,-24f,24f,-48f,48f,-72f,72f,-108f,108f};
     const float Countdown=5f, Descent=12f, SurfaceStay=30f, Ascent=10f;
@@ -289,12 +292,17 @@ internal sealed class LunarColonyOperations : MonoBehaviour
         {
             if(rover)
             {
-                if(index>0 && (group[0]==null || !RampAvailable(anchor,group[0]) ||
-                    Vector3.Distance(group[0].Model.Root.position,Local(anchor,0f,0f,RoverRampExit))<8.6f)) return;
-                agent=group[index]=new Agent{Model=models.Rover(transform),Hangar=anchor};
-                agent.Model.Root.SetPositionAndRotation(Local(anchor,0f,.62f,6.1f),anchor.transform.rotation);
+                if(index>0)
+                {
+                    Agent first=group[0];
+                    if(first==null || first.LeavingHangar || !RampAvailable(anchor,null) ||
+                        anchor.transform.InverseTransformPoint(first.Model.Root.position).z<RoverRampExit)
+                        return;
+                }
+                agent=group[index]=new Agent{Model=models.Rover(transform),Hangar=anchor,LeavingHangar=true};
+                agent.Model.Root.SetPositionAndRotation(Local(anchor,0f,CargoHangarRamp.Deck,RoverParkingZ),anchor.transform.rotation);
                 agent.Sample=models.Sample(agent.Model.Tool);
-                BuildRampRoute(agent,anchor,index,false);
+                BuildRampRoute(agent,anchor,false);
                 return;
             }
             BuildingInstance airlock=Find(BuildingKind.AirlockCapsule);
@@ -331,15 +339,22 @@ internal sealed class LunarColonyOperations : MonoBehaviour
                 Vector3 next=agent.Route.Peek();
                 Vector3 heading=PressureCorridor.Horizontal(next-agent.Model.Root.position);
                 BuildingInstance rampOwner=agent.OnRamp?(rover?agent.Hangar:agent.Airlock):null;
+                if(rover && !agent.OnRamp && agent.Hangar!=null && InHangarApron(agent.Hangar,next))
+                    rampOwner=agent.Hangar;
                 if (!IsOutsideClear(next,heading,rover,rampOwner))
                 {
-                    if(!agent.OnRamp) agent.Route.Clear();
+                    if(!agent.OnRamp)
+                    {
+                        if(rover && agent.Hangar!=null && InHangarApron(agent.Hangar,agent.Model.Root.position))
+                            agent.LeavingHangar=true;
+                        agent.Route.Clear();
+                    }
                     agent.Speed=0f;
                     agent.Next=Time.time+.58f+index*.34f;
                     return;
                 }
             }
-            Step(agent,rover?4.65f:1.24f,true,rover);
+            Step(agent,rover?4.65f:agent.OnRamp?.74f:agent.Task==1?1.05f:2.20f,true,rover);
             if(agent.Route.Count==0)
             {
                 agent.OnRamp=false;
@@ -357,10 +372,17 @@ internal sealed class LunarColonyOperations : MonoBehaviour
             agent.HasWork=false;
             if(agent.Sample!=null) agent.Sample.gameObject.SetActive(false);
         }
+        if(agent.LeavingHangar)
+        {
+            if(TryClearHangarApron(agent,index)) agent.LeavingHangar=false;
+            else agent.Next=Time.time+.55f;
+            return;
+        }
         if(agent.Docking)
         {
             agent.Docking=false;
-            BuildRampRoute(agent,agent.Hangar,index,false);
+            agent.LeavingHangar=true;
+            BuildRampRoute(agent,agent.Hangar,false);
             return;
         }
 
@@ -401,7 +423,7 @@ internal sealed class LunarColonyOperations : MonoBehaviour
             agent.HasDestination=false;
             agent.Docking=true;
             agent.Trips++;
-            BuildRampRoute(agent,agent.Hangar,index,true);
+            BuildRampRoute(agent,agent.Hangar,true);
             return;
         }
         if(agent.HasDestination && Vector3.Distance(current,agent.Destination)<(rover?3.4f:1.45f) && agent.Task<3)
@@ -415,7 +437,7 @@ internal sealed class LunarColonyOperations : MonoBehaviour
         }
         if(!agent.HasDestination)
         {
-            if(rover && agent.Trips%5==4)
+            if(rover && rovers[rovers.Length-1]!=null && agent.Trips%5==4)
             {
                 agent.Task=4;
                 agent.Destination=Grounded(Local(agent.Hangar,index==0?-9.5f:9.5f,0f,RoverRampExit+3.5f));
@@ -535,24 +557,64 @@ internal sealed class LunarColonyOperations : MonoBehaviour
         return true;
     }
 
-    void BuildRampRoute(Agent agent,BuildingInstance hangar,int index,bool entering)
+    void BuildRampRoute(Agent agent,BuildingInstance hangar,bool entering)
     {
         agent.OnRamp=true;
-
-        for(int i=0;i<=20;i++)
+        var ramp=hangar.GetComponentInChildren<CargoHangarRamp>();
+        float deck=RoverParkingZ;
+        float mouth=CargoHangarRamp.Footprint.yMax;
+        if(entering)
         {
-            float z=Mathf.Lerp(RoverRampExit,6.1f,(entering?i:20-i)/20f);
-            Vector3 point=Local(hangar,0f,.62f,z);
-            if(z>CargoHangarRamp.Footprint.yMin)
-            {
-                point=Grounded(point);
-                if(Physics.Raycast(point+Vector3.up*3f,Vector3.down,out RaycastHit hit,3.1f) &&
-                    hit.collider.GetComponentInParent<CargoHangarRamp>()!=null) point.y=hit.point.y;
-            }
-            agent.Route.Enqueue(point);
+            Vector3 local=hangar.transform.InverseTransformPoint(agent.Model.Root.position);
+            agent.Route.Enqueue(Grounded(Local(hangar,local.x,0f,RoverRampExit)));
         }
-        if(!entering)
-            agent.Route.Enqueue(Grounded(Local(hangar,index==0?-9.5f:9.5f,0f,RoverRampExit+4f)));
+        for(int i=0;i<=32;i++)
+        {
+            float z=Mathf.Lerp(deck,mouth,(entering?32-i:i)/32f);
+            float y=ramp!=null && z>=CargoHangarRamp.Footprint.yMin?ramp.CenterHeight(z):CargoHangarRamp.Deck;
+            agent.Route.Enqueue(Local(hangar,0f,y,z));
+        }
+    }
+
+    bool TryClearHangarApron(Agent agent,int index)
+    {
+        BuildingInstance hangar=agent.Hangar;
+        Vector3 start=agent.Model.Root.position;
+        // Stay near the ramp centre first, then try either side of the apron.
+        for(int attempt=0;attempt<5;attempt++)
+        {
+            float offset=attempt==0?0f:((attempt+1)/2)*4f*(attempt%2==0?-1f:1f)*(index==0?1f:-1f);
+            Vector3 end=Grounded(Local(hangar,offset,0f,RoverRampExit+5f));
+            const int steps=14;
+            var path=new Vector3[steps];
+            Vector3 previous=start;
+            bool clear=true;
+            for(int step=0;step<steps;step++)
+            {
+                float t=(step+1f)/steps;
+                Vector3 point=Grounded(Vector3.Lerp(start,end,t)+hangar.transform.right*(offset*(t*t-t)));
+                Vector3 axis=PressureCorridor.Horizontal(point-previous);
+                if(Mathf.Abs(point.y-previous.y)>.52f || !IsOutsideClear(point,axis,true,hangar) ||
+                    !CanAdvance(agent,previous,point,true,true))
+                {
+                    clear=false;
+                    break;
+                }
+                path[step]=point;
+                previous=point;
+            }
+            if(!clear) continue;
+            foreach(var point in path) agent.Route.Enqueue(point);
+            return true;
+        }
+        return false;
+    }
+
+    static bool InHangarApron(BuildingInstance hangar,Vector3 point)
+    {
+        Vector3 local=hangar.transform.InverseTransformPoint(point);
+        return Mathf.Abs(local.x)<CargoHangarRamp.Footprint.xMax+4f &&
+            local.z>=CargoHangarRamp.Footprint.yMax-.12f && local.z<RoverRampExit+4f;
     }
 
     bool FindStep(Agent agent,Vector3 target,bool rover)
@@ -679,9 +741,22 @@ internal sealed class LunarColonyOperations : MonoBehaviour
             agent.Speed=Mathf.MoveTowards(agent.Speed,desired,Time.deltaTime*2.75f);
             speed=agent.Speed;
         }
+        if(outside && !rover)
+        {
+            float stopDistance=Vector3.Distance(position,target)+(agent.Route.Count-1)*.68f;
+            float desired=Mathf.Min(speed,Mathf.Sqrt(2f*1.4f*stopDistance));
+            agent.Speed=Mathf.MoveTowards(agent.Speed,desired,Time.deltaTime*1.55f);
+            speed=agent.Speed;
+        }
         Vector3 arrived=Vector3.MoveTowards(position,target,speed*Time.deltaTime);
+        // Complete waypoints in XZ: clamping above terrain can otherwise make a sampled waypoint unreachable.
+        Vector3 remaining=arrived-target;
         if(outside && !agent.OnRamp)
-            arrived.y=Mathf.Max(arrived.y,Ground(arrived));
+        {
+            remaining.y=0f;
+            arrived.y=Ground(arrived);
+        }
+        bool reached=remaining.sqrMagnitude<.0016f;
         if(!CanAdvance(agent,position,arrived,rover,outside))
         {
             agent.Speed=Mathf.MoveTowards(agent.Speed,0f,Time.deltaTime*4.2f);
@@ -694,11 +769,11 @@ internal sealed class LunarColonyOperations : MonoBehaviour
             return;
         }
         agent.Model.Root.position=arrived;
-        if((arrived-target).sqrMagnitude<.0016f) agent.Route.Dequeue();
+        if(reached) agent.Route.Dequeue();
         Animate(agent,Vector3.Distance(position,arrived),outside,rover);
     }
 
-    static void Animate(Agent agent,float travel,bool outside,bool rover)
+    void Animate(Agent agent,float travel,bool outside,bool rover)
     {
         if(!rover)
             agent.Gait=Mathf.MoveTowards(agent.Gait,travel>.00001f?1f:0f,Time.deltaTime*5.2f);
@@ -731,6 +806,12 @@ internal sealed class LunarColonyOperations : MonoBehaviour
                 agent.Sample.gameObject.SetActive(carrying);
             return;
         }
+        if(outside && !agent.OnRamp && (travel>.00001f || !agent.HasWork))
+        {
+            AnimateLunarGait(agent,travel);
+            return;
+        }
+        for(int foot=0;foot<2;foot++) agent.FootPlanted[foot]=false;
         Vector3 offset=agent.Model.Steering.localPosition;
         offset.y=agent.Gait*(.5f-.5f*Mathf.Cos(2f*agent.Cycle))*(outside?.062f:.021f);
         agent.Model.Steering.localPosition=offset;
@@ -761,6 +842,66 @@ internal sealed class LunarColonyOperations : MonoBehaviour
 
         static void Pose(Transform pivot,Quaternion target) =>
             pivot.localRotation=Quaternion.RotateTowards(pivot.localRotation,target,Time.deltaTime*190f);
+    }
+
+    internal static float LunarFlightHeight(float seconds,float flightDuration)
+    {
+        return .5f*1.62f*Mathf.Max(0f,seconds*(flightDuration-seconds));
+    }
+
+    void AnimateLunarGait(Agent agent,float travel)
+    {
+        const float leg=.417f;
+        var model=agent.Model;
+        float dt=Time.deltaTime;
+        float speed=travel/Mathf.Max(dt,.001f);
+        float run=Mathf.InverseLerp(.95f,2.2f,speed);
+        float stepPeriod=Mathf.Lerp(.55f,.69f,run);
+        float flight=Mathf.Lerp(0f,.43f,run);
+        if(travel>.00001f) agent.StepClock=Mathf.Repeat(agent.StepClock+dt/stepPeriod,2f);
+        else if(agent.Gait<.02f) agent.StepClock=0f;
+        float within=agent.StepClock%1f;
+        float contact=1f-flight/stepPeriod;
+        float hop=LunarFlightHeight(Mathf.Max(0f,within-contact)*stepPeriod,flight);
+        float landing=within<contact?Mathf.Sin(Mathf.Clamp01(within/Mathf.Max(contact,.01f))*Mathf.PI):0f;
+        float height=(hop-landing*.055f*run)*agent.Gait;
+        Vector3 body=model.Steering.localPosition;
+        body.y=Mathf.MoveTowards(body.y,height/LunarVehicleModels.PersonScale,dt*1.6f);
+        model.Steering.localPosition=body;
+        float sway=Mathf.Sin(agent.StepClock*Mathf.PI);
+        model.Steering.localRotation=Quaternion.Euler(3f*run*agent.Gait,0f,2f*sway*agent.Gait);
+        model.Head.localRotation=Quaternion.RotateTowards(model.Head.localRotation,Quaternion.identity,dt*150f);
+
+        float stance=run<.05f?1.12f:contact;
+        for(int side=0;side<2;side++)
+        {
+            float phase=Mathf.Repeat(agent.StepClock+side,2f);
+            bool planted=phase<stance && travel>.00001f;
+            float stride=Mathf.Min(.57f,speed*stepPeriod*.45f);
+            if(planted && !agent.FootPlanted[side])
+            {
+                var foot=model.Root.TransformPoint(new Vector3((side==0?-.12f:.12f),0f,
+                    stride*stance/LunarVehicleModels.PersonScale));
+                agent.FootPlant[side]=Grounded(foot);
+            }
+            agent.FootPlanted[side]=planted;
+            float swing=Mathf.InverseLerp(stance,2f,phase);
+            float toeZ=Mathf.Lerp(-stride,stride*Mathf.Min(1f,stance),Mathf.SmoothStep(0f,1f,swing));
+            float lift=Mathf.Sin(swing*Mathf.PI)*Mathf.Lerp(.105f,.21f,run)*agent.Gait;
+            Vector3 target=planted?agent.FootPlant[side]:
+                Grounded(model.Root.TransformPoint(new Vector3(side==0?-.12f:.12f,0f,toeZ/LunarVehicleModels.PersonScale)));
+            Vector3 local=model.Steering.InverseTransformPoint(target+Vector3.up*(.11f+lift));
+            float forward=(local.z-.055f)*agent.Gait;
+            float down=Mathf.Lerp(.815f,.925f-local.y,agent.Gait);
+            float reach=Mathf.Clamp(Mathf.Sqrt(forward*forward+down*down),.36f,2f*leg-.002f);
+            float bend=2f*Mathf.Acos(reach/(2f*leg))*Mathf.Rad2Deg;
+            float hip=Mathf.Atan2(-forward,down)*Mathf.Rad2Deg-bend*.5f;
+            model.Joints[side].localRotation=Quaternion.Euler(hip,0f,0f);
+            model.Secondary[side].localRotation=Quaternion.Euler(bend,0f,0f);
+            float arm=(side==0?sway:-sway)*Mathf.Lerp(18f,29f,run)*agent.Gait;
+            model.Joints[side+2].localRotation=Quaternion.Euler(arm-8f*run,0f,(side==0?-1f:1f)*(5f+10f*run));
+            model.Secondary[side+2].localRotation=Quaternion.Euler(-22f-11f*run,0f,0f);
+        }
     }
 
     Vector3 Grounded(Vector3 point) {point.y=Ground(point); return point;}
@@ -899,9 +1040,13 @@ internal sealed class LunarColonyOperations : MonoBehaviour
         bool inside=card.Kind==ExpeditionObject.Crew;
         Agent actor=(rover?rovers:inside?people:suited)[card.Index];
         if(actor==null) return string.Empty;
-        string location=inside?InteriorLocation(actor):actor.OnRamp?
-            (rover?"Пандус ангара":"Шлюзовая капсула"):rover && actor.Docking?"Ангар":
-            $"Поверхность Луны · X {actor.Model.Root.position.x:F0}, Z {actor.Model.Root.position.z:F0}";
+        string location;
+        if(inside) location=InteriorLocation(actor);
+        else if(rover && actor.Hangar!=null &&
+            actor.Hangar.transform.InverseTransformPoint(actor.Model.Root.position).z<CargoHangarRamp.Footprint.yMin &&
+            (actor.OnRamp || actor.Docking)) location=actor.Hangar.Definition.title;
+        else if(actor.OnRamp) location=rover?"Пандус ангара":"Шлюзовая капсула";
+        else location=actor.HasWork?"Район исследования":"Поверхность Луны";
         string task;
         if(inside)
             task=actor.Route.Count>0?"Идёт к рабочей зоне":actor.HasWork?

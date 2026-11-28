@@ -4,7 +4,8 @@ public sealed class CargoHangarRamp : MonoBehaviour
 {
     internal static Rect Footprint => Rect.MinMaxRect(-12.86f, 25.615f, 12.86f, 42.6f);
     const int Rows = 24, Columns = 8;
-    const float Deck = .62f;
+    internal const float Deck = .62f;
+    readonly float[] centerline = new float[Rows+1];
     Mesh surface;
     MeshCollider collision;
     Vector3 previousOrigin;
@@ -48,6 +49,7 @@ public sealed class CargoHangarRamp : MonoBehaviour
                 int index=row*(Columns+1)+x;
                 float y=row==0?Deck:Mathf.Max(desired,ground);
                 vertices[index]=new Vector3(across,y,z);
+                if(x==Columns/2) centerline[row]=y;
                 if (row==0 && ground>Deck+.03f || row>0 &&
                     Mathf.Abs(y-vertices[index-Columns-1].y)>.33f*rect.height/Rows) fits=false;
                 if (x>0 && Mathf.Abs(y-vertices[index-1].y)>.24f*rect.width/Columns) fits=false;
@@ -73,6 +75,14 @@ public sealed class CargoHangarRamp : MonoBehaviour
             Vector3 point=origin+facing*new Vector3(x,0,z);
             return terrain.transform.position.y+terrain.SampleHeight(point)-origin.y+.041f;
         }
+    }
+
+    internal float CenterHeight(float z)
+    {
+        Rect rect=Footprint;
+        float sample=Mathf.InverseLerp(rect.yMin,rect.yMax,z)*Rows;
+        int row=Mathf.Min(Rows-1,Mathf.FloorToInt(sample));
+        return Mathf.Lerp(centerline[row],centerline[row+1],sample-row);
     }
 
     void OnDestroy()=>Destroy(surface);

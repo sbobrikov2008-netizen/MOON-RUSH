@@ -40,9 +40,12 @@ public sealed partial class MoonRushConstruction
         for(int i=0;i<catalogTabs.Length;i++)
         {
             int page=i;
-            var tab=Rect("Catalog tab",panel,TopLeft,TopLeft,new Vector2(268f+i*154f,-12f),new Vector2(142f,39f));
+            var tab=Rect("Catalog tab",panel,TopLeft,TopLeft,new Vector2(268f+i*216f,-12f),new Vector2(204f,39f));
             catalogTabs[i]=HudButton(tab,()=>SetCatalogTab(page));
             catalogTabTitles[i]=Centered(tab,i==0?"Инфраструктура":"Промышленность",18,Light);
+            catalogTabTitles[i].textWrappingMode=TextWrappingModes.NoWrap;
+            catalogTabTitles[i].enableAutoSizing=false;
+            catalogTabTitles[i].margin=new Vector4(10f,0f,10f,0f);
         }
         var close=Rect("Close catalog",panel,Vector2.one,Vector2.one,new Vector2(-17f,-13f),new Vector2(40f,38f));
         HudButton(close,()=>SetCatalogOpen(false));
@@ -53,34 +56,21 @@ public sealed partial class MoonRushConstruction
         viewport.gameObject.AddComponent<RectMask2D>();
         catalogScroll=viewport.gameObject.AddComponent<ScrollRect>();
         catalogScroll.viewport=viewport;
-        catalogScroll.horizontal=true;
-        catalogScroll.vertical=false;
+        catalogScroll.horizontal=false;
+        catalogScroll.vertical=true;
         catalogScroll.movementType=ScrollRect.MovementType.Clamped;
-        catalogScroll.scrollSensitivity=42f;
-        var track=Stretch("Catalog scrollbar",panel,21f,12f,21f,0f);
-        track.anchorMax=new Vector2(1f,0f);
-        track.sizeDelta=new Vector2(-42f,9f);
-        track.anchoredPosition=new Vector2(0f,18f);
-        Round(Fill(track,new Color32(42,65,83,255)));
-        var thumb=Stretch("Catalog scrollbar handle",track,1f,1f,1f,1f);
-        var thumbImage=Fill(thumb,Accent);
-        Round(thumbImage);
-        var scrollBar=track.gameObject.AddComponent<Scrollbar>();
-        scrollBar.handleRect=thumb;
-        scrollBar.targetGraphic=thumbImage;
-        catalogScroll.horizontalScrollbar=scrollBar;
+        catalogScroll.scrollSensitivity=32f;
+        AddScrollbar(catalogScroll,panel,-66f,266f);
 
         for(int i=0;i<catalogPages.Length;i++)
         {
-            var row=Rect("Catalog card row",viewport,TopLeft,TopLeft,Vector2.zero,new Vector2(0f,278f));
-            var layout=row.gameObject.AddComponent<HorizontalLayoutGroup>();
-            layout.spacing=13f;
-            layout.childControlWidth=false;
-            layout.childControlHeight=false;
-            layout.childForceExpandWidth=false;
-            layout.childForceExpandHeight=false;
-            row.gameObject.AddComponent<ContentSizeFitter>().horizontalFit=ContentSizeFitter.FitMode.PreferredSize;
-            catalogPages[i]=row;
+            var page=Rect("Catalog card grid",viewport,TopLeft,TopLeft,Vector2.zero,Vector2.zero);
+            page.anchorMax=Vector2.one;
+            var grid=page.gameObject.AddComponent<GridLayoutGroup>();
+            grid.cellSize=new Vector2(282f,274f);
+            grid.spacing=new Vector2(13f,12f);
+            grid.constraint=GridLayoutGroup.Constraint.FixedColumnCount;
+            catalogPages[i]=page;
         }
 
         var byKind=new Dictionary<BuildingKind,BuildingDefinition>();
@@ -158,8 +148,24 @@ public sealed partial class MoonRushConstruction
         }
         catalogScroll.content=catalogPages[page];
         catalogScroll.StopMovement();
+        FitCatalogGrid();
         catalogPages[page].anchoredPosition=Vector2.zero;
-        catalogScroll.horizontalNormalizedPosition=0f;
+        catalogScroll.verticalNormalizedPosition=1f;
+    }
+
+    void FitCatalogGrid()
+    {
+        float width=catalogScroll.viewport.rect.width;
+        if(width<=0f) return;
+        var page=catalogScroll.content;
+        var grid=page.GetComponent<GridLayoutGroup>();
+        int columns=Mathf.Max(1,Mathf.FloorToInt((width+grid.spacing.x)/(grid.cellSize.x+grid.spacing.x)));
+        int rows=Mathf.CeilToInt(page.childCount/(float)columns);
+        float height=rows*grid.cellSize.y+Mathf.Max(0,rows-1)*grid.spacing.y;
+        if(grid.constraintCount==columns && page.rect.height==height) return;
+        grid.constraintCount=columns;
+        page.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical,height);
+        LayoutRebuilder.ForceRebuildLayoutImmediate(page);
     }
 
     void SetCatalogOpen(bool open)

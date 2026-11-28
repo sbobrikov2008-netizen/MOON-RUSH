@@ -715,9 +715,15 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
         inspectionPanel.gameObject.SetActive(true);
         RefreshBuildingActions();
         UpdateInspectionScale();
+        ResetInspectionScroll();
+    }
+
+    void ResetInspectionScroll()
+    {
         LayoutRebuilder.ForceRebuildLayoutImmediate(inspectionScroll.content);
         inspectionScroll.StopMovement();
-        inspectionScroll.verticalNormalizedPosition = 1f;
+        inspectionScroll.content.anchoredPosition=Vector2.zero;
+        inspectionScroll.verticalNormalizedPosition=1f;
     }
 
     void RefreshInspectionThumbnail()

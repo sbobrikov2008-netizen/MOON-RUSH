@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: FuelWorks
   m_EditorClassIdentifier: Assembly-CSharp::BuildingDefinition
   kind: 14
-  title: Цех очистки и производства топлива
+  title: Цех очистки и производства ракетного топлива
   description: |-
     Производит ракетное топливо из концентрата и воды.
   inspectionDescription: |-

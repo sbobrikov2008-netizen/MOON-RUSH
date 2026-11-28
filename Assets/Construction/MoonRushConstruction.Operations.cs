@@ -135,8 +135,8 @@ public sealed partial class MoonRushConstruction
     readonly Texture[] linkThumbnails=new Texture[2];
 
     static string LinkTitle(bool conveyor) => conveyor?"Герметичный промышленный конвейер":"Промышленный трубопровод";
-    static string LinkPurpose(bool conveyor) => conveyor?"Перевозит реголит и концентрат между цехами.":
-        "Перекачивает воду или готовое топливо между сооружениями.";
+    static string LinkPurpose(bool conveyor) => conveyor?"Везёт реголит с добычи на переработку, а концентрат — в топливный цех.":
+        "Транспортирует готовое ракетное топливо из производственного цеха в топливное хранилище.";
     static string LinkTechnology(bool conveyor) => conveyor?
         "Ролики ведут ленту внутри прозрачного кожуха, который удерживает минеральную пыль. Стыковочные секции закрывают зоны подачи и разгрузки.":"Фланцевые соединения удерживают давление в металлической магистрали. Опоры привязывают линию к грунту, а отсекающие клапаны изолируют участки для обслуживания.";
 
@@ -172,7 +172,9 @@ public sealed partial class MoonRushConstruction
         SetCatalogOpen(false);
         bool belt=ColonyIndustry.IsSolid(pipe.Cargo);
         inspectionTitle.text=LinkTitle(belt);
-        inspectionDescription.text=LinkPurpose(belt)+"\n\n"+LinkTechnology(belt);
+        string purpose=pipe.Cargo==ColonyIndustry.Resource.Water?
+            "Подаёт воду со станции добычи в топливный цех.":LinkPurpose(belt);
+        inspectionDescription.text=purpose+"\n\n"+LinkTechnology(belt);
         string cargo=pipe.Cargo switch
         {
             ColonyIndustry.Resource.Ore=>"Реголит",
@@ -190,8 +192,7 @@ public sealed partial class MoonRushConstruction
         removeBuildingButton.gameObject.SetActive(true);
         inspectionPanel.gameObject.SetActive(true);
         UpdateInspectionScale();
-        inspectionScroll.StopMovement();
-        inspectionScroll.verticalNormalizedPosition = 1f;
+        ResetInspectionScroll();
         inspectionOutline.transform.SetPositionAndRotation(Vector3.zero,Quaternion.identity);
         inspectionOutline.loop = false;
         inspectionOutline.positionCount = pipe.Path.Length;

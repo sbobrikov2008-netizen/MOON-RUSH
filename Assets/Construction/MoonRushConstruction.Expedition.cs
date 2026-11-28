@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.UI;
 
 public sealed partial class MoonRushConstruction
 {
@@ -44,9 +43,7 @@ public sealed partial class MoonRushConstruction
         nextExpeditionRefresh=0f;
         RefreshExpeditionCard();
         UpdateInspectionScale();
-        LayoutRebuilder.ForceRebuildLayoutImmediate(inspectionScroll.content);
-        inspectionScroll.StopMovement();
-        inspectionScroll.verticalNormalizedPosition=1f;
+        ResetInspectionScroll();
     }
 
     void RefreshExpeditionCard()

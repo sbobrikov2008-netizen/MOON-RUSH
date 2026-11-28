@@ -158,6 +158,7 @@ public sealed partial class MoonRushConstruction
 
         if(panel.gameObject.activeSelf)
         {
+            if(catalogOpen) FitCatalogGrid();
             catalogFade.alpha=Mathf.MoveTowards(catalogFade.alpha,catalogOpen?1f:0f,Time.unscaledDeltaTime*6.8f);
             panel.anchoredPosition=new Vector2(0f,96f-15f*(1f-catalogFade.alpha));
             if(!catalogOpen && catalogFade.alpha<=0f) panel.gameObject.SetActive(false);
