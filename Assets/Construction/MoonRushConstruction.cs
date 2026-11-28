@@ -689,7 +689,7 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
         inspectionCharacteristics.text = building.TryGetComponent(out PressureCorridor corridor)
             ? "Подключения:\n• " + (corridor.First != null ? corridor.First.Definition.title : "Узел сети переходов") +
                 "\n• " + (corridor.Second != null ? corridor.Second.Definition.title : "Узел сети переходов")
-            : definition.characteristics?.Trim() ?? string.Empty;
+            : CatalogText(definition.characteristics);
         removeBuildingButton.gameObject.SetActive(false);
         RefreshInspectionThumbnail();
         if (!inspectionImages.ContainsKey(building) && building.TryGetComponent<LunarLandingPad>(out _))
@@ -825,7 +825,7 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
     void RefreshInspectionPower()
     {
         if (inspectedBuilding == null) return;
-        string description = inspectedBuilding.Definition.inspectionDescription?.Trim() ?? string.Empty;
+        string description = CatalogText(inspectedBuilding.Definition.inspectionDescription);
         string stock = industry.Stock(inspectedBuilding);
         string details=PowerStatusText(inspectedBuilding);
         if(inspectedBuilding.Kind==BuildingKind.LandingPad) details+=" · автономное питание";

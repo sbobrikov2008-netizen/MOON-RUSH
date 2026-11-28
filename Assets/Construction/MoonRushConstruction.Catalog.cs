@@ -95,11 +95,11 @@ public sealed partial class MoonRushConstruction
         foreach(BuildingKind kind in ColonyCatalog) Add(kind,0);
         Add(BuildingKind.ScienceLab,1);
         Add(BuildingKind.MaterialsStation,1);
-        AddTool(true);
         Add(BuildingKind.Refinery,1);
         Add(BuildingKind.FuelWorks,1);
-        AddTool(false);
         Add(BuildingKind.FuelStorage,1);
+        AddTool(true);
+        AddTool(false);
         foreach(var row in catalogPages)
             row.sizeDelta=new Vector2(row.childCount*CatalogCardWidth+Mathf.Max(0,row.childCount-1)*CatalogSpacing,
                 CatalogCardHeight);
@@ -222,8 +222,15 @@ public sealed partial class MoonRushConstruction
         return item;
     }
 
-    static string CatalogText(string value) =>
-        value?.Trim().TrimStart('\uFEFF','\u200B','\uFFFD').TrimStart() ?? string.Empty;
+    static string CatalogText(string value)
+    {
+        string clean=value?.Trim().TrimStart('\uFEFF','\u200B','\uFFFD').TrimStart() ?? string.Empty;
+        if(clean=="|") return string.Empty;
+        // Older imports can expose a YAML block marker as literal text.
+        if(clean.StartsWith("|-") || clean.StartsWith("|+") || clean.StartsWith("|\n") || clean.StartsWith("|\r"))
+            clean=clean.Substring(clean[1]=='-' || clean[1]=='+'?2:1).TrimStart();
+        return clean;
+    }
 
     void SetCatalogOpen(bool open)
     {

@@ -14,8 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BuildingDefinition
   kind: 3
   title: Солнечная электростанция
-  description: |-
-    Вырабатывает электричество из солнечного света.
+  description: "Вырабатывает электричество из солнечного света."
   thumbnail: {fileID: 2800000, guid: 17f0566d27f84b90bf9ab0b291c907ed, type: 3}
   prefab: {fileID: 100000, guid: 47e5e3a1bb2641d4a5721a6b6aa0e941, type: 3}
   footprintRadius: 26
@@ -26,10 +25,5 @@ MonoBehaviour:
   solarCapacityKw: 53.2
   powerPriority: 0
   maximumCount: 0
-  inspectionDescription: |-
-    Вырабатывает электричество из солнечного света.
-
-    Инверторы преобразуют ток фотоэлектрических массивов для кабельной сети. При затенении рельефом или сооружениями выработка снижается.
-  characteristics: |-
-    • 12 фотоэлектрических массивов
-    • Распределительный шкаф
+  inspectionDescription: "Вырабатывает электричество из солнечного света.\n\nИнверторы преобразуют ток фотоэлектрических массивов для кабельной сети. При затенении рельефом или сооружениями выработка снижается."
+  characteristics: "• 12 фотоэлектрических массивов\n• Распределительный шкаф"

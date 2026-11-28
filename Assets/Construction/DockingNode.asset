@@ -14,8 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BuildingDefinition
   kind: 9
   title: Соединительный узел
-  description: |-
-    Соединяет коридоры в проходимую сеть.
+  description: "Соединяет коридоры в проходимую сеть."
   thumbnail: {fileID: 2800000, guid: edfb5fa2cc52400c891f07bf89782053, type: 3}
   prefab: {fileID: 100000, guid: 6d4f5ba70332403f924d1c129284e12a, type: 3}
   footprintRadius: 5
@@ -26,9 +25,5 @@ MonoBehaviour:
   solarCapacityKw: 0
   powerPriority: 5
   maximumCount: 0
-  inspectionDescription: |-
-    Соединяет коридоры в проходимую сеть.
-
-    Восьмиугольная камера распределяет маршруты между зданиями. Свободные стыковочные проёмы закрыты панелями, которые удерживают давление.
-  characteristics: |-
-    • Четыре точки стыковки
+  inspectionDescription: "Соединяет коридоры в проходимую сеть.\n\nВосьмиугольная камера распределяет маршруты между зданиями. Свободные стыковочные проёмы закрыты панелями, которые удерживают давление."
+  characteristics: "• Четыре точки стыковки"

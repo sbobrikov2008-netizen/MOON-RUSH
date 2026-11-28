@@ -20,12 +20,17 @@ public sealed partial class MoonRushConstruction
     readonly List<(LunarDelivery.Cargo item,TextMeshProUGUI quantity,Button less,Button more)> cargoRows=
         new List<(LunarDelivery.Cargo,TextMeshProUGUI,Button,Button)>();
     readonly RectTransform[] loadPages=new RectTransform[3];
+    readonly Button[] loadTabs=new Button[3];
+    readonly TextMeshProUGUI[] loadTabLabels=new TextMeshProUGUI[3];
     ScrollRect cargoScroll;
     int travelScreen, displayedCategory;
     float travelRefresh;
     CanvasGroup travelFade;
     LunarDelivery.Stage lastDeliveryStage;
-    bool travelCameraEnabled, travelControlsEnabled;
+    bool travelControlsEnabled;
+    int lunarCullingMask;
+    CameraClearFlags lunarClearFlags;
+    Color lunarBackground;
     MoonRushCamera travelControls;
     LunarColonyOperations.DeliveredCargo inspectedCargo;
 
@@ -48,7 +53,16 @@ public sealed partial class MoonRushConstruction
         ResetInspectionScroll();
     }
 
-    Texture FlightPicture(string name)=>Resources.Load<Texture2D>("Flight/"+name);
+    Texture2D FlightPicture(string name)=>Resources.Load<Texture2D>("Flight/"+name);
+
+    RawImage FlightBackdrop(Transform view,string label,string resource)
+    {
+        var texture=FlightPicture(resource);
+        var picture=Picture(Stretch(label,view,0,0,0,0),texture);
+        picture.enabled=texture!=null;
+        if(texture==null) Debug.LogError($"MOON RUSH: отсутствует изображение Flight/{resource}.",this);
+        return picture;
+    }
 
     void CreateTravel(Transform canvas)
     {
@@ -92,7 +106,7 @@ public sealed partial class MoonRushConstruction
     void CreateOrbitView()
     {
         Fill(orbitView,new Color32(3,7,15,255));
-        Thumbnail(Stretch("Distant stars",orbitView,0,0,0,0),FlightPicture("Stars"));
+        FlightBackdrop(orbitView,"Distant stars","Stars");
         for(int orbit=0;orbit<2;orbit++)
         for(int i=0;i<40;i++)
         {
@@ -131,13 +145,13 @@ public sealed partial class MoonRushConstruction
 
     void CreatePortView()
     {
-        Thumbnail(Stretch("Spaceport artwork",portView,0,0,0,0),FlightPicture("Spaceport"));
-        portSky=Thumbnail(Stretch("High altitude",portView,0,0,0,0),FlightPicture("Stars"));
+        FlightBackdrop(portView,"Spaceport artwork","Spaceport");
+        portSky=FlightBackdrop(portView,"High altitude","Stars");
         TravelButton(portView,"К карте",30,90,174,44,()=>ShowTravel(1));
-        booster=PortSprite("Booster",77,300);
-        firstStage=PortSprite("Booster",77,168);
+        booster=PortSprite("Booster",99,375);
+        firstStage=PortSprite("Booster",99,210);
         firstStage.uvRect=new Rect(0,0,1f,.56f);
-        lander=PortSprite("Lander",77,85);
+        lander=PortSprite("Lander",99,108);
         exhaust2D=PortSprite("Flame",65,125);
         exhaust2D.transform.SetSiblingIndex(1);
         accessBridge=PortSprite("Truss",78,12).rectTransform;
@@ -154,9 +168,10 @@ public sealed partial class MoonRushConstruction
         for(int i=0;i<tabs.Length;i++)
         {
             int index=i;
-            TravelButton(loadPanel,tabs[i],22+i*169,505,160,39,()=>ShowLoadCategory(index));
+            loadTabs[i]=TravelButton(loadPanel,tabs[i],22+i*169,505,160,39,()=>ShowLoadCategory(index));
+            loadTabLabels[i]=loadTabs[i].GetComponentInChildren<TextMeshProUGUI>();
         }
-        var first=TravelScroll(loadPanel,16,124,16,98,out cargoScroll);
+        var first=TravelScroll(loadPanel,16,124,16,138,out cargoScroll);
         for(int tab=0;tab<loadPages.Length;tab++)
         {
             var panel=tab==0?first:Rect("Cargo page",cargoScroll.viewport,TopLeft,TopLeft,Vector2.zero,Vector2.zero);
@@ -209,19 +224,21 @@ public sealed partial class MoonRushConstruction
 
     void AddManifests()
     {
-        foreach(string role in new[]{"Инженер","Учёный","Пилот","Специалист экспедиции"})
-            Add(role,"Кресло, скафандр и личное снаряжение",150,LunarDelivery.Category.Crew,"Crew");
+        Add("Инженер","Обслуживание оборудования и систем базы",150,LunarDelivery.Category.Crew,"Engineer");
+        Add("Учёный","Анализ образцов и полевые исследования",150,LunarDelivery.Category.Crew,"Scientist");
+        Add("Пилот","Управление транспортом и связь",150,LunarDelivery.Category.Crew,"Pilot");
+        Add("Специалист экспедиции","Поддержка экипажа и полевых операций",150,LunarDelivery.Category.Crew,"Specialist");
         var definitions=catalogBuildings;
         foreach(var kind in ColonyCatalog)
             if(definitions.TryGetValue(kind,out var item)) Module(item);
         foreach(var kind in new[]{BuildingKind.ScienceLab,BuildingKind.MaterialsStation,BuildingKind.Refinery,BuildingKind.FuelWorks,BuildingKind.FuelStorage})
             if(definitions.TryGetValue(kind,out var item)) Module(item);
-        Add("Продовольствие","Рационы длительного хранения",350,LunarDelivery.Category.Supplies,"Crate");
-        Add("Вода","Герметичные ёмкости",800,LunarDelivery.Category.Supplies,"Crate");
-        Add("Научное оборудование","Приборы для анализа и полевых работ",420,LunarDelivery.Category.Supplies,"Crate");
-        Add("Запасные детали","Ремонтные узлы и расходники",520,LunarDelivery.Category.Supplies,"Crate");
-        Add("Строительные материалы","Панели, крепёж и металлический профиль",1100,LunarDelivery.Category.Supplies,"Crate");
-        Add("Системы жизнеобеспечения","Фильтры и резервные насосы",750,LunarDelivery.Category.Supplies,"Crate");
+        Add("Продовольствие","Рационы длительного хранения",350,LunarDelivery.Category.Supplies,"Food");
+        Add("Вода","Герметичные ёмкости",800,LunarDelivery.Category.Supplies,"Water");
+        Add("Научное оборудование","Приборы для анализа и полевых работ",420,LunarDelivery.Category.Supplies,"Research");
+        Add("Запасные детали","Ремонтные узлы и расходники",520,LunarDelivery.Category.Supplies,"Spares");
+        Add("Строительные материалы","Панели, крепёж и металлический профиль",1100,LunarDelivery.Category.Supplies,"Materials");
+        Add("Системы жизнеобеспечения","Фильтры и резервные насосы",750,LunarDelivery.Category.Supplies,"LifeSupport");
 
         void Module(BuildingDefinition item)
         {
@@ -229,7 +246,7 @@ public sealed partial class MoonRushConstruction
                 Kilograms=Mathf.RoundToInt(item.footprintRadius*340f),Kind=LunarDelivery.Category.Modules,Image=item.thumbnail});
         }
         void Add(string name,string detail,int mass,LunarDelivery.Category kind,string image) =>
-            delivery.Items.Add(new LunarDelivery.Cargo{Name=name,Description=detail,Kilograms=mass,Kind=kind,Image=FlightPicture(image)});
+            delivery.Items.Add(new LunarDelivery.Cargo{Name=name,Description=detail,Kilograms=mass,Kind=kind,Image=FlightPicture(image) ?? FlightPicture(kind==LunarDelivery.Category.Crew?"Crew":"Crate")});
     }
 
     void OpenLaunchVehicle()
@@ -254,14 +271,21 @@ public sealed partial class MoonRushConstruction
     {
         if(travelScreen==0 && screen!=0)
         {
-            travelCameraEnabled=mapCamera.enabled;
-            mapCamera.enabled=false;
+            lunarCullingMask=mapCamera.cullingMask;
+            lunarClearFlags=mapCamera.clearFlags;
+            lunarBackground=mapCamera.backgroundColor;
+            // Keep the URP base camera presenting Display 1. The overlay owns the visible scene.
+            mapCamera.cullingMask=0;
+            mapCamera.clearFlags=CameraClearFlags.SolidColor;
+            mapCamera.backgroundColor=new Color32(3,7,15,255);
             if(travelControls!=null) { travelControlsEnabled=travelControls.enabled; travelControls.enabled=false; }
             Cancel(); CloseInspection(); SetCatalogOpen(false);
         }
         if(travelScreen!=0 && screen==0)
         {
-            mapCamera.enabled=travelCameraEnabled;
+            mapCamera.cullingMask=lunarCullingMask;
+            mapCamera.clearFlags=lunarClearFlags;
+            mapCamera.backgroundColor=lunarBackground;
             if(travelControls!=null) travelControls.enabled=travelControlsEnabled;
         }
         travelScreen=screen;
@@ -270,6 +294,7 @@ public sealed partial class MoonRushConstruction
         travelFade.alpha=.35f;
         orbitView.gameObject.SetActive(screen==1);
         portView.gameObject.SetActive(screen==2);
+        loadPanel.gameObject.SetActive(false);
         manifestPanel.gameObject.SetActive(false);
         RefreshTravel();
         if(screen==1) AnimateOrbit();
@@ -285,7 +310,13 @@ public sealed partial class MoonRushConstruction
     void ShowLoadCategory(int index)
     {
         displayedCategory=index;
-        for(int i=0;i<loadPages.Length;i++) loadPages[i].gameObject.SetActive(i==index);
+        for(int i=0;i<loadPages.Length;i++)
+        {
+            bool current=i==index;
+            loadPages[i].gameObject.SetActive(current);
+            loadTabs[i].targetGraphic.color=current?Accent:HudTile;
+            loadTabLabels[i].color=current?Panel:Light;
+        }
         cargoScroll.content=loadPages[displayedCategory];
         cargoScroll.StopMovement();
         cargoScroll.content.anchoredPosition=Vector2.zero;
@@ -393,16 +424,16 @@ public sealed partial class MoonRushConstruction
         float lift=Mathf.Lerp(Mathf.Min(t*t*12f,170f),-62f,cut);
         lift+=Mathf.Max(0,t-7.35f)*Mathf.Max(0,t-7.35f)*86f;
         float stackScale=Mathf.Lerp(1f,.60f,cut);
-        Vector2 basePoint=new Vector2(704,294);
+        Vector2 basePoint=new Vector2(704,273);
         bool separation=t>=4.9f;
         float fall=Mathf.Max(0,t-4.9f);
         booster.uvRect=separation?new Rect(0,.56f,1,.44f):new Rect(0,0,1,1);
-        booster.rectTransform.sizeDelta=new Vector2(77,separation?132:300);
-        booth(booster,basePoint+Vector2.up*(lift+(separation?168f*stackScale-Mathf.Max(0,t-6.5f)*74f:0f))+
+        booster.rectTransform.sizeDelta=new Vector2(99,separation?165:375);
+        booth(booster,basePoint+Vector2.up*(lift+(separation?210f*stackScale-Mathf.Max(0,t-6.5f)*74f:0f))+
             Vector2.right*Mathf.Max(0,t-6.5f)*29f,onStand && t<8.8f,stackScale);
         booth(firstStage,basePoint+Vector2.up*(lift-fall*fall*54f)+Vector2.left*fall*31f,separation && t<8f,stackScale);
         firstStage.rectTransform.localRotation=Quaternion.Euler(0,0,fall*17f);
-        booth(lander,basePoint+new Vector2(0,293f*stackScale+lift),onStand,stackScale);
+        booth(lander,basePoint+new Vector2(0,367f*stackScale+lift),onStand,stackScale);
         booth(exhaust2D,basePoint+Vector2.up*(lift-103f),launch && !orbiting,.85f+.12f*Mathf.Sin(Time.time*27f));
         accessBridge.anchoredPosition=new Vector2(755+Mathf.Min(t,2f)*18f,601);
         accessBridge.gameObject.SetActive(onStand);

@@ -14,8 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BuildingDefinition
   kind: 4
   title: Станция добычи воды
-  description: |-
-    Обеспечивает базу водой из лунного грунта.
+  description: "Обеспечивает базу водой из лунного грунта."
   thumbnail: {fileID: 2800000, guid: b47791f7cb1c42bdaee931e29e3aec13, type: 3}
   prefab: {fileID: 100000, guid: 4a97ab3d7e1241978514f69c9ab8ea71, type: 3}
   footprintRadius: 13.8
@@ -27,10 +26,5 @@ MonoBehaviour:
   solarCapacityKw: 0
   powerPriority: 2
   maximumCount: 0
-  inspectionDescription: |-
-    Обеспечивает базу водой из лунного грунта.
-
-    Бур извлекает льдосодержащий реголит. Выделенную воду очищают от частиц и перекачивают в закрытый резервуар или по подключённой линии.
-  characteristics: |-
-    • Верхняя накопительная ёмкость
-    • Один герметичный шлюз
+  inspectionDescription: "Обеспечивает базу водой из лунного грунта.\n\nБур извлекает льдосодержащий реголит. Выделенную воду очищают от частиц и перекачивают в закрытый резервуар или по подключённой линии."
+  characteristics: "• Верхняя накопительная ёмкость\n• Один герметичный шлюз"

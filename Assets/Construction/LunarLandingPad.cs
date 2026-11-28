@@ -40,7 +40,8 @@ public sealed class LunarLandingPad : MonoBehaviour
     readonly List<Vector3> vertices = new List<Vector3>();
     readonly List<int>[] faces = {
         new List<int>(), new List<int>(), new List<int>(), new List<int>(),
-        new List<int>(), new List<int>(), new List<int>(), new List<int>()
+        new List<int>(), new List<int>(), new List<int>(), new List<int>(),
+        new List<int>(), new List<int>()
     };
 
     void Awake()
@@ -88,6 +89,7 @@ public sealed class LunarLandingPad : MonoBehaviour
         }
 
         BuildServiceEquipment();
+        BuildAutonomousPower();
         mesh = new Mesh { name = "Landing pad, service equipment and antenna" };
         Upload(mesh);
         materials = new[]
@@ -99,7 +101,9 @@ public sealed class LunarLandingPad : MonoBehaviour
             Metal("Guidance light", new Color(.19f, .8f, .91f), 0f, .49f),
             Metal("Heat shield and foundation", new Color(.12f, .145f, .16f), .28f, .29f),
             Metal("Red obstruction beacon", new Color(.7f, .06f, .035f), .02f, .37f),
-            Metal("Shielded inspection glass", new Color(.08f, .27f, .35f), .42f, .32f)
+            Metal("Shielded inspection glass", new Color(.08f, .27f, .35f), .42f, .32f),
+            Metal("Photovoltaic cells", new Color(.068f,.16f,.34f), .40f,.63f),
+            Metal("Photovoltaic busbars", new Color(.47f,.57f,.70f), .55f,.38f)
         };
         materials[4].EnableKeyword("_EMISSION");
         materials[4].SetColor("_EmissionColor", new Color(.17f, .86f, 1f) * 1.9f);
@@ -130,6 +134,44 @@ public sealed class LunarLandingPad : MonoBehaviour
         var moduleCollider = cabin.GetComponent<BoxCollider>();
         moduleCollider.center = new Vector3(10.8f, 1.7f, -12.65f);
         moduleCollider.size = new Vector3(5.8f, 2.4f, 4f);
+    }
+
+    void BuildAutonomousPower()
+    {
+        // Keep both arrays behind the landing centre and away from the front cargo lanes.
+        Quaternion tilt=Quaternion.Euler(-17f,0f,0f);
+        foreach(float side in new[]{-1f,1f})
+        {
+            Vector3 station=new Vector3(side*13.35f,.50f,-8.95f);
+            for(int wing=-1;wing<=1;wing+=2)
+            {
+                Vector3 panel=station+new Vector3(wing*1.08f,.77f,0);
+                Box(1,panel,new Vector3(2.03f,.12f,1.75f),tilt);
+                Box(5,panel+tilt*new Vector3(0,.067f,0),new Vector3(1.91f,.018f,1.63f),tilt);
+                for(int row=0;row<4;row++)
+                for(int column=0;column<6;column++)
+                {
+                    Vector3 cell=new Vector3((column-2.5f)*.306f,.085f,(row-1.5f)*.391f);
+                    Box(8,panel+tilt*cell,new Vector3(.280f,.022f,.359f),tilt);
+                    Box(9,panel+tilt*(cell+new Vector3(0,.013f,0)),new Vector3(.015f,.005f,.359f),tilt);
+                }
+                for(int post=-1;post<=1;post+=2)
+                {
+                    Vector3 basePoint=panel+new Vector3(post*.62f,-.74f,.26f);
+                    Box(5,basePoint,new Vector3(.31f,.07f,.39f),0f);
+                    Beam(1,basePoint+Vector3.up*.04f,panel+tilt*new Vector3(post*.62f,-.07f,-.41f),.12f);
+                }
+            }
+            Box(5,station+new Vector3(0,.16f,1.12f),new Vector3(.56f,.32f,.37f),0f);
+        }
+
+        Vector3 battery=new Vector3(-12.0f,.77f,-11.3f);
+        Box(1,battery,new Vector3(1.77f,.55f,.86f),0f);
+        Box(5,battery+Vector3.up*.29f,new Vector3(1.88f,.10f,.96f),0f);
+        Box(4,battery+new Vector3(.48f,.08f,.44f),new Vector3(.31f,.061f,.036f),0f);
+        for(int slat=0;slat<6;slat++)
+            Box(5,battery+new Vector3(-.61f+slat*.15f,-.055f,.442f),new Vector3(.081f,.13f,.035f),0f);
+        Beam(5,battery+new Vector3(-.70f,-.22f,.38f),new Vector3(-13.35f,.55f,-9.86f),.069f);
     }
 
     void BuildServiceEquipment()

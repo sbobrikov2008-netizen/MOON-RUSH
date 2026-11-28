@@ -14,8 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BuildingDefinition
   kind: 10
   title: Транспортно-грузовой ангар
-  description: |-
-    Хранит грузы и служит мастерской для луноходов.
+  description: "Хранит грузы и служит мастерской для луноходов."
   thumbnail: {fileID: 2800000, guid: 6ef2eb7703b04a459e7f1fc7fef240bb, type: 3}
   prefab: {fileID: 100000, guid: f7a6802c84b641268bafd679a5bb9851, type: 3}
   footprintRadius: 39
@@ -26,10 +25,5 @@ MonoBehaviour:
   solarCapacityKw: 0
   powerPriority: 7
   maximumCount: 0
-  inspectionDescription: |-
-    Хранит грузы и служит мастерской для луноходов.
-
-    Ребристая арочная крыша защищает технику от пыли и прямого солнечного нагрева. Широкие ворота и пандус позволяют вывозить оборудование на поверхность.
-  characteristics: |-
-    • Парковка: шесть луноходов
-    • Ремонтная зона и склад материалов
+  inspectionDescription: "Хранит грузы и служит мастерской для луноходов.\n\nРебристая арочная крыша защищает технику от пыли и прямого солнечного нагрева. Широкие ворота и пандус позволяют вывозить оборудование на поверхность."
+  characteristics: "• Парковка: шесть луноходов\n• Ремонтная зона и склад материалов"
