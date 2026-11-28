@@ -949,6 +949,7 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
         }
         if(rocket.root==null) rocket=models.Rocket(transform);
         Vector3 deck=Local(launchPad,0,.52f,0);
+        TickTouchdownDust(deck,descending && firing,height);
         if(!rocket.root.gameObject.activeSelf) rocket.root.gameObject.SetActive(true);
         rocket.root.position=deck+Vector3.up*height;
         float airborne=Mathf.Clamp01(height/100f);

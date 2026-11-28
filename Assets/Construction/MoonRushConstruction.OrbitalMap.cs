@@ -1,0 +1,166 @@
+using UnityEngine;
+using UnityEngine.UI;
+
+public sealed partial class MoonRushConstruction
+{
+    const float LunarOrbitSpeed=.0105f;
+    const int TransferSegments=64;
+    static readonly Vector2 EarthCenter=new Vector2(720f,403f);
+    static readonly Color PastTransfer=new Color(.28f,.53f,.61f,.58f);
+    readonly RectTransform[] routeSegments=new RectTransform[TransferSegments];
+    readonly Image[] routeInk=new Image[TransferSegments];
+    RectTransform orbitalWorld, moonObject, tracker, routeLayer;
+    Material earthSurface, moonSurface;
+    Vector2 orbitPan, orbitPanGoal, arrivalMoon, lastRouteMoon;
+    int rendezvousFlight=-1;
+    bool arrivalRefined;
+    float orbitZoom=1f, orbitZoomGoal=1f;
+    bool trackVehicle;
+
+    void CreateOrbitView()
+    {
+        Fill(orbitView,new Color32(3,7,15,255));
+        FlightBackdrop(orbitView,"Distant stars","Stars");
+        orbitalWorld=Stretch("Earth–Moon system",orbitView,0,0,0,0);
+        for(int i=0;i<112;i++)
+        {
+            var from=MoonPosition(i*Mathf.PI*2f/(112f*LunarOrbitSpeed));
+            var to=MoonPosition((i+1)*Mathf.PI*2f/(112f*LunarOrbitSpeed));
+            TravelLine(orbitalWorld,from,to,1.45f,new Color(.35f,.58f,.71f,.52f));
+        }
+        routeLayer=Stretch("Rendezvous track",orbitalWorld,0,0,0,0);
+        for(int i=0;i<TransferSegments;i++)
+        {
+            routeInk[i]=TravelLine(routeLayer,Vector2.zero,Vector2.zero,2.5f,Accent);
+            routeSegments[i]=routeInk[i].rectTransform;
+        }
+
+        var shader=Resources.Load<Shader>("Sideport/OrbitalGlobe");
+        Globe("Земля","EarthAlbedo",EarthCenter,308f,shader,()=>ShowTravel(2),out earthSurface);
+        moonObject=Globe("Луна","MoonAlbedo",MoonPosition(Time.time),160f,shader,()=>ShowTravel(0),out moonSurface);
+        tracker=Rect("Flight marker",orbitalWorld,Vector2.zero,Middle,Vector2.zero,new Vector2(51,51));
+        MakeButton(tracker,Color.clear,ShowManifest);
+        Thumbnail(Stretch("Transport icon",tracker,12,7,12,7),PortTexture("TransferVehicle"));
+        TravelButton(orbitView,"Вся система",31,92,170,39,()=>
+        {
+            trackVehicle=false; orbitPanGoal=Vector2.zero; orbitZoomGoal=1;
+        });
+        TravelButton(orbitView,"Следить за рейсом",212,92,198,39,()=>
+        {
+            trackVehicle=delivery.State>=LunarDelivery.Stage.Launch;
+            if(trackVehicle) orbitZoomGoal=1.45f;
+        });
+        TravelLabel(orbitView,"Колесо — масштаб   ·   Стрелки или перетаскивание правой кнопкой — обзор",33,43,930,29,15,Muted);
+    }
+
+    RectTransform Globe(string title,string resource,Vector2 center,float diameter,Shader shader,
+        System.Action visit,out Material surface)
+    {
+        var body=Rect(title,orbitalWorld,Vector2.zero,Middle,center,Vector2.one*diameter);
+        var globe=Picture(Stretch(title+" sphere",body,0,0,0,0),PortTexture(resource));
+        surface=null;
+        if(shader!=null && shader.isSupported)
+        {
+            surface=new Material(shader);
+            surface.SetFloat("_Earth",resource=="EarthAlbedo"?1f:0f);
+            globe.material=surface;
+        }
+        else
+        {
+            globe.texture=FlightPicture(resource=="EarthAlbedo"?"Earth":"Moon");
+            globe.uvRect=new Rect(0,.75f,.25f,.25f);
+            Debug.LogError("MOON RUSH: шейдер OrbitalGlobe недоступен.",this);
+        }
+        globe.raycastTarget=true;
+        globe.gameObject.AddComponent<TravelGlobeHit>().Surface=surface;
+        var button=globe.gameObject.AddComponent<Button>();
+        button.targetGraphic=globe;
+        button.transition=Selectable.Transition.None;
+        button.onClick.AddListener(()=>visit());
+        var label=Label(Rect(title+" label",body,Bottom,new Vector2(.5f,1f),new Vector2(0,-5),new Vector2(diameter,31)),
+            title,21,Light,TMPro.FontStyles.Bold);
+        label.alignment=TMPro.TextAlignmentOptions.Center;
+        return body;
+    }
+
+    internal static Vector2 MoonPosition(float time)
+    {
+        float angle=.25f+time*LunarOrbitSpeed;
+        return EarthCenter+new Vector2(Mathf.Cos(angle)*495f,Mathf.Sin(angle)*242f);
+    }
+
+    internal static Vector2 TransferPoint(float progress,Vector2 destination)
+    {
+        Vector2 direction=(destination-EarthCenter).normalized;
+        Vector2 tangent=new Vector2(-direction.y,direction.x);
+        Vector2 start=EarthCenter+direction*143f-tangent*18f;
+        Vector2 turn=Vector2.Lerp(start,destination,.45f)+tangent*187f;
+        return Vector2.Lerp(Vector2.Lerp(start,turn,progress),Vector2.Lerp(turn,destination,progress),progress);
+    }
+
+    void UpdateRendezvous()
+    {
+        if(delivery.State!=LunarDelivery.Stage.Launch && delivery.State!=LunarDelivery.Stage.Transit) return;
+        float eta=Time.time+delivery.Journey+(delivery.State==LunarDelivery.Stage.Launch?LunarDelivery.LaunchDuration:0f)-delivery.Elapsed;
+        bool transit=delivery.State==LunarDelivery.Stage.Transit;
+        if(rendezvousFlight==delivery.Number && (!transit || arrivalRefined)) return;
+        rendezvousFlight=delivery.Number;
+        arrivalRefined=transit;
+        arrivalMoon=MoonPosition(eta);
+    }
+
+    void AnimateOrbit()
+    {
+        float time=Time.time;
+        var moon=MoonPosition(time);
+        moonObject.anchoredPosition=moon;
+        if(earthSurface!=null) earthSurface.SetFloat("_Spin",Mathf.Repeat(time*.022f,1f));
+        if(moonSurface!=null) moonSurface.SetFloat("_Spin",Mathf.Repeat(time*.002f,1f));
+        bool active=delivery.State>=LunarDelivery.Stage.Launch && rendezvousFlight==delivery.Number;
+        tracker.gameObject.SetActive(active);
+        routeLayer.gameObject.SetActive(active);
+        if(active && lastRouteMoon!=arrivalMoon)
+        {
+            lastRouteMoon=arrivalMoon;
+            for(int i=0;i<routeSegments.Length;i++)
+            {
+                Vector2 start=TransferPoint(i/(float)TransferSegments,arrivalMoon);
+                Vector2 end=TransferPoint((i+1f)/TransferSegments,arrivalMoon);
+                Vector2 delta=end-start;
+                var rect=routeSegments[i];
+                rect.anchoredPosition=(start+end)*.5f;
+                rect.sizeDelta=new Vector2(delta.magnitude+1f,2.4f);
+                rect.localRotation=Quaternion.Euler(0,0,Mathf.Atan2(delta.y,delta.x)*Mathf.Rad2Deg);
+            }
+        }
+        float progress=delivery.Progress;
+        if(active)
+        {
+            Vector2 where=progress>=1f?moon:TransferPoint(progress,arrivalMoon);
+            tracker.anchoredPosition=where;
+            Vector2 axis=TransferPoint(Mathf.Min(1,progress+.01f),arrivalMoon)-
+                TransferPoint(Mathf.Max(0,progress-.01f),arrivalMoon);
+            tracker.localRotation=Quaternion.Euler(0,0,Mathf.Atan2(axis.y,axis.x)*Mathf.Rad2Deg-90);
+            for(int i=0;i<routeInk.Length;i++)
+            {
+                Color tone=(i+.5f)/TransferSegments<=progress?PastTransfer:Accent;
+                if(routeInk[i].color!=tone) routeInk[i].color=tone;
+            }
+        }
+
+        if(!manifestPanel.gameObject.activeSelf)
+        {
+            if(Input.GetMouseButton(1) || Input.GetMouseButton(2) || Input.GetKey(KeyCode.LeftArrow) ||
+                Input.GetKey(KeyCode.RightArrow) || Input.GetKey(KeyCode.UpArrow) || Input.GetKey(KeyCode.DownArrow))
+                trackVehicle=false;
+            NavigateTravel(ref orbitPanGoal,ref orbitZoomGoal,.68f,3.5f,new Vector2(1180f,650f),true);
+        }
+        if(trackVehicle && active) orbitPanGoal=(new Vector2(720,405)-tracker.anchoredPosition)*orbitZoomGoal;
+        if(!active) trackVehicle=false;
+        float blend=1f-Mathf.Exp(-7f*Time.unscaledDeltaTime);
+        orbitZoom=Mathf.Lerp(orbitZoom,orbitZoomGoal,blend);
+        orbitPan=Vector2.Lerp(orbitPan,orbitPanGoal,blend);
+        orbitalWorld.localScale=Vector3.one*orbitZoom;
+        orbitalWorld.anchoredPosition=orbitPan;
+    }
+}

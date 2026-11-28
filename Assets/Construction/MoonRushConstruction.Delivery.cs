@@ -12,11 +12,8 @@ public sealed partial class MoonRushConstruction
     readonly LunarDelivery delivery=new LunarDelivery();
     RectTransform travelOverlay, travelFrame, orbitView, portView, manifestPanel, loadPanel;
     TextMeshProUGUI banner, manifest, capacityLabel, launchLabel;
-    RawImage earthGlobe, earthBlend, moonGlobe, moonBlend, portSky, firstStage, booster, lander, exhaust2D, freight2D, boarding2D;
-    RectTransform tracker, routeLayer, cargoMeter, accessBridge;
+    RectTransform cargoMeter;
     Button launchControl, launchFromPad, followFlight;
-    readonly List<Image> flownRoute=new List<Image>();
-    readonly List<RawImage> portTrucks=new List<RawImage>(), vapor=new List<RawImage>();
     readonly List<(LunarDelivery.Cargo item,TextMeshProUGUI quantity,Button less,Button more)> cargoRows=
         new List<(LunarDelivery.Cargo,TextMeshProUGUI,Button,Button)>();
     readonly RectTransform[] loadPages=new RectTransform[3];
@@ -84,6 +81,8 @@ public sealed partial class MoonRushConstruction
         travelFrame=Rect("Travel composition",travelOverlay,Middle,Middle,Vector2.zero,new Vector2(1440,810));
         orbitView=Stretch("Orbital map",travelFrame,0,0,0,0);
         portView=Stretch("Earth spaceport",travelFrame,0,0,0,0);
+        orbitView.gameObject.AddComponent<RectMask2D>();
+        portView.gameObject.AddComponent<RectMask2D>();
         CreateOrbitView();
         CreatePortView();
 
@@ -103,63 +102,11 @@ public sealed partial class MoonRushConstruction
         travelOverlay.gameObject.SetActive(false);
     }
 
-    void CreateOrbitView()
-    {
-        Fill(orbitView,new Color32(3,7,15,255));
-        FlightBackdrop(orbitView,"Distant stars","Stars");
-        for(int orbit=0;orbit<2;orbit++)
-        for(int i=0;i<40;i++)
-        {
-            Vector2 Point(int step)
-            {
-                float a=step*Mathf.PI/20f;
-                return new Vector2(360+Mathf.Cos(a)*(260+orbit*50),449+Mathf.Sin(a)*(178+orbit*28));
-            }
-            TravelLine(orbitView,Point(i),Point(i+1),1f,new Color(.37f,.61f,.75f,.21f));
-        }
-        routeLayer=Stretch("Transfer route",orbitView,0,0,0,0);
-        for(int i=0;i<64;i++)
-        {
-            Vector2 a=TransferPoint(i/64f),b=TransferPoint((i+1)/64f);
-            TravelLine(routeLayer,a,b,1.5f,new Color(.47f,.71f,.78f,.42f));
-            flownRoute.Add(TravelLine(routeLayer,a,b,2.5f,Accent));
-        }
-        (earthGlobe,earthBlend)=TravelPlanet("Земля",236,617,355,()=>ShowTravel(2));
-        (moonGlobe,moonBlend)=TravelPlanet("Луна",1070,510,208,()=>ShowTravel(0));
-        tracker=Rect("Transport tracker",orbitView,Vector2.zero,Middle,Vector2.zero,new Vector2(42,42));
-        HudButton(tracker,ShowManifest);
-        Thumbnail(Stretch("Lander marker",tracker,5,5,5,5),FlightPicture("Lander"));
-
-        (RawImage,RawImage) TravelPlanet(string name,float x,float y,float size,System.Action select)
-        {
-            var body=Rect(name,orbitView,TopLeft,TopLeft,new Vector2(x,-(810-y)),new Vector2(size,size));
-            var halo=HudButton(body,()=>select()).targetGraphic;
-            halo.color=new Color32(44,108,132,40);
-            var atlas=FlightPicture(name=="Земля"?"Earth":"Moon") as Texture2D;
-            var raw=Picture(Stretch("Planet artwork",body,5,5,5,5),atlas);
-            var blend=Picture(Stretch("Planet rotation blend",body,5,5,5,5),atlas);
-            TravelLabel(orbitView,name,x+size*.36f,y-size-10,180,34,25,Light);
-            return (raw,blend);
-        }
-    }
-
     void CreatePortView()
     {
-        FlightBackdrop(portView,"Spaceport artwork","Spaceport");
-        portSky=FlightBackdrop(portView,"High altitude","Stars");
+        BuildSideport();
         TravelButton(portView,"К карте",30,90,174,44,()=>ShowTravel(1));
-        booster=PortSprite("Booster",99,375);
-        firstStage=PortSprite("Booster",99,210);
-        firstStage.uvRect=new Rect(0,0,1f,.56f);
-        lander=PortSprite("Lander",99,108);
-        exhaust2D=PortSprite("Flame",65,125);
-        exhaust2D.transform.SetSiblingIndex(1);
-        accessBridge=PortSprite("Truss",78,12).rectTransform;
-        freight2D=PortSprite("Crate",29,22);
-        boarding2D=PortSprite("Crew",18,21);
-        for(int i=0;i<3;i++) portTrucks.Add(PortSprite("Truck",61,31));
-        for(int i=0;i<8;i++) vapor.Add(PortSprite("Vapor",100,75));
-
+        TravelLabel(portView,"Колесо — масштаб   ·   Стрелки или перетаскивание правой кнопкой — обзор",33,35,910,29,15,Light);
         loadPanel=TravelPanel(portView,"Mission preparation",850,685,552,590);
         TravelLabel(loadPanel,"Подготовка рейса",22,564,335,48,26,Light);
         TravelButton(loadPanel,"×",488,560,42,38,()=>loadPanel.gameObject.SetActive(false));
@@ -208,18 +155,8 @@ public sealed partial class MoonRushConstruction
         TravelButton(portView,"Подготовка / рейс",1040,94,362,45,OpenLaunchVehicle);
         launchFromPad=TravelButton(portView,"Запустить ракету",1040,150,362,45,FlightAction);
         followFlight=TravelButton(portView,"Следить за полётом",1040,150,362,45,()=>ShowTravel(1));
-        // Transparent hit areas follow the two stacked sprites.
-        HudButton(Stretch("Select booster",booster.rectTransform,13,0,13,0),OpenLaunchVehicle).targetGraphic.color=Color.clear;
-        HudButton(Stretch("Select lander",lander.rectTransform,18,0,18,0),OpenLaunchVehicle).targetGraphic.color=Color.clear;
         ShowLoadCategory(0);
         loadPanel.gameObject.SetActive(false);
-
-        RawImage PortSprite(string name,float width,float height)
-        {
-            var image=Picture(Rect(name,portView,Vector2.zero,Bottom,Vector2.zero,new Vector2(width,height)),
-                FlightPicture(name) as Texture2D);
-            return image;
-        }
     }
 
     void AddManifests()
@@ -326,6 +263,7 @@ public sealed partial class MoonRushConstruction
     void TickTravel()
     {
         delivery.Tick(Time.deltaTime);
+        UpdateRendezvous();
         if(travelScreen==0) return;
         if(Input.GetKeyDown(KeyCode.Escape))
         {
@@ -366,7 +304,8 @@ public sealed partial class MoonRushConstruction
 
     void RefreshTravel()
     {
-        banner.text=(travelScreen==1?"Земля — Луна":"Земной космодром")+"\n"+DeliveryStatus();
+        var status=travelScreen==1 && delivery.State<LunarDelivery.Stage.Launch?string.Empty:DeliveryStatus();
+        banner.text=(travelScreen==1?"Земля — Луна":"Земной космодром")+(status.Length==0?"":"\n"+status);
         if(manifestPanel.gameObject.activeSelf) manifest.text=delivery.Manifest()+"\n\n"+DeliveryStatus();
         bool planning=delivery.State==LunarDelivery.Stage.Planning;
         int mass=delivery.Mass, passengers=delivery.Passengers;
@@ -380,86 +319,9 @@ public sealed partial class MoonRushConstruction
                 (row.item.Kind!=LunarDelivery.Category.Crew || passengers<delivery.SeatLimit);
         }
         launchFromPad.gameObject.SetActive(delivery.State==LunarDelivery.Stage.Ready && !loadPanel.gameObject.activeSelf);
-        followFlight.gameObject.SetActive(delivery.State>=LunarDelivery.Stage.Transit);
+        followFlight.gameObject.SetActive(delivery.State>=LunarDelivery.Stage.Launch);
         launchControl.interactable=planning?mass>0:delivery.State==LunarDelivery.Stage.Ready;
         launchLabel.text=delivery.State==LunarDelivery.Stage.Ready?"Запустить ракету":planning?"Начать загрузку":DeliveryStatus();
-    }
-
-    static Vector2 TransferPoint(float t)=>Vector2.Lerp(new Vector2(533,465),new Vector2(1094,437),t)+
-        Vector2.up*(Mathf.Sin(t*Mathf.PI)*145f);
-
-    void AnimateOrbit()
-    {
-        RotatePlanet(earthGlobe,earthBlend,Time.unscaledTime*1.16f);
-        RotatePlanet(moonGlobe,moonBlend,Time.unscaledTime*.56f);
-        bool active=delivery.State>=LunarDelivery.Stage.Transit;
-        tracker.gameObject.SetActive(active);
-        routeLayer.gameObject.SetActive(active);
-        for(int i=0;i<flownRoute.Count;i++) flownRoute[i].enabled=delivery.Progress>=(i+1f)/flownRoute.Count;
-        float t=delivery.Progress;
-        tracker.anchoredPosition=TransferPoint(t);
-        Vector2 axis=TransferPoint(Mathf.Min(1,t+.01f))-TransferPoint(Mathf.Max(0,t-.01f));
-        tracker.localRotation=Quaternion.Euler(0,0,Mathf.Atan2(axis.y,axis.x)*Mathf.Rad2Deg-90);
-    }
-
-    static void RotatePlanet(RawImage globe,RawImage blend,float position)
-    {
-        int current=Mathf.FloorToInt(position)%16;
-        globe.uvRect=AtlasFrame(current);
-        blend.uvRect=AtlasFrame((current+1)%16);
-        blend.color=new Color(1f,1f,1f,position-Mathf.FloorToInt(position));
-
-        Rect AtlasFrame(int frame)=>new Rect(frame%4*.25f,.75f-frame/4*.25f,.25f,.25f);
-    }
-
-    void AnimatePort()
-    {
-        bool loading=delivery.State==LunarDelivery.Stage.Loading;
-        bool launch=delivery.State==LunarDelivery.Stage.Launch;
-        bool onStand=delivery.State<LunarDelivery.Stage.Transit;
-        float t=launch?delivery.Elapsed:0f;
-        bool orbiting=launch && t>=3.6f;
-        float cut=Mathf.Clamp01((t-3.45f)/1.15f);
-        portSky.color=new Color(1,1,1,launch?cut:0f);
-        float lift=Mathf.Lerp(Mathf.Min(t*t*12f,170f),-62f,cut);
-        lift+=Mathf.Max(0,t-7.35f)*Mathf.Max(0,t-7.35f)*86f;
-        float stackScale=Mathf.Lerp(1f,.60f,cut);
-        Vector2 basePoint=new Vector2(704,273);
-        bool separation=t>=4.9f;
-        float fall=Mathf.Max(0,t-4.9f);
-        booster.uvRect=separation?new Rect(0,.56f,1,.44f):new Rect(0,0,1,1);
-        booster.rectTransform.sizeDelta=new Vector2(99,separation?165:375);
-        booth(booster,basePoint+Vector2.up*(lift+(separation?210f*stackScale-Mathf.Max(0,t-6.5f)*74f:0f))+
-            Vector2.right*Mathf.Max(0,t-6.5f)*29f,onStand && t<8.8f,stackScale);
-        booth(firstStage,basePoint+Vector2.up*(lift-fall*fall*54f)+Vector2.left*fall*31f,separation && t<8f,stackScale);
-        firstStage.rectTransform.localRotation=Quaternion.Euler(0,0,fall*17f);
-        booth(lander,basePoint+new Vector2(0,367f*stackScale+lift),onStand,stackScale);
-        booth(exhaust2D,basePoint+Vector2.up*(lift-103f),launch && !orbiting,.85f+.12f*Mathf.Sin(Time.time*27f));
-        accessBridge.anchoredPosition=new Vector2(755+Mathf.Min(t,2f)*18f,601);
-        accessBridge.gameObject.SetActive(onStand);
-        for(int i=0;i<portTrucks.Count;i++)
-        {
-            float progress=Mathf.Repeat(Time.time*(loading?.19f:.045f)+i*.32f,1f);
-            booth(portTrucks[i],Vector2.Lerp(new Vector2(206+i*38,121-i*29),new Vector2(690,277),progress),
-                !launch,Mathf.Lerp(1.12f,.52f,progress));
-        }
-        float load=Mathf.Clamp01(delivery.Elapsed/delivery.LoadingTime);
-        float cycle=Mathf.Repeat(delivery.Elapsed*.56f,1f);
-        booth(freight2D,new Vector2(737,274+Mathf.SmoothStep(0f,160f,cycle)),loading && delivery.Freight>0 && load<.78f,1);
-        booth(boarding2D,new Vector2(768,317+Mathf.SmoothStep(0f,281f,cycle)),loading && delivery.Passengers>0 && load>.45f,1);
-        for(int i=0;i<vapor.Count;i++)
-        {
-            float age=Mathf.Clamp01(t*.33f-i*.045f);
-            booth(vapor[i],basePoint+new Vector2((i-3.5f)*age*62f,-23+age*18),launch && t<5.3f,.6f+age*2.4f);
-            vapor[i].color=new Color(.9f,.94f,1f,Mathf.Clamp01(t*2f)*(1-age)*.72f);
-        }
-
-        void booth(RawImage image,Vector2 position,bool visible,float scale)
-        {
-            image.gameObject.SetActive(visible);
-            image.rectTransform.anchoredPosition=position;
-            image.rectTransform.localScale=Vector3.one*scale;
-        }
     }
 
     RectTransform TravelPanel(Transform parent,string name,float x,float top,float width,float height)

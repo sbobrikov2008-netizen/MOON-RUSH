@@ -297,5 +297,9 @@ internal sealed partial class LunarColonyOperations
             shade==0?new Color(.66f,.70f,.74f):new Color(.26f,.34f,.38f));
     }
 
-    void OnDestroy() { if(shippingMesh!=null) Destroy(shippingMesh); }
+    void OnDestroy()
+    {
+        if(shippingMesh!=null) Destroy(shippingMesh);
+        if(dustMaterial!=null) Destroy(dustMaterial);
+    }
 }

@@ -4,6 +4,7 @@ using System.Text;
 
 internal sealed class LunarDelivery
 {
+    internal const float LaunchDuration=10f;
     internal enum Stage { Planning, Loading, Ready, Countdown, Launch, Transit, Holding, Landing, Unloading, Departure }
     internal enum Category { Crew, Modules, Supplies }
     internal sealed class Cargo
@@ -59,7 +60,7 @@ internal sealed class LunarDelivery
         {
             case Stage.Loading: if(Elapsed>=LoadingTime) Enter(Stage.Ready); break;
             case Stage.Countdown: if(Elapsed>=4f) Enter(Stage.Launch); break;
-            case Stage.Launch: if(Elapsed>=10f) Enter(Stage.Transit); break;
+            case Stage.Launch: if(Elapsed>=LaunchDuration) Enter(Stage.Transit); break;
             case Stage.Transit: if(Elapsed>=Journey) Enter(Stage.Holding); break;
         }
     }
