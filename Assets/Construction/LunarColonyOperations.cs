@@ -33,6 +33,7 @@ internal sealed class LunarColonyOperations : MonoBehaviour
     (Transform root, Transform exhaust, Light glow, Transform[] legs) rocket;
     int planFrame=-1;
     const float RoverClearance=3.79f, PersonClearance=.39f, RoverParkingZ=6.1f;
+    const float EvaCautiousSpeed=.57f, EvaTraverseSpeed=1.21f;
     static float RoverRampExit => CargoHangarRamp.Footprint.yMax+7f;
     readonly Collider[] movementHits=new Collider[48];
     static readonly float[] AlternativeTurns={0f,-24f,24f,-48f,48f,-72f,72f,-108f,108f};
@@ -354,7 +355,7 @@ internal sealed class LunarColonyOperations : MonoBehaviour
                     return;
                 }
             }
-            Step(agent,rover?4.65f:agent.OnRamp?.74f:agent.Task==1?1.05f:2.20f,true,rover);
+            Step(agent,rover?4.65f:agent.OnRamp?.74f:agent.Task==1?EvaCautiousSpeed:EvaTraverseSpeed,true,rover);
             if(agent.Route.Count==0)
             {
                 agent.OnRamp=false;
@@ -744,8 +745,9 @@ internal sealed class LunarColonyOperations : MonoBehaviour
         if(outside && !rover)
         {
             float stopDistance=Vector3.Distance(position,target)+(agent.Route.Count-1)*.68f;
-            float desired=Mathf.Min(speed,Mathf.Sqrt(2f*1.4f*stopDistance));
-            agent.Speed=Mathf.MoveTowards(agent.Speed,desired,Time.deltaTime*1.55f);
+            float desired=Mathf.Min(speed,Mathf.Sqrt(2f*.72f*stopDistance));
+            float acceleration=desired<agent.Speed?.92f:.78f;
+            agent.Speed=Mathf.MoveTowards(agent.Speed,desired,Time.deltaTime*acceleration);
             speed=agent.Speed;
         }
         Vector3 arrived=Vector3.MoveTowards(position,target,speed*Time.deltaTime);
@@ -855,9 +857,9 @@ internal sealed class LunarColonyOperations : MonoBehaviour
         var model=agent.Model;
         float dt=Time.deltaTime;
         float speed=travel/Mathf.Max(dt,.001f);
-        float run=Mathf.InverseLerp(.95f,2.2f,speed);
-        float stepPeriod=Mathf.Lerp(.55f,.69f,run);
-        float flight=Mathf.Lerp(0f,.43f,run);
+        float run=Mathf.InverseLerp(EvaCautiousSpeed,EvaTraverseSpeed,speed);
+        float stepPeriod=Mathf.Lerp(.78f,.98f,run);
+        float flight=Mathf.Lerp(0f,.51f,run);
         if(travel>.00001f) agent.StepClock=Mathf.Repeat(agent.StepClock+dt/stepPeriod,2f);
         else if(agent.Gait<.02f) agent.StepClock=0f;
         float within=agent.StepClock%1f;
@@ -887,7 +889,7 @@ internal sealed class LunarColonyOperations : MonoBehaviour
             agent.FootPlanted[side]=planted;
             float swing=Mathf.InverseLerp(stance,2f,phase);
             float toeZ=Mathf.Lerp(-stride,stride*Mathf.Min(1f,stance),Mathf.SmoothStep(0f,1f,swing));
-            float lift=Mathf.Sin(swing*Mathf.PI)*Mathf.Lerp(.105f,.21f,run)*agent.Gait;
+            float lift=Mathf.Sin(swing*Mathf.PI)*Mathf.Lerp(.09f,.16f,run)*agent.Gait;
             Vector3 target=planted?agent.FootPlant[side]:
                 Grounded(model.Root.TransformPoint(new Vector3(side==0?-.12f:.12f,0f,toeZ/LunarVehicleModels.PersonScale)));
             Vector3 local=model.Steering.InverseTransformPoint(target+Vector3.up*(.11f+lift));

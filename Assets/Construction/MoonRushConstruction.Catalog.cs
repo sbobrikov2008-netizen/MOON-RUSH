@@ -12,6 +12,15 @@ public sealed partial class MoonRushConstruction
         BuildingKind.CargoHangar, BuildingKind.AirlockCapsule, BuildingKind.PressureCorridor, BuildingKind.DockingNode
     };
 
+    static readonly (BuildingKind kind, string assetName)[] RequiredIndustry =
+    {
+        (BuildingKind.ScienceLab, "ScienceLab"),
+        (BuildingKind.Refinery, "Refinery"),
+        (BuildingKind.FuelWorks, "FuelWorks"),
+        (BuildingKind.FuelStorage, "FuelStorage")
+    };
+
+    const float CatalogCardWidth=282f, CatalogCardHeight=274f, CatalogSpacing=13f;
     static readonly Vector2 TopLeft=new Vector2(0f,1f), Middle=new Vector2(.5f,.5f), Bottom=new Vector2(.5f,0f);
     static readonly Color HudSurface=new Color32(14,24,37,241);
     static readonly Color HudTile=new Color32(28,44,61,250);
@@ -56,27 +65,32 @@ public sealed partial class MoonRushConstruction
         viewport.gameObject.AddComponent<RectMask2D>();
         catalogScroll=viewport.gameObject.AddComponent<ScrollRect>();
         catalogScroll.viewport=viewport;
-        catalogScroll.horizontal=false;
-        catalogScroll.vertical=true;
+        catalogScroll.horizontal=true;
+        catalogScroll.vertical=false;
         catalogScroll.movementType=ScrollRect.MovementType.Clamped;
-        catalogScroll.scrollSensitivity=32f;
-        AddScrollbar(catalogScroll,panel,-66f,266f);
+        catalogScroll.scrollSensitivity=48f;
+
+        var track=Rect("Catalog horizontal scrollbar",panel,new Vector2(0f,0f),new Vector2(.5f,.5f),
+            new Vector2(0f,18f),new Vector2(-42f,10f));
+        track.anchorMax=new Vector2(1f,0f);
+        track.anchoredPosition=new Vector2(0f,18f);
+        Round(Fill(track,HudTile));
+        var gripArea=Stretch("Catalog scrollbar inset",track,2f,1f,2f,1f);
+        var grip=Stretch("Catalog scrollbar handle",gripArea,0f,0f,0f,0f);
+        var handle=Fill(grip,Accent);
+        Round(handle);
+        var scrollbar=track.gameObject.AddComponent<Scrollbar>();
+        scrollbar.direction=Scrollbar.Direction.LeftToRight;
+        scrollbar.handleRect=grip;
+        scrollbar.targetGraphic=handle;
+        catalogScroll.horizontalScrollbar=scrollbar;
+        catalogScroll.horizontalScrollbarVisibility=ScrollRect.ScrollbarVisibility.AutoHide;
 
         for(int i=0;i<catalogPages.Length;i++)
-        {
-            var page=Rect("Catalog card grid",viewport,TopLeft,TopLeft,Vector2.zero,Vector2.zero);
-            page.anchorMax=Vector2.one;
-            var grid=page.gameObject.AddComponent<GridLayoutGroup>();
-            grid.cellSize=new Vector2(282f,274f);
-            grid.spacing=new Vector2(13f,12f);
-            grid.constraint=GridLayoutGroup.Constraint.FixedColumnCount;
-            catalogPages[i]=page;
-        }
+            catalogPages[i]=Rect("Catalog card row",viewport,TopLeft,TopLeft,Vector2.zero,
+                new Vector2(0f,CatalogCardHeight));
 
-        var byKind=new Dictionary<BuildingKind,BuildingDefinition>();
-        foreach(BuildingDefinition definition in buildings)
-            if(definition!=null && definition.prefab!=null && !byKind.ContainsKey(definition.kind))
-                byKind.Add(definition.kind,definition);
+        var byKind=CatalogDefinitions(buildings);
         foreach(BuildingKind kind in ColonyCatalog) Add(kind,0);
         Add(BuildingKind.ScienceLab,1);
         Add(BuildingKind.MaterialsStation,1);
@@ -85,14 +99,21 @@ public sealed partial class MoonRushConstruction
         Add(BuildingKind.FuelWorks,1);
         AddTool(false);
         Add(BuildingKind.FuelStorage,1);
+        foreach(var row in catalogPages)
+            row.sizeDelta=new Vector2(row.childCount*CatalogCardWidth+Mathf.Max(0,row.childCount-1)*CatalogSpacing,
+                CatalogCardHeight);
         RefreshButtons();
         SetCatalogTab(0);
 
         void Add(BuildingKind kind,int page)
         {
-            if(!byKind.TryGetValue(kind,out var definition)) return;
+            if(!byKind.TryGetValue(kind,out var definition))
+            {
+                Debug.LogError($"MOON RUSH: опись строительства не содержит исправного определения {kind}.",this);
+                return;
+            }
             string caption=definition.title;
-            string description=definition.description;
+            string description=CatalogText(definition.description);
             var button=CreateCatalogCard(catalogPages[page],caption,description,definition.thumbnail,
                 ()=>Select(definition),out var status,out var photo);
             selectionButtons.Add(definition,(button,status));
@@ -122,7 +143,8 @@ public sealed partial class MoonRushConstruction
     Button CreateCatalogCard(Transform parent,string title,string description,Texture image,
         UnityEngine.Events.UnityAction select,out TextMeshProUGUI status,out RawImage photo)
     {
-        var card=Rect(title,parent,TopLeft,TopLeft,Vector2.zero,new Vector2(282f,274f));
+        var card=Rect(title,parent,TopLeft,TopLeft,new Vector2(parent.childCount*(CatalogCardWidth+CatalogSpacing),0f),
+            new Vector2(CatalogCardWidth,CatalogCardHeight));
         var button=HudButton(card,select);
         var frame=Rect("Building illustration",card,TopLeft,TopLeft,new Vector2(10f,-10f),new Vector2(262f,131f));
         photo=Thumbnail(frame,image);
@@ -148,25 +170,30 @@ public sealed partial class MoonRushConstruction
         }
         catalogScroll.content=catalogPages[page];
         catalogScroll.StopMovement();
-        FitCatalogGrid();
         catalogPages[page].anchoredPosition=Vector2.zero;
-        catalogScroll.verticalNormalizedPosition=1f;
+        catalogScroll.horizontalNormalizedPosition=0f;
     }
 
-    void FitCatalogGrid()
+    static Dictionary<BuildingKind,BuildingDefinition> CatalogDefinitions(BuildingDefinition[] sceneDefinitions)
     {
-        float width=catalogScroll.viewport.rect.width;
-        if(width<=0f) return;
-        var page=catalogScroll.content;
-        var grid=page.GetComponent<GridLayoutGroup>();
-        int columns=Mathf.Max(1,Mathf.FloorToInt((width+grid.spacing.x)/(grid.cellSize.x+grid.spacing.x)));
-        int rows=Mathf.CeilToInt(page.childCount/(float)columns);
-        float height=rows*grid.cellSize.y+Mathf.Max(0,rows-1)*grid.spacing.y;
-        if(grid.constraintCount==columns && page.rect.height==height) return;
-        grid.constraintCount=columns;
-        page.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical,height);
-        LayoutRebuilder.ForceRebuildLayoutImmediate(page);
+        var definitions=new Dictionary<BuildingKind,BuildingDefinition>();
+        if(sceneDefinitions!=null)
+            foreach(var definition in sceneDefinitions)
+                if(definition!=null && definition.prefab!=null && !definitions.ContainsKey(definition.kind))
+                    definitions.Add(definition.kind,definition);
+
+        foreach(var entry in RequiredIndustry)
+        {
+            if(definitions.ContainsKey(entry.kind)) continue;
+            var original=Resources.Load<BuildingDefinition>(entry.assetName);
+            if(original!=null && original.kind==entry.kind && original.prefab!=null)
+                definitions.Add(entry.kind,original);
+        }
+        return definitions;
     }
+
+    static string CatalogText(string value) =>
+        value?.Trim().TrimStart('\uFEFF','\u200B','\uFFFD').TrimStart() ?? string.Empty;
 
     void SetCatalogOpen(bool open)
     {

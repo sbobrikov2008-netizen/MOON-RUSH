@@ -14,8 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BuildingDefinition
   kind: 7
   title: Станция добычи ископаемых
-  description: |-
-    Добывает реголит для переработки.
+  description: Добывает лунный реголит для переработки.
   thumbnail: {fileID: 2800000, guid: 1492bb69ee0e4ba4a05a87560946a42f, type: 3}
   prefab: {fileID: 100000, guid: 5971301fbc584e3fbca898825725f1a0, type: 3}
   footprintRadius: 16.0
