@@ -14,9 +14,14 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BuildingDefinition
   kind: 15
   title: Хранилище ракетного топлива
-  description: Хранит готовое топливо, поступающее по трубе из производственного цеха.
-  inspectionDescription: Хранит готовое топливо, поступающее по трубе из производственного цеха.
-  characteristics: Две горизонтальные цистерны на 120 ед. топлива.
+  description: |-
+    Принимает и хранит готовое ракетное топливо.
+  inspectionDescription: |-
+    Принимает и хранит готовое ракетное топливо.
+
+    Продукт поступает из топливного цеха по магистрали. Герметичные цистерны изолируют запас от вакуума, а арматура позволяет контролировать его подачу.
+  characteristics: |-
+    • Две горизонтальные цистерны
   thumbnail: {fileID: 2800000, guid: 3879b454b4ea4da8af4555d6039634c9, type: 3}
   prefab: {fileID: 100000, guid: 24e7e7b0b0914a4982bb22ba1458a6cd, type: 3}
   footprintRadius: 24

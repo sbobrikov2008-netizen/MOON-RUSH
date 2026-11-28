@@ -14,7 +14,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BuildingDefinition
   kind: 2
   title: Жилой комплекс
-  description: Герметичные модули для отдыха и проживания астронавтов.
+  description: |-
+    Даёт астронавтам место для сна и отдыха.
   thumbnail: {fileID: 2800000, guid: 8ec66a4897574cb193617a9b6aabab17, type: 3}
   prefab: {fileID: 100000, guid: f9f8e11f2a0f40f7a1b74b4e23301dbc, type: 3}
   footprintRadius: 14.5
@@ -25,8 +26,10 @@ MonoBehaviour:
   solarCapacityKw: 0
   powerPriority: 3
   maximumCount: 0
-  inspectionDescription: Герметичное здание для проживания астронавтов с жилыми комнатами и общей зоной отдыха.
+  inspectionDescription: |-
+    Даёт астронавтам место для сна и отдыха.
+
+    Металлическое основание и рёбра купола несут нагрузку от внутреннего давления. Прозрачные секции пропускают свет, а герметичный контур сохраняет пригодную для дыхания среду.
   characteristics: |-
     • Вместимость: 8 человек
-    • Жилые помещения
-    • Герметичный шлюз
+    • Спальные места и общая зона

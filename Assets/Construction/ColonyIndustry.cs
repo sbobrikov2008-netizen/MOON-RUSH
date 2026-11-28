@@ -175,7 +175,7 @@ internal sealed class ColonyIndustry
                     }
                 return $"Топливо: {stock.Fuel:F1} / {FuelCapacity:F0} ед. ({stock.Fuel/FuelCapacity:P0})\n{inlet}";
             case BuildingKind.CargoHangar:
-                return $"Парковка: 6 луноходов\nМатериалы: {stock.Ore+stock.Refined:F1} / {HangarCapacity:F0} ед."+
+                return $"Материалы: {stock.Ore+stock.Refined:F1} / {HangarCapacity:F0} ед."+
                     $"\nРеголит: {stock.Ore:F1} · Концентрат: {stock.Refined:F1}";
             case BuildingKind.ScienceLab:
                 string progress=ResearchRemaining>0f && !EarthResearch ?

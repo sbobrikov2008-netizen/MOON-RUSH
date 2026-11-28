@@ -170,31 +170,39 @@ public sealed partial class MoonRushConstruction
             feedback.text="Маршрут не проходит между сооружениями";
             return;
         }
-        Material material=conveyorMode ? OperationsMaterial("Belt rubber",new Color(.18f,.19f,.20f)) : PipeMaterial(cargo);
         string title=conveyorMode ? "Герметичный конвейер" : "Промышленная труба";
         var root=new GameObject($"{title} · {pipeStart.Definition.title} → {hit.Definition.title}");
         root.transform.SetParent(transform,false);
-        if(conveyorMode && conveyorGlass==null)
+        ConfigureLinkVisual(root,cargo);
+        industry.Add(pipeStart,hit,cargo,root,route);
+        RefreshCableCrossings();
+        Cancel();
+    }
+
+    IndustrialPipeVisual ConfigureLinkVisual(GameObject root,ColonyIndustry.Resource cargo)
+    {
+        bool conveyor=ColonyIndustry.IsSolid(cargo);
+        Material material=conveyor?OperationsMaterial("Belt rubber",new Color(.18f,.19f,.20f)):PipeMaterial(cargo);
+        if(conveyor && conveyorGlass==null)
         {
             conveyorGlass=new Material(Shader.Find("MOON RUSH/Pressure Glass")) { name="Conveyor glazing" };
             conveyorGlass.SetColor("_BaseColor",new Color(.37f,.53f,.58f,.095f));
         }
         Material warningLight=null;
-        if(conveyorMode)
+        if(conveyor)
         {
             warningLight=OperationsMaterial("Belt service lighting",new Color(.84f,.63f,.36f));
             warningLight.EnableKeyword("_EMISSION");
             warningLight.SetColor("_EmissionColor",new Color(.54f,.37f,.15f));
         }
-        root.AddComponent<IndustrialPipeVisual>().Initialize(material, OperationsMaterial("Pipe collar", new Color(.19f,.23f,.27f)),
-            OperationsMaterial("Pipe safety stripe", new Color(.96f,.36f,.08f)), conveyorMode?conveyorGlass:null,
-            conveyorMode?(cargo==ColonyIndustry.Resource.Refined?
-                OperationsMaterial("Concentrate granules",new Color(.67f,.72f,.79f)):
-                OperationsMaterial("Conveyor basalt",new Color(.38f,.32f,.27f))):null,warningLight,
+        var visual=root.AddComponent<IndustrialPipeVisual>();
+        visual.Initialize(material,OperationsMaterial("Pipe collar",new Color(.19f,.23f,.27f)),
+            OperationsMaterial("Pipe safety stripe",new Color(.96f,.36f,.08f)),conveyor?conveyorGlass:null,
+            conveyor?(cargo==ColonyIndustry.Resource.Refined?
+                OperationsMaterial("Concentrate granules",new Color(.66f,.73f,.80f)):
+                OperationsMaterial("Conveyor basalt",new Color(.29f,.29f,.30f))):null,warningLight,
             cargo==ColonyIndustry.Resource.Refined,cargo==ColonyIndustry.Resource.Fuel);
-        industry.Add(pipeStart,hit,cargo,root,route);
-        RefreshCableCrossings();
-        Cancel();
+        return visual;
     }
 
     void AddIndustrySockets(BuildingInstance item)

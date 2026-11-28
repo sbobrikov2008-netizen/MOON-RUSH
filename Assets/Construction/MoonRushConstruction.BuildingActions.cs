@@ -7,16 +7,25 @@ public sealed partial class MoonRushConstruction
     RectTransform actionsPanel;
     TextMeshProUGUI actionsHint, deleteActionText, mapActionText, primaryActionText;
     Button primaryAction,mapAction,deleteAction;
+    RectTransform actionRow;
     string actionFeedback;
     float actionFeedbackUntil;
 
     void CreateBuildingActions(Transform canvas)
     {
-        actionsPanel=Rect("Selected building actions",canvas,Bottom,Bottom,new Vector2(0f,26f),new Vector2(646f,86f));
-        Round(Fill(actionsPanel,HudSurface));
-        actionsHint=Label(Rect("Action status",actionsPanel,TopLeft,TopLeft,new Vector2(12f,-6f),new Vector2(621f,25f)),
-            "",15,Muted);
-        FitHudText(actionsHint,12f,15f);
+        actionsPanel=Rect("Selected building actions",canvas,Bottom,Bottom,new Vector2(0f,26f),new Vector2(620f,124f));
+        actionsHint=Label(Rect("Action status",actionsPanel,TopLeft,TopLeft,new Vector2(10f,-2f),new Vector2(600f,31f)),
+            "",15,Light);
+        actionsHint.alignment=TextAlignmentOptions.Center;
+        WrapText(actionsHint);
+        actionRow=Stretch("Action tiles",actionsPanel,4f,0f,4f,34f);
+        var layout=actionRow.gameObject.AddComponent<HorizontalLayoutGroup>();
+        layout.spacing=16f;
+        layout.childAlignment=TextAnchor.MiddleCenter;
+        layout.childControlWidth=false;
+        layout.childControlHeight=false;
+        layout.childForceExpandWidth=false;
+        layout.childForceExpandHeight=false;
         primaryAction=Action("Действие",0,RunBuildingAction,out primaryActionText);
         mapAction=Action("Показать месторождения",1,ToggleDeposits,out mapActionText);
         deleteAction=Action("Удалить",2,()=>
@@ -28,10 +37,40 @@ public sealed partial class MoonRushConstruction
 
         Button Action(string caption,int slot,UnityEngine.Events.UnityAction callback,out TextMeshProUGUI label)
         {
-            var tile=Rect("Building action",actionsPanel,TopLeft,TopLeft,new Vector2(9f+slot*211f,-34f),new Vector2(205f,43f));
+            var tile=Rect("Building action",actionRow,TopLeft,TopLeft,Vector2.zero,new Vector2(182f,86f));
             var button=HudButton(tile,callback);
-            label=Centered(tile,caption,15,Light);
+            button.targetGraphic.color=slot==2?new Color32(101,43,51,227):new Color32(30,55,75,224);
+            var captionRow=Stretch("Action caption",tile,8f,5f,8f,45f);
+            label=Centered(captionRow,caption,15,Light);
+            var icon=Rect("Action icon",tile,new Vector2(.5f,1f),Middle,new Vector2(0f,-24f),new Vector2(30f,30f));
+            Color ink=slot==2?new Color32(255,168,162,255):Accent;
+            if(slot==2)
+            {
+                Stroke(-10f,8f,10f,8f); Stroke(-6f,8f,-5f,-11f); Stroke(6f,8f,5f,-11f);
+                Stroke(-5f,-11f,5f,-11f); Stroke(-3f,12f,3f,12f);
+            }
+            else if(slot==1)
+            {
+                Stroke(-12f,8f,-4f,12f); Stroke(-4f,12f,4f,8f); Stroke(4f,8f,12f,12f);
+                Stroke(-12f,8f,-12f,-10f); Stroke(-4f,12f,-4f,-6f); Stroke(4f,8f,4f,-10f);
+                Stroke(12f,12f,12f,-6f); Stroke(-12f,-10f,-4f,-6f);
+                Stroke(-4f,-6f,4f,-10f); Stroke(4f,-10f,12f,-6f);
+            }
+            else
+            {
+                Stroke(-11f,-9f,5f,-9f); Stroke(-11f,-9f,-11f,9f); Stroke(-11f,9f,5f,9f);
+                Stroke(3f,-5f,11f,0f); Stroke(11f,0f,3f,5f); Stroke(-5f,0f,11f,0f);
+            }
             return button;
+
+            void Stroke(float x1,float y1,float x2,float y2)
+            {
+                var start=new Vector2(x1,y1);
+                var end=new Vector2(x2,y2);
+                var line=Rect("Icon stroke",icon,Middle,Middle,(start+end)*.5f,new Vector2(Vector2.Distance(start,end),2f));
+                line.localRotation=Quaternion.Euler(0f,0f,Mathf.Atan2(y2-y1,x2-x1)*Mathf.Rad2Deg);
+                Fill(line,ink).raycastTarget=false;
+            }
         }
     }
 
@@ -73,6 +112,9 @@ public sealed partial class MoonRushConstruction
     {
         var site=inspectedBuilding;
         if(actionsPanel==null || !actionsPanel.gameObject.activeSelf || site==null) return;
+        float canvasWidth=((RectTransform)actionsPanel.parent).rect.width;
+        float available=Mathf.Max(1f,canvasWidth-844f);
+        actionsPanel.localScale=Vector3.one*Mathf.Min(1f,available/620f);
         bool lab=site.Kind==BuildingKind.ScienceLab;
         bool busy=industry.ResearchRemaining>0f;
         string action=site.Kind switch
@@ -94,6 +136,7 @@ public sealed partial class MoonRushConstruction
             BuildingKind.LandingPad=>!busy && industry.Samples>0,
             _=>true
         };
+        primaryActionText.color=primaryAction.interactable?Light:Muted;
         mapAction.gameObject.SetActive(lab);
         mapAction.interactable=lab;
         bool mapVisible=depositMap!=null && depositMap.activeSelf;
@@ -102,6 +145,8 @@ public sealed partial class MoonRushConstruction
         deleteActionText.text=removalPending?"Подтвердить удаление":"Удалить";
         actionsHint.text=actionFeedback!=null && Time.unscaledTime<actionFeedbackUntil?actionFeedback :
             lab && !site.HasPower?"Новые исследования требуют питания. Открытые месторождения доступны." :
+            action!=null && !primaryAction.interactable && busy?"Анализ образцов уже выполняется." :
+            action!=null && !primaryAction.interactable && industry.Samples==0?"Для анализа нужны лунные образцы." :
             lab && showNewDeposit && busy?"Обнаруженное месторождение будет показано после завершения анализа." :
             site.Kind==BuildingKind.CargoHangar?"На склад поступают материалы со станций без подключённого конвейера.":
             site.Definition.title;

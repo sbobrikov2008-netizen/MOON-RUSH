@@ -141,6 +141,8 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
             return;
         }
         if (inspectionPanel.gameObject.activeSelf) UpdateInspectionScale();
+        RefreshExpeditionCard();
+        RefreshPipeCard();
         if (selection == null)
         {
             if (Input.GetMouseButtonDown(0)) TryInspectBuilding();
@@ -642,7 +644,11 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
         Ray ray = mapCamera.ScreenPointToRay(pointer);
         bool hasHit = Physics.Raycast(ray, out RaycastHit hit, mapCamera.farClipPlane,
             Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
-        if (Physics.Raycast(ray, out RaycastHit pipeHit, hasHit ? hit.distance : mapCamera.farClipPlane,
+        BuildingInstance building = hasHit ? hit.collider.GetComponentInParent<BuildingInstance>() : null;
+        var actor = operations != null
+            ? operations.Pick(ray,hasHit?hit.distance:mapCamera.farClipPlane,building)
+            : default;
+        if (!actor.Active && Physics.Raycast(ray, out RaycastHit pipeHit, hasHit ? hit.distance : mapCamera.farClipPlane,
             1 << 2, QueryTriggerInteraction.Collide))
         {
             foreach (var pipe in industry.Pipes)
@@ -653,13 +659,18 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
                     return;
                 }
         }
-        BuildingInstance building = hasHit ? hit.collider.GetComponentInParent<BuildingInstance>() : null;
+        if(actor.Active)
+        {
+            InspectExpedition(actor);
+            return;
+        }
         if (building == null || building.Status != BuildingStatus.Built)
         {
             CloseInspection();
             return;
         }
         if (building == inspectedBuilding) return;
+        CloseInspection();
         SetBuildingActions(building);
         ClearRemovalSelection();
         inspectedBuilding = building;
@@ -722,6 +733,7 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
 
     void CloseInspection()
     {
+        expeditionSelection=default;
         SetHazardVisible(false);
         ClearRemovalSelection();
         inspectedBuilding = null;
@@ -1367,24 +1379,30 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
 
     IEnumerator RenderThumbnail(BuildingDefinition definition, System.Action<Texture> complete, BuildingInstance source = null)
     {
-        // Wait until the active URP renderer is initialized. The stage is outside the world
-        // camera's far plane and contributes just one cached render per building in the catalog.
+        return RenderStudio(definition.name, parent =>
+        {
+            var model=Instantiate(definition.prefab,parent.position,Quaternion.identity,parent);
+            if(model.TryGetComponent(out PressureCorridor sample)) sample.BuildCatalogSample();
+            if(HasPhysicalDock(definition.kind)) AddDisplayCaps(model);
+            if(source!=null && model.TryGetComponent(out LunarLandingPad pad))
+                pad.FitRamp(terrain,source.transform.position,source.transform.rotation,false);
+            return model.transform;
+        }, complete, () => ReferenceEquals(source,null) || (source!=null && inspectedBuilding==source));
+    }
+
+    IEnumerator RenderStudio(string title,System.Func<Transform,Transform> create,System.Action<Texture> complete,
+        System.Func<bool> requested=null)
+    {
         yield return null;
         while(lastThumbnailFrame==Time.frameCount) yield return null;
-        if (!ReferenceEquals(source, null) && (source == null || inspectedBuilding != source)) yield break;
+        if(requested!=null && !requested()) yield break;
         lastThumbnailFrame=Time.frameCount;
-        const int studioLayer = 29;
-        // Destroy is deferred until the end of the frame. Separate simultaneous requests
-        // spatially as well so a stage can never render another building on the same layer.
-        Vector3 stage = new Vector3(thumbnailStageIndex++ * 512f, -24000f, 0f);
-        GameObject studio = new GameObject("Building thumbnail studio");
-        studio.transform.SetParent(transform, false);
-        var model = Instantiate(definition.prefab, stage, Quaternion.identity, studio.transform);
-        if (model.TryGetComponent(out PressureCorridor sample))
-            sample.BuildCatalogSample();
-        if (HasPhysicalDock(definition.kind)) AddDisplayCaps(model);
-        if (source != null && model.TryGetComponent(out LunarLandingPad pad))
-            pad.FitRamp(terrain, source.transform.position, source.transform.rotation, false);
+        const int studioLayer=29;
+        Vector3 stage=new Vector3(thumbnailStageIndex++*512f,-24000f,0f);
+        var studio=new GameObject("Thumbnail studio");
+        studio.transform.SetParent(transform,false);
+        studio.transform.position=stage;
+        Transform model=create(studio.transform);
         foreach (Transform item in model.GetComponentsInChildren<Transform>()) item.gameObject.layer = studioLayer;
         foreach (Collider collider in model.GetComponentsInChildren<Collider>()) collider.enabled = false;
 
@@ -1401,7 +1419,9 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
         var bounds = new Bounds(stage, Vector3.zero);
         foreach (Renderer renderer in model.GetComponentsInChildren<Renderer>())
             bounds.Encapsulate(renderer.bounds);
-        capture.transform.position = bounds.center + new Vector3(-1f, .86f, 1.32f) * definition.footprintRadius * 2.4f;
+        float extent=Mathf.Max(1f,bounds.extents.magnitude);
+        capture.transform.position=bounds.center+new Vector3(-1f,.74f,1.32f)*extent*1.65f;
+        capture.farClipPlane=extent*8f+10f;
         capture.transform.LookAt(bounds.center);
         float halfFrame = 0f;
         for (int corner = 0; corner < 8; corner++)
@@ -1417,15 +1437,15 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
         var key = new GameObject("Catalog key light", typeof(Light)).GetComponent<Light>();
         key.transform.SetParent(studio.transform, false);
         key.type = LightType.Point;
-        key.transform.position = stage + new Vector3(-20f, 38f, -24f);
+        key.transform.position = bounds.center + new Vector3(-.8f,1.25f,1.3f)*extent;
         key.cullingMask = 1 << studioLayer;
         key.color = new Color(1f, .95f, .86f);
-        key.intensity = 650f;
-        key.range = 120f;
+        key.intensity = extent*extent*1.85f;
+        key.range = extent*4f+5f;
 
         var shot = new RenderTexture(768, 384, 24, RenderTextureFormat.ARGB32)
         {
-            name = definition.name + " catalog thumbnail",
+            name = title + " thumbnail",
             antiAliasing = 2
         };
         var request = new UniversalRenderPipeline.SingleCameraRequest { destination = shot };

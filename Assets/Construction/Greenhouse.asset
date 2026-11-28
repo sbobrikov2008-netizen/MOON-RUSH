@@ -14,7 +14,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BuildingDefinition
   kind: 6
   title: Теплица
-  description: Выращивает пищевые растения в герметичных гидропонных рядах.
+  description: |-
+    Выращивает пищевые культуры для экипажа.
   thumbnail: {fileID: 2800000, guid: a935f9493cdc48d79ec9ea4d777a4e41, type: 3}
   prefab: {fileID: 100000, guid: dc0a926b338341a6a0e02cd9d0d7016d, type: 3}
   footprintRadius: 14.2
@@ -26,7 +27,9 @@ MonoBehaviour:
   solarCapacityKw: 0
   powerPriority: 4
   maximumCount: 0
-  inspectionDescription: Выращивает пищевые растения в герметичных гидропонных рядах.
+  inspectionDescription: |-
+    Выращивает пищевые культуры для экипажа.
+
+    Корни получают питательный раствор из гидропонного контура. Лампы обеспечивают освещение, а герметичная оболочка поддерживает давление и защищает посадки от реголитовой пыли.
   characteristics: |-
     • Четыре гидропонных ряда
-    • Замкнутое выращивание растений

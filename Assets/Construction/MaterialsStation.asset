@@ -13,8 +13,9 @@ MonoBehaviour:
   m_Name: MaterialsStation
   m_EditorClassIdentifier: Assembly-CSharp::BuildingDefinition
   kind: 7
-  title: Станция добычи материалов
-  description: Добывает и подготавливает лунный грунт для получения строительных материалов.
+  title: Станция добычи ископаемых
+  description: |-
+    Добывает реголит для переработки.
   thumbnail: {fileID: 2800000, guid: 1492bb69ee0e4ba4a05a87560946a42f, type: 3}
   prefab: {fileID: 100000, guid: 5971301fbc584e3fbca898825725f1a0, type: 3}
   footprintRadius: 16.0
@@ -26,8 +27,10 @@ MonoBehaviour:
   solarCapacityKw: 0
   powerPriority: 7
   maximumCount: 0
-  inspectionDescription: Добывает и подготавливает лунный грунт для получения строительных материалов.
+  inspectionDescription: |-
+    Добывает реголит для переработки.
+
+    Вертикальный шнек разрушает грунт и подаёт породу к разгрузочному узлу. Оттуда материал поступает на закрытый конвейер, если линия подключена.
   characteristics: |-
-    • Вертикальный спиральный бур и конвейер
-    • Переработка реголита и контейнеры
+    • Буровая вышка
     • Один герметичный шлюз

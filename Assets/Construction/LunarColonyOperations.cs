@@ -23,7 +23,7 @@ internal sealed class LunarColonyOperations : MonoBehaviour
     List<PressureCorridor> corridors;
     LunarVehicleModels models;
     Action collect;
-    readonly Agent[] people=new Agent[2], suited=new Agent[2], rovers=new Agent[2];
+    readonly Agent[] people=new Agent[3], suited=new Agent[3], rovers=new Agent[2];
     readonly HashSet<BuildingInstance> launched=new HashSet<BuildingInstance>();
     readonly List<PressureCorridor> knownCorridors=new List<PressureCorridor>();
     BuildingInstance home, launchPad, openedAirlock;
@@ -63,7 +63,7 @@ internal sealed class LunarColonyOperations : MonoBehaviour
         if(anchor==null) anchor=Find(BuildingKind.CommandPost);
         if(anchor==null) anchor=Find(BuildingKind.AirlockCapsule);
         if(anchor!=null)
-            for(int i=0;i<2;i++) TickSurface(suited,i,anchor,false);
+            for(int i=0;i<suited.Length;i++) TickSurface(suited,i,anchor,false);
         BuildingInstance garage=Find(BuildingKind.CargoHangar);
         for(int i=0;i<rovers.Length;i++)
         {
@@ -114,7 +114,7 @@ internal sealed class LunarColonyOperations : MonoBehaviour
         person.Route.Clear();
         person.HasWork=false;
         person.Next=Time.time+index*2.5f;
-        person.Model.Root.position=Local(home,index==0?2.28f:3.30f,1.47f,7.72f);
+        person.Model.Root.position=Local(home,2.28f+index*1.02f,1.47f,7.72f);
     }
 
     void TickCrew(int index)
@@ -130,13 +130,15 @@ internal sealed class LunarColonyOperations : MonoBehaviour
         Animate(agent,0f,false,false);
         if(Time.time<agent.Next) return;
         agent.HasWork=false;
-        var path=FindWorkRoute(agent.Room,agent.Trips++%2==0?BuildingKind.ScienceLab:BuildingKind.Greenhouse);
+        agent.Trips++;
+        BuildingKind workplace=index==0?BuildingKind.ScienceLab:index==1?BuildingKind.Greenhouse:BuildingKind.DockingNode;
+        var path=FindWorkRoute(agent.Room,agent.Trips%4==0?BuildingKind.Habitat:workplace);
         if(path.Count==0 && agent.Room==home) path=FindWorkRoute(agent.Room,BuildingKind.DockingNode);
         if(path.Count==0 && agent.Room!=home) path=FindWorkRoute(agent.Room,BuildingKind.Habitat);
         if(path.Count==0)
         {
             if(agent.Room!=home || !PatrolConnectedCorridor(agent,index))
-                agent.Route.Enqueue(Local(agent.Room,index==0?2.28f:3.30f,1.47f,agent.Trips%2==0?6.2f:8.1f));
+                agent.Route.Enqueue(Local(agent.Room,2.28f+index*1.02f,1.47f,agent.Trips%2==0?6.2f:8.1f));
             agent.Next=Time.time+3.5f;
             return;
         }
@@ -247,7 +249,7 @@ internal sealed class LunarColonyOperations : MonoBehaviour
         switch(room.Kind)
         {
             case BuildingKind.Habitat:
-                points.Add(Local(room,index==0?2.28f:3.30f,1.47f,7.72f));
+                points.Add(Local(room,2.28f+index*1.02f,1.47f,7.72f));
                 if(rear)
                 {
                     points.Add(Local(room,-3.38f,1.47f,7.2f));
@@ -278,7 +280,7 @@ internal sealed class LunarColonyOperations : MonoBehaviour
 
     static Vector3 CorridorLane((Vector3 point,Vector3 axis) section,int index) =>
         section.point+Vector3.up*PressureCorridor.Floor+
-        Vector3.Cross(Vector3.up,section.axis)*(index==0?-.47f:.47f);
+        Vector3.Cross(Vector3.up,section.axis)*((index-1)*.80f);
 
     void TickSurface(Agent[] group,int index,BuildingInstance anchor,bool rover)
     {
@@ -308,7 +310,7 @@ internal sealed class LunarColonyOperations : MonoBehaviour
             {
                 Quaternion turn=Quaternion.Euler(0f,index*91f+i*30f,0);
                 Vector3 candidate=Grounded(anchor.transform.position+turn*Vector3.forward*(anchor.Definition.footprintRadius+7f));
-                if(!IsOutsideClear(candidate,turn*Vector3.forward,false,null)) continue;
+                if(!IsOutsideClear(candidate,turn*Vector3.forward,false,null) || OccupiedSpawn(candidate)) continue;
                 agent=group[index]=new Agent{Model=models.Person(transform,true,index)};
                 agent.Model.Root.position=candidate;
                 break;
@@ -368,7 +370,7 @@ internal sealed class LunarColonyOperations : MonoBehaviour
             BuildingInstance airlock=Find(BuildingKind.AirlockCapsule);
             if(airlock!=null && airlock!=agent.Airlock && !agent.HasDestination)
             {
-                Vector3 entrance=Grounded(Local(airlock,index==0?-.6f:.6f,0f,8.5f));
+                Vector3 entrance=Grounded(Local(airlock,(index-1)*.83f,0f,8.5f));
                 agent.Destination=entrance;
                 agent.BestDistance=Vector3.Distance(current,entrance);
                 agent.StalledLegs=0;
@@ -420,7 +422,7 @@ internal sealed class LunarColonyOperations : MonoBehaviour
             }
             else
             {
-                agent.Task=(agent.Trips+index)%3;
+                agent.Task=(agent.Trips+index)%(!rover && index==1?2:3);
                 agent.Destination=SurveyDestination(agent,anchor,index,rover);
             }
             agent.HasDestination=true;
@@ -452,6 +454,19 @@ internal sealed class LunarColonyOperations : MonoBehaviour
         {
             agent.HasDestination=false;
             agent.Trips++;
+        }
+    }
+
+    bool OccupiedSpawn(Vector3 point)
+    {
+        return Near(suited,PersonClearance*2f) || Near(rovers,RoverClearance+PersonClearance+2f);
+
+        bool Near(Agent[] group,float clearance)
+        {
+            foreach(var actor in group)
+                if(actor!=null && (actor.Model.Root.position-point).sqrMagnitude<clearance*clearance)
+                    return true;
+            return false;
         }
     }
 
@@ -495,14 +510,14 @@ internal sealed class LunarColonyOperations : MonoBehaviour
     Vector3 AirlockStep(BuildingInstance airlock,int index,int step)
     {
         float z=4.1f+step*.53f;
-        Vector3 point=Local(airlock,index==0?-.6f:.6f,Mathf.Max(.02f,.62f-(z-5.5f)*.25f),z);
+        Vector3 point=Local(airlock,(index-1)*.83f,Mathf.Max(.02f,.62f-(z-5.5f)*.25f),z);
         point.y=Mathf.Max(point.y,Ground(point));
         return point;
     }
 
     bool TryExitAirlock(BuildingInstance airlock,int index,out Vector3 inside)
     {
-        inside=Local(airlock,index==0?-.6f:.6f,.62f,4.1f);
+        inside=Local(airlock,(index-1)*.83f,.62f,4.1f);
         if(!airlock.TryGetComponent(out LunarBaseModule module) || module.SurfaceDoor==null) return false;
         if(!module.SurfaceDoorOpen)
         {
@@ -782,8 +797,15 @@ internal sealed class LunarColonyOperations : MonoBehaviour
         rocket.exhaust.gameObject.SetActive(firing);
         if(firing)
         {
-            rocket.exhaust.localScale=new Vector3(1f,1f+Mathf.Sin(Time.time*30f)*.12f,1f);
-            rocket.glow.intensity=5.1f+Mathf.Sin(Time.time*23f)*.66f;
+            float sinceIgnition=sinceConstruction-Countdown-Descent-SurfaceStay;
+            float throttle=sinceIgnition>=0f?Mathf.Lerp(.65f,1.48f,Mathf.SmoothStep(0f,1f,sinceIgnition/2.2f)):
+                Mathf.Lerp(.68f,1.08f,Mathf.Sin(Mathf.Clamp01((sinceConstruction-Countdown)/Descent)*Mathf.PI));
+            float pulse=1f+.065f*Mathf.Sin(Time.time*23f)+.022f*Mathf.Sin(Time.time*39f);
+            float length=Mathf.Min(throttle*pulse,(height+.68f)/8.3f);
+            float width=Mathf.Lerp(.54f,1.23f,Mathf.Clamp01(length));
+            for(int i=0;i<rocket.exhaust.childCount;i++)
+                rocket.exhaust.GetChild(i).localScale=new Vector3(width,length,width);
+            rocket.glow.intensity=Mathf.Lerp(1.4f,7.1f,Mathf.Clamp01(throttle*.73f))*pulse;
         }
 
     }
@@ -811,6 +833,101 @@ internal sealed class LunarColonyOperations : MonoBehaviour
             height = 280f * Mathf.Pow((elapsed - Descent - SurfaceStay) / Ascent, 2.32f);
         }
         return true;
+    }
+
+    internal ExpeditionSelection Pick(Ray ray, float limit, BuildingInstance foreground)
+    {
+        ExpeditionSelection result=default;
+        Test(suited,ExpeditionObject.Astronaut);
+        Test(rovers,ExpeditionObject.Rover);
+        Test(people,ExpeditionObject.Crew);
+        Consider(rocket.root,ExpeditionObject.Rocket,0,new Vector3(0f,11f,0f),new Vector3(5f,22f,5f));
+        return result;
+
+        void Test(Agent[] group, ExpeditionObject kind)
+        {
+            for(int i=0;i<group.Length;i++)
+            {
+                bool rover=kind==ExpeditionObject.Rover;
+                Consider(group[i]?.Model.Root,kind,i,Vector3.up*(rover?.65f:.95f),
+                    rover?new Vector3(2.6f,1.7f,4.2f):new Vector3(.70f,1.9f,.64f));
+            }
+        }
+
+        void Consider(Transform root, ExpeditionObject kind, int index, Vector3 center, Vector3 size)
+        {
+            if(root==null || !root.gameObject.activeInHierarchy) return;
+            Vector3 direction=root.InverseTransformVector(ray.direction);
+            var local=new Ray(root.InverseTransformPoint(ray.origin),direction);
+            if(!new Bounds(center,size).IntersectRay(local,out float distance)) return;
+            distance/=direction.magnitude;
+            bool insideForeground=kind==ExpeditionObject.Crew && foreground!=null &&
+                foreground.TryGetComponent(out BoxCollider shell) &&
+                new Bounds(shell.center,shell.size).Contains(foreground.transform.InverseTransformPoint(root.position+Vector3.up*.8f));
+            if(distance>=limit && !insideForeground) return;
+            if(result.Active && distance>=limit) return;
+            limit=distance;
+            result=new ExpeditionSelection(kind,index,root);
+        }
+    }
+
+    internal Transform CreatePortrait(ExpeditionSelection card, Transform parent)
+    {
+        switch(card.Kind)
+        {
+            case ExpeditionObject.Crew: return models.Person(parent,false,card.Index).Root;
+            case ExpeditionObject.Astronaut: return models.Person(parent,true,card.Index).Root;
+            case ExpeditionObject.Rover: return models.Rover(parent).Root;
+            default:
+                var flight=models.Rocket(parent);
+                flight.exhaust.gameObject.SetActive(false);
+                return flight.root;
+        }
+    }
+
+    internal string CurrentActivity(ExpeditionSelection card)
+    {
+        if(card.Kind==ExpeditionObject.Rocket)
+        {
+            float elapsed=Time.time-launchTime-Countdown;
+            string phase=elapsed<Descent?"Снижение и посадка":
+                elapsed>=Descent+SurfaceStay?"Взлёт":elapsed>=Descent+SurfaceStay-5f?
+                "Подготовка к взлёту":"На посадочной площадке";
+            return "Состояние: "+phase;
+        }
+        bool rover=card.Kind==ExpeditionObject.Rover;
+        bool inside=card.Kind==ExpeditionObject.Crew;
+        Agent actor=(rover?rovers:inside?people:suited)[card.Index];
+        if(actor==null) return string.Empty;
+        string location=inside?InteriorLocation(actor):actor.OnRamp?
+            (rover?"Пандус ангара":"Шлюзовая капсула"):rover && actor.Docking?"Ангар":
+            $"Поверхность Луны · X {actor.Model.Root.position.x:F0}, Z {actor.Model.Root.position.z:F0}";
+        string task;
+        if(inside)
+            task=actor.Route.Count>0?"Идёт к рабочей зоне":actor.HasWork?
+                (actor.Task==2?"Ухаживает за посадками":"Исследует образцы"):"Отдыхает или ожидает задания";
+        else if(actor.OnRamp)
+            task=rover?(actor.Docking?"Заезжает в ангар":"Выезжает из ангара"):"Проходит через шлюз";
+        else if(actor.HasWork)
+            task=actor.Task==0?"Собирает образцы":actor.Task==1?"Исследует грунт":"Осматривает оборудование";
+        else if(actor.Docking) task="Остановился в ангаре";
+        else if(actor.Task==4 && actor.HasDestination) task="Возвращается к ангару";
+        else task=actor.Route.Count>0?"Следует к месту исследования":"Выбирает следующий участок";
+        string baseName=rover?"Ангар приписки: "+(actor.Hangar!=null?actor.Hangar.Definition.title:"не назначен"):
+            "Место проживания: "+(home!=null?home.Definition.title:"не назначено");
+        return $"Текущее занятие: {task}\nМестоположение: {location}\n{baseName}";
+    }
+
+    string InteriorLocation(Agent agent)
+    {
+        foreach(var room in buildings)
+        {
+            if(room==null || room.Kind==BuildingKind.PressureCorridor || !room.TryGetComponent(out BoxCollider shell))
+                continue;
+            Vector3 point=room.transform.InverseTransformPoint(agent.Model.Root.position);
+            if(new Bounds(shell.center,shell.size).Contains(point)) return room.Definition.title;
+        }
+        return agent.Route.Count>0?"Герметичный переход":agent.Room!=null?agent.Room.Definition.title:"Внутри базы";
     }
 
     void ClearRocket()

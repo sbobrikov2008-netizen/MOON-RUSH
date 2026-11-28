@@ -42,18 +42,18 @@ internal sealed class IndustrialPipeVisual : MonoBehaviour
             for(int i=0;i<sides;i++)
             {
                 float angle=i*Mathf.PI*2f/sides;
-                float width=refined?.21f:.22f+.045f*((i*3+type*7)%4);
+                float width=refined?.124f+.014f*((i+type)%3):.24f+.06f*((i*3+type*7)%4);
                 bottom[i]=new Vector3(Mathf.Cos(angle)*width,.006f,Mathf.Sin(angle)*width);
-                shoulders[i]=bottom[i]*(.67f+.08f*((i+type)%3))+Vector3.up*(.12f+.035f*((i*2+type)%5));
+                shoulders[i]=bottom[i]*(.67f+.08f*((i+type)%3))+Vector3.up*(refined?.065f+.009f*((i+type)%3):.14f+.046f*((i*2+type)%5));
             }
-            var top=refined?Vector3.up*.18f:new Vector3((type-1.5f)*.07f,.29f+type*.035f,-.07f);
+            var top=refined?new Vector3(.022f,.135f,-.017f):new Vector3((type-1.5f)*.07f,.29f+type*.035f,-.07f);
             for(int i=0;i<sides;i++)
             {
                 int j=(i+1)%sides;
                 rock.Quad(0,bottom[i],shoulders[i],shoulders[j],bottom[j]);
                 rock.Face(0,shoulders[i],top,shoulders[j]);
             }
-            cargoMeshes[type]=rock.Build("Basalt cargo shape "+type);
+            cargoMeshes[type]=rock.Build((refined?"Sized concentrate ":"Basalt cargo ")+type);
         }
         enabled=false;
     }
@@ -137,7 +137,7 @@ internal sealed class IndustrialPipeVisual : MonoBehaviour
         }
     }
 
-    internal void SetRoute(Vector3[] route)
+    internal void SetRoute(Vector3[] route,bool catalogSample=false)
     {
         if(route==null || route.Length<2 || materials==null) return;
         if (previous != null && previous.Length == route.Length)
@@ -153,6 +153,7 @@ internal sealed class IndustrialPipeVisual : MonoBehaviour
         var shape=new ExpeditionMesh(materials.Length);
         distances=new float[route.Length];
         float fitting=.2f;
+        int fittingIndex=0;
         for(int i=1;i<route.Length;i++)
         {
             Vector3 a=route[i-1],b=route[i];
@@ -194,18 +195,22 @@ internal sealed class IndustrialPipeVisual : MonoBehaviour
                 {
                     shape.Tube(1,p-axis*.12f,p+axis*.12f,.42f*pipeScale,.42f*pipeScale);
                     shape.Tube(2,p+axis*.075f,p+axis*.15f,.429f*pipeScale,.429f*pipeScale);
-                    shape.Box(1,p+Vector3.up*-.38f,new Vector3(.64f,.19f,.47f),rotation);
-                    if(i%3==0)
+                    float drop=.33f*pipeScale;
+                    shape.Box(1,p+Vector3.down*(drop+.09f),new Vector3(.72f,.31f,.23f),rotation);
+                    shape.Box(1,p+Vector3.down*(drop+.24f),new Vector3(1.15f,.12f,.48f),rotation);
+                    if(fittingIndex%3==1)
                     {
-                        shape.Tube(1,p+Vector3.up*.22f,p+Vector3.up*.62f,.12f,.12f);
-                        shape.Tube(2,p+Vector3.up*.61f,p+Vector3.up*.68f,.24f,.24f);
+                        float top=.33f*pipeScale;
+                        shape.Tube(1,p+Vector3.up*(top-.05f),p+Vector3.up*(top+.36f),.15f,.11f);
+                        shape.Tube(2,p+Vector3.up*(top+.34f),p+Vector3.up*(top+.40f),.26f,.26f);
                     }
+                    fittingIndex++;
                 }
                 fitting+=conveyor?2.2f:3.15f;
             }
             fitting-=length;
         }
-        for(int start=0;start+1<route.Length;)
+        for(int start=0;!catalogSample && start+1<route.Length;)
         {
             int end=start+1;
             Vector3 a=route[start], axis=(route[end]-a).normalized;

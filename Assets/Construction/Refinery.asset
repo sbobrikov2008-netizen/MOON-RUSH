@@ -14,9 +14,14 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BuildingDefinition
   kind: 13
   title: Перерабатывающий цех
-  description: Перерабатывает реголит из промышленной трубы в концентрат для производства топлива.
-  inspectionDescription: Перерабатывает реголит из промышленной трубы в концентрат для производства топлива.
-  characteristics: Потребление 10 кВт
+  description: |-
+    Превращает добытый реголит в концентрат для топливного цеха.
+  inspectionDescription: |-
+    Превращает добытый реголит в концентрат для топливного цеха.
+
+    Закрытая линия дробит и сортирует породу, отделяя полезную фракцию. Концентрат передаётся дальше по отдельному конвейеру.
+  characteristics: |-
+    • Вход сырья и выход концентрата
   thumbnail: {fileID: 2800000, guid: 69a4e9ec95ad4c0ea5119ecbc8123e3f, type: 3}
   prefab: {fileID: 100000, guid: 04e144ed531d4f58923ef19152d66eb1, type: 3}
   footprintRadius: 13.25

@@ -14,7 +14,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BuildingDefinition
   kind: 1
   title: Командный пункт
-  description: Управляет колонией, координирует строительство, исследования и связь с Землёй.
+  description: |-
+    Координирует работу базы, связь с Землёй и посадки.
   thumbnail: {fileID: 2800000, guid: 49d7a290ac3f40c2ab5018be59f3f2eb, type: 3}
   prefab: {fileID: 100000, guid: 96b94dfc41634140b99ec5b6e13aa782, type: 3}
   footprintRadius: 16.35
@@ -25,8 +26,10 @@ MonoBehaviour:
   solarCapacityKw: 0
   powerPriority: 0
   maximumCount: 1
-  inspectionDescription: Центр управления лунной колонией. Координирует строительство, работу базы, связь с Землёй и посадки ракет.
+  inspectionDescription: |-
+    Координирует работу базы, связь с Землёй и посадки.
+
+    Из остеклённой кабины диспетчеры наблюдают за площадкой. Командный пункт принимает энергию солнечных станций по кабелям и распределяет её по герметичной сети.
   characteristics: |-
-    • Управление базой
-    • Связь с Землёй
-    • Контроль посадок
+    • Панорамная диспетчерская
+    • Антенны и радар

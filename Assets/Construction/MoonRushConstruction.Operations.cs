@@ -132,6 +132,38 @@ public sealed partial class MoonRushConstruction
             SolarPowerCable.FitCrossings(terrain,link.Path,spans,modules,ColonyIndustry.IsSolid(link.Cargo)?1.15f:.49f));
     }
 
+    readonly Texture[] linkThumbnails=new Texture[2];
+
+    static string LinkTitle(bool conveyor) => conveyor?"Герметичный промышленный конвейер":"Промышленный трубопровод";
+    static string LinkPurpose(bool conveyor) => conveyor?"Перевозит реголит и концентрат между цехами.":
+        "Перекачивает воду или готовое топливо между сооружениями.";
+    static string LinkTechnology(bool conveyor) => conveyor?
+        "Ролики ведут ленту внутри прозрачного кожуха, который удерживает минеральную пыль. Стыковочные секции закрывают зоны подачи и разгрузки.":"Фланцевые соединения удерживают давление в металлической магистрали. Опоры привязывают линию к грунту, а отсекающие клапаны изолируют участки для обслуживания.";
+
+    Transform BuildLinkStudio(Transform parent,bool conveyor)
+    {
+        Transform model=LunarVehicleModels.Root(parent,LinkTitle(conveyor));
+        var visual=ConfigureLinkVisual(model.gameObject,conveyor?ColonyIndustry.Resource.Ore:ColonyIndustry.Resource.Fuel);
+        visual.SetRoute(new[]{
+            new Vector3(-5f,.55f,-1.35f),new Vector3(-.5f,.55f,-1.35f),
+            new Vector3(1.5f,.55f,-.7f),new Vector3(4.5f,.55f,1.35f)
+        },true);
+        return model;
+    }
+
+    void RefreshPipeCard()
+    {
+        if(inspectedPipe==null) return;
+        if(inspectedPipe.Visual==null || inspectedPipe.Source==null || inspectedPipe.Target==null)
+        {
+            CloseInspection();
+            return;
+        }
+        string status=inspectedPipe.Source.HasPower && inspectedPipe.Target.HasPower?
+            "Оба сооружения получают питание":"Подача остановлена: один из концов обесточен";
+        if(inspectionPower.text!=status) inspectionPower.text=status;
+    }
+
     void InspectPipe(ColonyIndustry.Pipe pipe)
     {
         if(pipe.Visual==null || pipe.Source==null || pipe.Target==null) return;
@@ -139,12 +171,21 @@ public sealed partial class MoonRushConstruction
         inspectedPipe = pipe;
         SetCatalogOpen(false);
         bool belt=ColonyIndustry.IsSolid(pipe.Cargo);
-        inspectionTitle.text = belt ? "Герметичный конвейер" : "Промышленный трубопровод";
-        inspectionDescription.text = belt ? "Закрытая лента перевозки лунной породы." :
-            "Перевозит материалы между промышленными сооружениями.";
-        inspectionCharacteristics.text = pipe.Source.Definition.title + " → " + pipe.Target.Definition.title;
-        inspectionImage.enabled = false;
-        inspectionPower.text="";
+        inspectionTitle.text=LinkTitle(belt);
+        inspectionDescription.text=LinkPurpose(belt)+"\n\n"+LinkTechnology(belt);
+        string cargo=pipe.Cargo switch
+        {
+            ColonyIndustry.Resource.Ore=>"Реголит",
+            ColonyIndustry.Resource.Refined=>"Минеральный концентрат",
+            ColonyIndustry.Resource.Water=>"Вода",
+            _=>"Ракетное топливо"
+        };
+        inspectionCharacteristics.text="Транспортируемый материал: "+cargo+"\n"+
+            pipe.Source.Definition.title+" → "+pipe.Target.Definition.title;
+        inspectionImage.enabled=true;
+        ShowThumbnail(inspectionImage,linkThumbnails[belt?1:0] ??
+            Resources.Load<Texture2D>(belt?"ConveyorCatalog":"PipelineCatalog"));
+        RefreshPipeCard();
         inspectionStock.gameObject.SetActive(false);
         removeBuildingButton.gameObject.SetActive(true);
         inspectionPanel.gameObject.SetActive(true);

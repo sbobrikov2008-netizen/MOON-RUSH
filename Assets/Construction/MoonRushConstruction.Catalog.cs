@@ -42,7 +42,7 @@ public sealed partial class MoonRushConstruction
             int page=i;
             var tab=Rect("Catalog tab",panel,TopLeft,TopLeft,new Vector2(268f+i*154f,-12f),new Vector2(142f,39f));
             catalogTabs[i]=HudButton(tab,()=>SetCatalogTab(page));
-            catalogTabTitles[i]=Centered(tab,i==0?"Колония":"Добыча",18,Light);
+            catalogTabTitles[i]=Centered(tab,i==0?"Инфраструктура":"Промышленность",18,Light);
         }
         var close=Rect("Close catalog",panel,Vector2.one,Vector2.one,new Vector2(-17f,-13f),new Vector2(40f,38f));
         HudButton(close,()=>SetCatalogOpen(false));
@@ -102,10 +102,7 @@ public sealed partial class MoonRushConstruction
         {
             if(!byKind.TryGetValue(kind,out var definition)) return;
             string caption=definition.title;
-            if(kind==BuildingKind.MaterialsStation) caption="Станция добычи ископаемых";
-            if(kind==BuildingKind.FuelWorks) caption="Цех очистки и производства топлива";
             string description=definition.description;
-            if(definition.capacity>0) description+=$" Вместимость — {definition.capacity} чел.";
             var button=CreateCatalogCard(catalogPages[page],caption,description,definition.thumbnail,
                 ()=>Select(definition),out var status,out var photo);
             selectionButtons.Add(definition,(button,status));
@@ -119,11 +116,16 @@ public sealed partial class MoonRushConstruction
 
         void AddTool(bool conveyor)
         {
-            string title=conveyor?"Герметичный промышленный конвейер":"Промышленный трубопровод";
-            string purpose=conveyor?"Конвейер перевозит твёрдые материалы между промышленными сооружениями. Соединяет станцию добычи с перерабатывающим цехом, а перерабатывающий цех — с цехом производства топлива.":
-                "Промышленный трубопровод транспортирует готовое ракетное топливо из производственного цеха в топливное хранилище.";
-            var thumbnail=Resources.Load<Texture2D>(conveyor?"ConveyorCatalog":"PipelineCatalog");
-            CreateCatalogCard(catalogPages[1],title,purpose,thumbnail,()=>BeginPipe(conveyor),out _,out _);
+            string title=LinkTitle(conveyor);
+            Texture fallback=Resources.Load<Texture2D>(conveyor?"ConveyorCatalog":"PipelineCatalog");
+            CreateCatalogCard(catalogPages[1],title,LinkPurpose(conveyor),fallback,()=>BeginPipe(conveyor),out _,out var photo);
+            StartCoroutine(RenderStudio(title,parent=>BuildLinkStudio(parent,conveyor),shot=>
+            {
+                linkThumbnails[conveyor?1:0]=shot;
+                ShowThumbnail(photo,shot);
+                if(inspectedPipe!=null && ColonyIndustry.IsSolid(inspectedPipe.Cargo)==conveyor)
+                    ShowThumbnail(inspectionImage,shot);
+            }));
         }
     }
 
@@ -137,9 +139,9 @@ public sealed partial class MoonRushConstruction
         var heading=Label(Rect("Building title",card,TopLeft,TopLeft,new Vector2(12f,-148f),new Vector2(258f,46f)),
             title,19,Light,FontStyles.Bold);
         FitHudText(heading,15f,19f);
-        var details=Label(Rect("Building purpose",card,TopLeft,TopLeft,new Vector2(12f,-195f),new Vector2(258f,51f)),
+        var details=Label(Rect("Building purpose",card,TopLeft,TopLeft,new Vector2(12f,-195f),new Vector2(258f,53f)),
             description,14,Muted);
-        FitHudText(details,11f,14f);
+        WrapText(details);
         status=Label(Rect("Availability",card,TopLeft,TopLeft,new Vector2(12f,-249f),new Vector2(255f,19f)),
             "Доступно",12,Accent,FontStyles.Bold);
         return button;

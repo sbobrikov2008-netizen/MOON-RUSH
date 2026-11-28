@@ -21,10 +21,10 @@ internal sealed class LunarVehicleModels
     internal Model Person(Transform parent, bool suited, int index)
     {
         Material fabric = Mat(suited ? "Suit fabric" : "Crew uniform " + index,
-            suited ? new Color(.83f,.82f,.75f) : index == 0 ? new Color(.20f,.49f,.63f) : new Color(.58f,.29f,.16f));
+            suited ? new Color(.83f,.82f,.75f) : index == 0 ? new Color(.20f,.49f,.63f) : index == 1 ? new Color(.58f,.29f,.16f) : new Color(.36f,.45f,.35f));
         Material boot = Mat("Personnel joints",new Color(.13f,.16f,.19f));
         Material trim = Mat("Suit orange",new Color(.88f,.37f,.095f));
-        Material face = Mat("Crew face " + index,index == 0 ? new Color(.63f,.43f,.32f) : new Color(.42f,.28f,.22f));
+        Material face = Mat("Crew face " + index,index == 0 ? new Color(.63f,.43f,.32f) : index == 1 ? new Color(.42f,.28f,.22f) : new Color(.72f,.53f,.40f));
         Transform root = Root(parent,suited ? "Астронавт" : "Житель базы");
         root.localScale=Vector3.one*PersonScale;
         Transform body = Root(root,"Animated body");
@@ -250,7 +250,10 @@ internal sealed class LunarVehicleModels
         core.EnableKeyword("_EMISSION");
         flame.SetColor("_EmissionColor",new Color(.77f,.24f,.055f));
         core.SetColor("_EmissionColor",new Color(.90f,.54f,.25f));
-        var plumes=new ExpeditionMesh(2);
+        var blue=Mat("Rocket plume blue",new Color(.30f,.55f,.87f));
+        blue.EnableKeyword("_EMISSION");
+        blue.SetColor("_EmissionColor",new Color(.25f,.46f,.79f));
+        core.SetColor("_EmissionColor",new Color(.95f,.85f,.70f));
         for(int i=0;i<5;i++)
         {
             Quaternion bearing=Quaternion.Euler(0,i*90f,0);
@@ -264,13 +267,16 @@ internal sealed class LunarVehicleModels
                 float y=.78f+rib*.19f,r=(.649f-rib*.05f)*size;
                 hull.Tube(4,bell+Vector3.up*y,bell+Vector3.up*(y+.045f),r,r,16);
             }
-            Vector3 tip=bell+Vector3.down*(2.75f*size);
-            plumes.Tube(0,bell+Vector3.up*.67f,bell-Vector3.up*.33f,.27f*size,.46f*size,12);
-            plumes.Tube(0,bell-Vector3.up*.33f,tip,.46f*size,.015f,12);
-            // The warm inner flame continues a little past the bell but remains below bloom threshold.
-            plumes.Tube(1,bell+Vector3.up*.63f,bell-Vector3.up*.22f,.286f*size,.25f*size,12);
+            Transform jet=Root(exhaust,"Nozzle exhaust");
+            jet.localPosition=bell+Vector3.up*.68f;
+            var plumes=new ExpeditionMesh(3);
+            Vector3 At(float depth)=>Vector3.down*(depth*size);
+            plumes.Tube(1,At(0f),At(.95f),.33f*size,.42f*size,12);
+            plumes.Tube(2,At(.93f),At(2.48f),.42f*size,.65f*size,12);
+            plumes.Tube(0,At(2.46f),At(4.35f),.65f*size,.54f*size,12);
+            plumes.Tube(0,At(4.33f),At(6.65f),.54f*size,.035f,12);
+            MeshPart(jet,plumes.Build("Vacuum exhaust plume"),new[]{flame,core,blue});
         }
-        MeshPart(exhaust,plumes.Build("Five tapered exhaust flames"),new[]{flame,core});
         var legs=new Transform[4];
         for(int i=0;i<legs.Length;i++)
         {
