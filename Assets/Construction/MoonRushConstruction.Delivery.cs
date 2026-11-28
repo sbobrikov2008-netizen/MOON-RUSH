@@ -302,9 +302,43 @@ public sealed partial class MoonRushConstruction
         };
     }
 
+    string SpaceportStatus()
+    {
+        var stage=delivery.State;
+        if(stage==LunarDelivery.Stage.Loading)
+        {
+            var phase=delivery.GroundOperation(out float progress,out int container);
+            if(phase==LunarDelivery.GroundPhase.Cargo)
+            {
+                string operation=progress<.23f?"Доставка груза":progress<.42f?"Разгрузка грузовика":
+                    progress<.69f?"Подъём контейнера":progress<.78f?"Передача контейнера в ракету":"Возврат техники";
+                var parcel=delivery.PackedCargo(container);
+                string contents=parcel==null?string.Empty:$" · {parcel.Name} × {parcel.Count}";
+                return $"{operation} · {container+1}/{delivery.Containers}{contents}";
+            }
+            return phase switch
+            {
+                LunarDelivery.GroundPhase.Boarding=>"Посадка пассажиров",
+                LunarDelivery.GroundPhase.Connect=>"Подключение оборудования",
+                LunarDelivery.GroundPhase.Fuel=>"Заправка",
+                LunarDelivery.GroundPhase.Checks=>"Завершение технической проверки",
+                _=>"Отвод платформ и освобождение площадки"
+            };
+        }
+        return stage switch
+        {
+            LunarDelivery.Stage.Planning=>"Ожидание подготовки",
+            LunarDelivery.Stage.Ready=>"Готовность к запуску",
+            LunarDelivery.Stage.Countdown=>$"Старт через {Mathf.CeilToInt(4f-delivery.Elapsed)} с",
+            LunarDelivery.Stage.Launch=>"Запуск ракеты",
+            _=>"Запуск выполнен"
+        };
+    }
+
     void RefreshTravel()
     {
-        var status=travelScreen==1 && delivery.State<LunarDelivery.Stage.Launch?string.Empty:DeliveryStatus();
+        var status=travelScreen==1?
+            (delivery.State<LunarDelivery.Stage.Launch?string.Empty:DeliveryStatus()):SpaceportStatus();
         banner.text=(travelScreen==1?"Земля — Луна":"Земной космодром")+(status.Length==0?"":"\n"+status);
         if(manifestPanel.gameObject.activeSelf) manifest.text=delivery.Manifest()+"\n\n"+DeliveryStatus();
         bool planning=delivery.State==LunarDelivery.Stage.Planning;
@@ -321,7 +355,7 @@ public sealed partial class MoonRushConstruction
         launchFromPad.gameObject.SetActive(delivery.State==LunarDelivery.Stage.Ready && !loadPanel.gameObject.activeSelf);
         followFlight.gameObject.SetActive(delivery.State>=LunarDelivery.Stage.Launch);
         launchControl.interactable=planning?mass>0:delivery.State==LunarDelivery.Stage.Ready;
-        launchLabel.text=delivery.State==LunarDelivery.Stage.Ready?"Запустить ракету":planning?"Начать загрузку":DeliveryStatus();
+        launchLabel.text=delivery.State==LunarDelivery.Stage.Ready?"Запустить ракету":planning?"Начать загрузку":SpaceportStatus();
     }
 
     RectTransform TravelPanel(Transform parent,string name,float x,float top,float width,float height)

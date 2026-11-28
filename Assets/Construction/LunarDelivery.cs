@@ -6,6 +6,10 @@ internal sealed class LunarDelivery
 {
     internal const float LaunchDuration=10f;
     internal enum Stage { Planning, Loading, Ready, Countdown, Launch, Transit, Holding, Landing, Unloading, Departure }
+    internal const float CargoCycleSeconds=10f;
+    internal enum GroundPhase { Cargo, Boarding, Connect, Fuel, Checks, Evacuate, Complete }
+    const float ConnectSeconds=2f, FuelSeconds=5f, CheckSeconds=2.5f;
+    internal const float EvacuateSeconds=4f;
     internal enum Category { Crew, Modules, Supplies }
     internal sealed class Cargo
     {
@@ -30,7 +34,42 @@ internal sealed class LunarDelivery
     {
         get { int sum=0; foreach(var item in Items) if(item.Kind!=Category.Crew && item.Count>0) sum++; return sum; }
     }
-    internal float LoadingTime => 9f+Math.Min(20f,(Freight+Passengers)*.65f);
+    float BoardingTime => Passengers==0?0f:2f+Passengers*1.2f;
+    internal float LoadingTime => Containers*CargoCycleSeconds+BoardingTime+
+        ConnectSeconds+FuelSeconds+CheckSeconds+EvacuateSeconds;
+
+    internal GroundPhase GroundOperation(out float progress,out int container)
+    {
+        progress=0f;
+        container=-1;
+        if(State!=Stage.Loading) return GroundPhase.Complete;
+        float clock=Elapsed;
+        float cargoTime=Containers*CargoCycleSeconds;
+        if(clock<cargoTime)
+        {
+            container=(int)(clock/CargoCycleSeconds);
+            progress=clock/CargoCycleSeconds-container;
+            return GroundPhase.Cargo;
+        }
+        clock-=cargoTime;
+        if(clock<BoardingTime) { progress=clock/BoardingTime; return GroundPhase.Boarding; }
+        clock-=BoardingTime;
+        if(clock<ConnectSeconds) { progress=clock/ConnectSeconds; return GroundPhase.Connect; }
+        clock-=ConnectSeconds;
+        if(clock<FuelSeconds) { progress=clock/FuelSeconds; return GroundPhase.Fuel; }
+        clock-=FuelSeconds;
+        if(clock<CheckSeconds) { progress=clock/CheckSeconds; return GroundPhase.Checks; }
+        clock-=CheckSeconds;
+        progress=Math.Min(1f,clock/EvacuateSeconds);
+        return GroundPhase.Evacuate;
+    }
+
+    internal Cargo PackedCargo(int index)
+    {
+        foreach(var item in Items)
+            if(item.Kind!=Category.Crew && item.Count>0 && index--==0) return item;
+        return null;
+    }
     internal float Progress => State==Stage.Transit?Math.Min(1f,Elapsed/Journey):State>=Stage.Holding?1f:0f;
     internal string Flight => $"ЗЛ-{Math.Max(1,Number+(State==Stage.Planning?1:0)):000}";
 

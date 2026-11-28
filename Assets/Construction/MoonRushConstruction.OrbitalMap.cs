@@ -3,8 +3,10 @@ using UnityEngine.UI;
 
 public sealed partial class MoonRushConstruction
 {
-    const float LunarOrbitSpeed=.0105f;
-    const int TransferSegments=64;
+    const float LunarOrbitSpeed=.00125f, EarthRotation=.002f;
+    const float OrbitRadiusX=495f, OrbitRadiusY=242f;
+    const float EarthDiameter=215.6f, MoonDiameter=112f;
+    const int TransferSegments=96;
     static readonly Vector2 EarthCenter=new Vector2(720f,403f);
     static readonly Color PastTransfer=new Color(.28f,.53f,.61f,.58f);
     readonly RectTransform[] routeSegments=new RectTransform[TransferSegments];
@@ -22,12 +24,9 @@ public sealed partial class MoonRushConstruction
         Fill(orbitView,new Color32(3,7,15,255));
         FlightBackdrop(orbitView,"Distant stars","Stars");
         orbitalWorld=Stretch("Earth–Moon system",orbitView,0,0,0,0);
-        for(int i=0;i<112;i++)
-        {
-            var from=MoonPosition(i*Mathf.PI*2f/(112f*LunarOrbitSpeed));
-            var to=MoonPosition((i+1)*Mathf.PI*2f/(112f*LunarOrbitSpeed));
-            TravelLine(orbitalWorld,from,to,1.45f,new Color(.35f,.58f,.71f,.52f));
-        }
+        var orbit=Rect("Smooth lunar orbit",orbitalWorld,Vector2.zero,Middle,EarthCenter,
+            new Vector2((OrbitRadiusX+4f)*2f,(OrbitRadiusY+4f)*2f));
+        Picture(orbit,PortTexture("OrbitEllipse"));
         routeLayer=Stretch("Rendezvous track",orbitalWorld,0,0,0,0);
         for(int i=0;i<TransferSegments;i++)
         {
@@ -36,8 +35,8 @@ public sealed partial class MoonRushConstruction
         }
 
         var shader=Resources.Load<Shader>("Sideport/OrbitalGlobe");
-        Globe("Земля","EarthAlbedo",EarthCenter,308f,shader,()=>ShowTravel(2),out earthSurface);
-        moonObject=Globe("Луна","MoonAlbedo",MoonPosition(Time.time),160f,shader,()=>ShowTravel(0),out moonSurface);
+        Globe("Земля","EarthAlbedo",EarthCenter,EarthDiameter,shader,()=>ShowTravel(2),out earthSurface);
+        moonObject=Globe("Луна","MoonAlbedo",MoonPosition(Time.time),MoonDiameter,shader,()=>ShowTravel(0),out moonSurface);
         tracker=Rect("Flight marker",orbitalWorld,Vector2.zero,Middle,Vector2.zero,new Vector2(51,51));
         MakeButton(tracker,Color.clear,ShowManifest);
         Thumbnail(Stretch("Transport icon",tracker,12,7,12,7),PortTexture("TransferVehicle"));
@@ -47,7 +46,7 @@ public sealed partial class MoonRushConstruction
         });
         TravelButton(orbitView,"Следить за рейсом",212,92,198,39,()=>
         {
-            trackVehicle=delivery.State>=LunarDelivery.Stage.Launch;
+            trackVehicle=ShowsTransfer(delivery.State);
             if(trackVehicle) orbitZoomGoal=1.45f;
         });
         TravelLabel(orbitView,"Колесо — масштаб   ·   Стрелки или перетаскивание правой кнопкой — обзор",33,43,930,29,15,Muted);
@@ -86,17 +85,25 @@ public sealed partial class MoonRushConstruction
     internal static Vector2 MoonPosition(float time)
     {
         float angle=.25f+time*LunarOrbitSpeed;
-        return EarthCenter+new Vector2(Mathf.Cos(angle)*495f,Mathf.Sin(angle)*242f);
+        return EarthCenter+new Vector2(Mathf.Cos(angle)*OrbitRadiusX,Mathf.Sin(angle)*OrbitRadiusY);
     }
 
     internal static Vector2 TransferPoint(float progress,Vector2 destination)
     {
+        // A shallow, continuously curving transfer with a tangent departure and a direct approach.
         Vector2 direction=(destination-EarthCenter).normalized;
-        Vector2 tangent=new Vector2(-direction.y,direction.x);
-        Vector2 start=EarthCenter+direction*143f-tangent*18f;
-        Vector2 turn=Vector2.Lerp(start,destination,.45f)+tangent*187f;
-        return Vector2.Lerp(Vector2.Lerp(start,turn,progress),Vector2.Lerp(turn,destination,progress),progress);
+        Vector2 normal=new Vector2(-direction.y,direction.x);
+        Vector2 start=EarthCenter+direction*(EarthDiameter*.36f)-normal*(EarthDiameter*.28f);
+        float range=(destination-start).magnitude;
+        Vector2 first=start+direction*(range*.26f)+normal*(range*.30f);
+        Vector2 second=destination-direction*(range*.27f)+normal*(range*.13f);
+        Vector2 a=Vector2.Lerp(start,first,progress), b=Vector2.Lerp(first,second,progress);
+        Vector2 c=Vector2.Lerp(second,destination,progress);
+        return Vector2.Lerp(Vector2.Lerp(a,b,progress),Vector2.Lerp(b,c,progress),progress);
     }
+
+    static bool ShowsTransfer(LunarDelivery.Stage stage) =>
+        stage==LunarDelivery.Stage.Launch || stage==LunarDelivery.Stage.Transit;
 
     void UpdateRendezvous()
     {
@@ -114,9 +121,9 @@ public sealed partial class MoonRushConstruction
         float time=Time.time;
         var moon=MoonPosition(time);
         moonObject.anchoredPosition=moon;
-        if(earthSurface!=null) earthSurface.SetFloat("_Spin",Mathf.Repeat(time*.022f,1f));
-        if(moonSurface!=null) moonSurface.SetFloat("_Spin",Mathf.Repeat(time*.002f,1f));
-        bool active=delivery.State>=LunarDelivery.Stage.Launch && rendezvousFlight==delivery.Number;
+        if(earthSurface!=null) earthSurface.SetFloat("_Spin",Mathf.Repeat(time*EarthRotation,1f));
+        if(moonSurface!=null) moonSurface.SetFloat("_Spin",Mathf.Repeat(time*LunarOrbitSpeed/(2f*Mathf.PI),1f));
+        bool active=ShowsTransfer(delivery.State) && rendezvousFlight==delivery.Number;
         tracker.gameObject.SetActive(active);
         routeLayer.gameObject.SetActive(active);
         if(active && lastRouteMoon!=arrivalMoon)
@@ -129,14 +136,14 @@ public sealed partial class MoonRushConstruction
                 Vector2 delta=end-start;
                 var rect=routeSegments[i];
                 rect.anchoredPosition=(start+end)*.5f;
-                rect.sizeDelta=new Vector2(delta.magnitude+1f,2.4f);
+                rect.sizeDelta=new Vector2(delta.magnitude+2f,2.4f);
                 rect.localRotation=Quaternion.Euler(0,0,Mathf.Atan2(delta.y,delta.x)*Mathf.Rad2Deg);
             }
         }
         float progress=delivery.Progress;
         if(active)
         {
-            Vector2 where=progress>=1f?moon:TransferPoint(progress,arrivalMoon);
+            Vector2 where=TransferPoint(progress,arrivalMoon);
             tracker.anchoredPosition=where;
             Vector2 axis=TransferPoint(Mathf.Min(1,progress+.01f),arrivalMoon)-
                 TransferPoint(Mathf.Max(0,progress-.01f),arrivalMoon);

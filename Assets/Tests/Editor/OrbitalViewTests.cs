@@ -14,12 +14,12 @@ public sealed class OrbitalViewTests
         var route=ViewMath("TransferPoint");
         var current=(Vector2)orbit.Invoke(null,new object[]{0f});
         var future=(Vector2)orbit.Invoke(null,new object[]{26f});
-        Assert.That(Vector2.Distance(current,future),Is.GreaterThan(40f));
+        Assert.That(Vector2.Distance(current,future),Is.InRange(7f,15f));
         var start=(Vector2)route.Invoke(null,new object[]{0f,future});
         var middle=(Vector2)route.Invoke(null,new object[]{.5f,future});
         var finish=(Vector2)route.Invoke(null,new object[]{1f,future});
         Assert.That(Vector2.Distance(finish,future),Is.LessThan(.001f));
-        Assert.That(Vector2.Distance(middle,Vector2.Lerp(start,finish,.5f)),Is.GreaterThan(50f));
+        Assert.That(Vector2.Distance(middle,Vector2.Lerp(start,finish,.5f)),Is.GreaterThan(23f));
     }
 
     [Test]
