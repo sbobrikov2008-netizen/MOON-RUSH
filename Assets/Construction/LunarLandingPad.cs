@@ -16,6 +16,15 @@ public sealed class LunarLandingPad : MonoBehaviour
     public static Rect RampFootprint => Rect.MinMaxRect(-4.55f, 16.4f, 4.55f, 31.1f);
     public Vector2 RampToeHeights => new Vector2(rampPoints[RampRows, 0].y, rampPoints[RampRows, RampColumns].y);
 
+    internal float RampHeightAt(float x,float z)
+    {
+        float row=Mathf.InverseLerp(RampStart,RampEnd,z)*RampRows;
+        float column=Mathf.InverseLerp(-RampHalfWidth,RampHalfWidth,x)*RampColumns;
+        int a=Mathf.Min(RampRows-1,Mathf.FloorToInt(row)),b=Mathf.Min(RampColumns-1,Mathf.FloorToInt(column));
+        return Mathf.Lerp(Vector3.Lerp(rampPoints[a,b],rampPoints[a,b+1],column-b).y,
+            Vector3.Lerp(rampPoints[a+1,b],rampPoints[a+1,b+1],column-b).y,row-a);
+    }
+
     Mesh mesh;
     Mesh rampMesh, radarMesh;
     Transform radar;

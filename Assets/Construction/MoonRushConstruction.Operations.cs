@@ -114,7 +114,7 @@ public sealed partial class MoonRushConstruction
         if (operations == null)
         {
             operations = gameObject.AddComponent<LunarColonyOperations>();
-            operations.Initialize(terrain, placed, corridors, OperationsMaterial, industry.CollectSample);
+            operations.Initialize(terrain, placed, corridors, OperationsMaterial, industry.CollectSample, delivery);
         }
     }
 

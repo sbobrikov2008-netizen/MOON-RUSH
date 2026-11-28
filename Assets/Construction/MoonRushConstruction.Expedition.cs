@@ -17,7 +17,8 @@ public sealed partial class MoonRushConstruction
         SetCatalogOpen(false);
         expeditionSelection=selection;
         inspectionTitle.text=ExpeditionDossier.Title(selection);
-        inspectionDescription.text=ExpeditionDossier.Description(selection);
+        inspectionDescription.text=selection.Kind==ExpeditionObject.Rocket?delivery.Manifest():
+            ExpeditionDossier.Description(selection);
         inspectionPower.text="";
         inspectionCharacteristics.text="";
         removeBuildingButton.gameObject.SetActive(false);

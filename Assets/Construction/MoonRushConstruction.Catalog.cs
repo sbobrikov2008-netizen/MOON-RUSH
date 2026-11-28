@@ -28,6 +28,7 @@ public sealed partial class MoonRushConstruction
     readonly Button[] catalogTabs=new Button[2];
     readonly TextMeshProUGUI[] catalogTabTitles=new TextMeshProUGUI[2];
     ScrollRect catalogScroll;
+    Dictionary<BuildingKind,BuildingDefinition> catalogBuildings;
     CanvasGroup catalogFade;
     Sprite cornerSprite;
     bool catalogOpen;
@@ -90,7 +91,7 @@ public sealed partial class MoonRushConstruction
             catalogPages[i]=Rect("Catalog card row",viewport,TopLeft,TopLeft,Vector2.zero,
                 new Vector2(0f,CatalogCardHeight));
 
-        var byKind=CatalogDefinitions(buildings);
+        catalogBuildings=CatalogDefinitions(buildings);
         foreach(BuildingKind kind in ColonyCatalog) Add(kind,0);
         Add(BuildingKind.ScienceLab,1);
         Add(BuildingKind.MaterialsStation,1);
@@ -107,7 +108,7 @@ public sealed partial class MoonRushConstruction
 
         void Add(BuildingKind kind,int page)
         {
-            if(!byKind.TryGetValue(kind,out var definition))
+            if(!catalogBuildings.TryGetValue(kind,out var definition))
             {
                 Debug.LogError($"MOON RUSH: опись строительства не содержит исправного определения {kind}.",this);
                 return;
@@ -187,9 +188,38 @@ public sealed partial class MoonRushConstruction
             if(definitions.ContainsKey(entry.kind)) continue;
             var original=Resources.Load<BuildingDefinition>(entry.assetName);
             if(original!=null && original.kind==entry.kind && original.prefab!=null)
+            {
                 definitions.Add(entry.kind,original);
+                continue;
+            }
+            var prefab=Resources.Load<GameObject>("IndustryModels/"+entry.assetName);
+            if(prefab==null) continue;
+            // The prefab is imported independently from the ScriptableObject's object reference.
+            var recovered=original!=null && original.kind==entry.kind ?
+                UnityEngine.Object.Instantiate(original):RecoverIndustrialDefinition(entry.kind);
+            recovered.prefab=prefab;
+            if(recovered.thumbnail==null) recovered.thumbnail=Resources.Load<Texture2D>("IndustryImages/"+entry.assetName);
+            definitions.Add(entry.kind,recovered);
         }
         return definitions;
+    }
+
+    static BuildingDefinition RecoverIndustrialDefinition(BuildingKind kind)
+    {
+        var item=ScriptableObject.CreateInstance<BuildingDefinition>();
+        item.kind=kind;
+        item.maximumCount=0;
+        item.maximumSlope=11f;
+        item.maximumRelief=2.4f;
+        (item.title,item.description,item.footprintRadius,item.powerDemandKw,item.powerPriority)=kind switch
+        {
+            BuildingKind.ScienceLab=>("Научная лаборатория","Исследует образцы и открывает месторождения.",16.3f,7f,6),
+            BuildingKind.Refinery=>("Перерабатывающий цех","Сортирует реголит и выпускает концентрат.",13.25f,10f,7),
+            BuildingKind.FuelWorks=>("Цех очистки и производства ракетного топлива","Производит топливо из концентрата и воды.",21.3f,13f,8),
+            _=>("Хранилище ракетного топлива","Принимает готовое топливо в две горизонтальные цистерны.",24f,1.8f,8)
+        };
+        item.inspectionDescription=item.description;
+        return item;
     }
 
     static string CatalogText(string value) =>

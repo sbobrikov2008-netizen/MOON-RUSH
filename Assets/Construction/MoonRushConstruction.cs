@@ -124,6 +124,7 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
         TickOperations();
         UpdateGridAndLights();
         TickHud();
+        TickTravel();
         if(catalogOpen && Input.GetKeyDown(KeyCode.Escape))
         {
             SetCatalogOpen(false);
@@ -135,6 +136,7 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
             UpdateIndustry();
             RefreshInspectionPower();
         }
+        if(travelScreen!=0) return;
         if (pipeMode)
         {
             UpdatePipes();
@@ -648,6 +650,11 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
         var actor = operations != null
             ? operations.Pick(ray,hasHit?hit.distance:mapCamera.farClipPlane,building)
             : default;
+        if(!actor.Active && operations!=null && operations.TryPickCargo(ray,hasHit?hit.distance:mapCamera.farClipPlane,out var cargo))
+        {
+            InspectDeliveredCargo(cargo);
+            return;
+        }
         if (!actor.Active && Physics.Raycast(ray, out RaycastHit pipeHit, hasHit ? hit.distance : mapCamera.farClipPlane,
             1 << 2, QueryTriggerInteraction.Collide))
         {
@@ -740,6 +747,7 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
     void CloseInspection()
     {
         expeditionSelection=default;
+        inspectedCargo=null;
         SetHazardVisible(false);
         ClearRemovalSelection();
         inspectedBuilding = null;
@@ -1261,6 +1269,7 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
         help.gameObject.SetActive(false);
         CreateInspectionPanel(canvas.transform);
         CreateColonyHud(canvas.transform);
+        CreateTravel(canvas.transform);
     }
 
     void CreateInspectionPanel(Transform canvas)

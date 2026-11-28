@@ -23,7 +23,7 @@ public sealed class ConstructionCatalogTests
         Assert.That(serializedAsset, Is.Not.Null);
         var prefab = definition.GetField("prefab", instance).GetValue(serializedAsset) as GameObject;
         Assert.That(prefab != null, Is.True, $"{name} must import with a root GameObject reference");
-        Assert.That(AssetDatabase.GetAssetPath(prefab), Is.EqualTo($"Assets/Construction/{name}.prefab"));
+        Assert.That(AssetDatabase.GetAssetPath(prefab), Is.EqualTo($"Assets/Construction/Resources/IndustryModels/{name}.prefab"));
         Assert.That(definition.GetField("thumbnail", instance).GetValue(serializedAsset), Is.Not.Null);
 
         MethodInfo register = catalog.GetMethod("CatalogDefinitions", BindingFlags.Static | BindingFlags.NonPublic);

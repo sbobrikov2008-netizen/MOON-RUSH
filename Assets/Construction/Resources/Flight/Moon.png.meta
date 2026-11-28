@@ -1,0 +1,12 @@
+fileFormatVersion: 2
+guid: 6368be29fada46cb99a37926e85eeed0
+TextureImporter:
+  textureType: 0
+  mipmaps:
+    enableMipMap: 0
+  maxTextureSize: 2048
+  alphaIsTransparency: 1
+  textureSettings:
+    filterMode: 1
+    wrapU: 1
+    wrapV: 1

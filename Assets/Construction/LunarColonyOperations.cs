@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-internal sealed class LunarColonyOperations : MonoBehaviour
+internal sealed partial class LunarColonyOperations : MonoBehaviour
 {
     sealed class Agent
     {
@@ -26,10 +26,9 @@ internal sealed class LunarColonyOperations : MonoBehaviour
     LunarVehicleModels models;
     Action collect;
     readonly Agent[] people=new Agent[3], suited=new Agent[3], rovers=new Agent[2];
-    readonly HashSet<BuildingInstance> launched=new HashSet<BuildingInstance>();
     readonly List<PressureCorridor> knownCorridors=new List<PressureCorridor>();
     BuildingInstance home, launchPad, openedAirlock;
-    float closeAirlockAt, launchTime;
+    float closeAirlockAt;
     (Transform root, Transform exhaust, Light glow, Transform[] legs) rocket;
     int planFrame=-1;
     const float RoverClearance=3.79f, PersonClearance=.39f, RoverParkingZ=6.1f;
@@ -37,16 +36,18 @@ internal sealed class LunarColonyOperations : MonoBehaviour
     static float RoverRampExit => CargoHangarRamp.Footprint.yMax+7f;
     readonly Collider[] movementHits=new Collider[48];
     static readonly float[] AlternativeTurns={0f,-24f,24f,-48f,48f,-72f,72f,-108f,108f};
-    const float Countdown=5f, Descent=12f, SurfaceStay=30f, Ascent=10f;
+    const float Descent=12f, Ascent=10f, HatchCloseSeconds=1.4f;
 
     internal void Initialize(Terrain surface,List<BuildingInstance> structures,List<PressureCorridor> connections,
-        Func<string,Color,Material> materials,Action sample)
+        Func<string,Color,Material> materials,Action sample,LunarDelivery mission=null)
     {
         terrain=surface;
         buildings=structures;
         corridors=connections;
         models=new LunarVehicleModels(materials);
         collect=sample;
+        delivery=mission;
+        deliveryMaterials=materials;
     }
 
     void Update()
@@ -67,7 +68,8 @@ internal sealed class LunarColonyOperations : MonoBehaviour
         if(anchor==null) anchor=Find(BuildingKind.CommandPost);
         if(anchor==null) anchor=Find(BuildingKind.AirlockCapsule);
         if(anchor!=null)
-            for(int i=0;i<suited.Length;i++) TickSurface(suited,i,anchor,false);
+            for(int i=0;i<suited.Length;i++)
+                if(!WorkingCargo(suited[i])) TickSurface(suited,i,anchor,false);
         BuildingInstance garage=Find(BuildingKind.CargoHangar);
         for(int i=0;i<rovers.Length;i++)
         {
@@ -912,22 +914,37 @@ internal sealed class LunarColonyOperations : MonoBehaviour
 
     void TickRocket()
     {
+        if(delivery==null) return;
         if(launchPad==null || !buildings.Contains(launchPad))
         {
+            AbortCargoTransfer();
             ClearRocket();
-            launched.RemoveWhere(pad=>pad==null || !buildings.Contains(pad));
-            launchPad=Find(BuildingKind.LandingPad);
-            if(launchPad==null || !launched.Add(launchPad))
-            {
-                launchPad=null;
-                return;
-            }
-            launchTime=Time.time;
+            delivery.LosePad();
+            launchPad=null;
         }
-        float sinceConstruction = Time.time - launchTime;
-        if (!TryFlight(sinceConstruction, out float height, out bool firing))
+        if(delivery.State==LunarDelivery.Stage.Holding)
+        {
+            var pad=Find(BuildingKind.LandingPad);
+            if(pad==null || !LandingZoneFree(pad)) return;
+            launchPad=pad;
+            delivery.Land();
+        }
+        if(launchPad==null) return;
+        bool descending=delivery.State==LunarDelivery.Stage.Landing;
+        bool departing=delivery.State==LunarDelivery.Stage.Departure;
+        float flightClock=departing?Mathf.Max(0f,delivery.Elapsed-HatchCloseSeconds):delivery.Elapsed;
+        bool firing=descending || (departing && delivery.Elapsed>=HatchCloseSeconds);
+        float height=DeliveryHeight(flightClock,descending,departing);
+        if(descending && delivery.Elapsed>=Descent)
+        {
+            delivery.Touchdown();
+            firing=false;
+        }
+        if(departing && flightClock>=Ascent)
         {
             ClearRocket();
+            launchPad=null;
+            delivery.Complete();
             return;
         }
         if(rocket.root==null) rocket=models.Rocket(transform);
@@ -940,9 +957,8 @@ internal sealed class LunarColonyOperations : MonoBehaviour
         rocket.exhaust.gameObject.SetActive(firing);
         if(firing)
         {
-            float sinceIgnition=sinceConstruction-Countdown-Descent-SurfaceStay;
-            float throttle=sinceIgnition>=0f?Mathf.Lerp(.65f,1.48f,Mathf.SmoothStep(0f,1f,sinceIgnition/2.2f)):
-                Mathf.Lerp(.68f,1.08f,Mathf.Sin(Mathf.Clamp01((sinceConstruction-Countdown)/Descent)*Mathf.PI));
+            float throttle=departing?Mathf.Lerp(.65f,1.48f,Mathf.SmoothStep(0f,1f,flightClock/2.2f)):
+                Mathf.Lerp(.68f,1.08f,Mathf.Sin(Mathf.Clamp01(delivery.Elapsed/Descent)*Mathf.PI));
             float pulse=1f+.065f*Mathf.Sin(Time.time*23f)+.022f*Mathf.Sin(Time.time*39f);
             float length=Mathf.Min(throttle*pulse,(height+.68f)/8.3f);
             float width=Mathf.Lerp(.54f,1.23f,Mathf.Clamp01(length));
@@ -950,7 +966,7 @@ internal sealed class LunarColonyOperations : MonoBehaviour
                 rocket.exhaust.GetChild(i).localScale=new Vector3(width,length,width);
             rocket.glow.intensity=Mathf.Lerp(1.4f,7.1f,Mathf.Clamp01(throttle*.73f))*pulse;
         }
-
+        TickCargoTransfer();
     }
 
     internal static float LandingGearAngle(float height)
@@ -959,24 +975,9 @@ internal sealed class LunarColonyOperations : MonoBehaviour
         return 137f*phase*phase*(3f-2f*phase);
     }
 
-    internal static bool TryFlight(float sinceConstruction, out float height, out bool firing)
-    {
-        height = 0f;
-        firing = false;
-        float elapsed = sinceConstruction - Countdown;
-        if (elapsed < 0f || elapsed >= Descent + SurfaceStay + Ascent) return false;
-        if (elapsed < Descent)
-        {
-            firing = true;
-            height = 230f * Mathf.Pow(1f - elapsed / Descent, 2.55f);
-        }
-        else if (elapsed >= Descent + SurfaceStay)
-        {
-            firing = true;
-            height = 280f * Mathf.Pow((elapsed - Descent - SurfaceStay) / Ascent, 2.32f);
-        }
-        return true;
-    }
+    internal static float DeliveryHeight(float seconds,bool descending,bool departing) =>
+        descending?230f*Mathf.Pow(1f-Mathf.Clamp01(seconds/Descent),2.55f):
+        departing?280f*Mathf.Pow(Mathf.Clamp01(seconds/Ascent),2.32f):0f;
 
     internal ExpeditionSelection Pick(Ray ray, float limit, BuildingInstance foreground)
     {
@@ -1032,11 +1033,13 @@ internal sealed class LunarColonyOperations : MonoBehaviour
     {
         if(card.Kind==ExpeditionObject.Rocket)
         {
-            float elapsed=Time.time-launchTime-Countdown;
-            string phase=elapsed<Descent?"Снижение и посадка":
-                elapsed>=Descent+SurfaceStay?"Взлёт":elapsed>=Descent+SurfaceStay-5f?
-                "Подготовка к взлёту":"На посадочной площадке";
-            return "Состояние: "+phase;
+            return delivery==null?string.Empty:$"Рейс {delivery.Flight} · "+(delivery.State switch
+            {
+                LunarDelivery.Stage.Landing=>"Снижение и посадка",
+                LunarDelivery.Stage.Unloading=>$"Разгрузка · {delivery.Delivered} из {delivery.Containers}",
+                LunarDelivery.Stage.Departure=>"Взлёт",
+                _=>"На посадочной площадке"
+            });
         }
         bool rover=card.Kind==ExpeditionObject.Rover;
         bool inside=card.Kind==ExpeditionObject.Crew;
@@ -1047,10 +1050,13 @@ internal sealed class LunarColonyOperations : MonoBehaviour
         else if(rover && actor.Hangar!=null &&
             actor.Hangar.transform.InverseTransformPoint(actor.Model.Root.position).z<CargoHangarRamp.Footprint.yMin &&
             (actor.OnRamp || actor.Docking)) location=actor.Hangar.Definition.title;
+        else if(WorkingCargo(actor) && launchPad!=null &&
+            Vector3.Distance(actor.Model.Root.position,launchPad.transform.position)<34f) location="Посадочная площадка";
         else if(actor.OnRamp) location=rover?"Пандус ангара":"Шлюзовая капсула";
         else location=actor.HasWork?"Район исследования":"Поверхность Луны";
         string task;
-        if(inside)
+        if(WorkingCargo(actor)) task="Разгружает посадочный аппарат";
+        else if(inside)
             task=actor.Route.Count>0?"Идёт к рабочей зоне":actor.HasWork?
                 (actor.Task==2?"Ухаживает за посадками":"Исследует образцы"):"Отдыхает или ожидает задания";
         else if(actor.OnRamp)
