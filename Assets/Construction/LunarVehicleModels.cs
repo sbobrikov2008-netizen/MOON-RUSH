@@ -18,22 +18,23 @@ internal sealed class LunarVehicleModels
 
     internal const float PersonScale=1.30f, RoverScale=2.625f;
 
-    internal Model Person(Transform parent, bool suited, int index)
+    internal Model Person(Transform parent, bool suited, int index, bool robot=false)
     {
         Material fabric = Mat(suited ? "Suit fabric" : "Crew uniform " + index,
             suited ? new Color(.83f,.82f,.75f) : index == 0 ? new Color(.20f,.49f,.63f) : index == 1 ? new Color(.58f,.29f,.16f) : new Color(.36f,.45f,.35f));
         Material boot = Mat("Personnel joints",new Color(.13f,.16f,.19f));
         Material trim = Mat("Suit orange",new Color(.88f,.37f,.095f));
         Material face = Mat("Crew face " + index,index == 0 ? new Color(.63f,.43f,.32f) : index == 1 ? new Color(.42f,.28f,.22f) : new Color(.72f,.53f,.40f));
-        Transform root = Root(parent,suited ? "Астронавт" : "Житель базы");
+        if(robot) fabric=Mat("Construction robot ceramic",new Color(.41f,.49f,.54f));
+        Transform root = Root(parent,robot?"Строительный робот":suited ? "Астронавт" : "Житель базы");
         root.localScale=Vector3.one*PersonScale;
         Transform body = Root(root,"Animated body");
         Part(body,PrimitiveType.Capsule,new Vector3(0,1.20f,0),new Vector3(suited?.55f:.45f,.325f,suited?.33f:.24f),fabric);
         Part(body,PrimitiveType.Cube,new Vector3(0,1.02f,0),new Vector3(.375f,.18f,.26f),fabric);
         Transform head=Root(body,"Helmet and head");
         head.localPosition=new Vector3(0,suited?1.67f:1.635f,0);
-        Part(head,PrimitiveType.Sphere,Vector3.zero,suited?new Vector3(.363f,.366f,.379f):new Vector3(.204f,.231f,.223f),suited?fabric:face);
-        Part(head,PrimitiveType.Sphere,new Vector3(0,.016f,.118f),new Vector3(.319f,.259f,.212f),
+        Part(head,robot?PrimitiveType.Cube:PrimitiveType.Sphere,Vector3.zero,suited?new Vector3(.363f,.366f,.379f):new Vector3(.204f,.231f,.223f),suited?fabric:face);
+        Part(head,robot?PrimitiveType.Cube:PrimitiveType.Sphere,new Vector3(0,.016f,.118f),new Vector3(.319f,.259f,.212f),
             suited?Mat("Visor gold",new Color(.38f,.25f,.12f)):face).gameObject.SetActive(suited);
         if (!suited)
         {
@@ -49,6 +50,8 @@ internal sealed class LunarVehicleModels
         Part(body,PrimitiveType.Capsule,new Vector3(0,1.51f,0),new Vector3(.155f,.11f,.16f),suited?boot:face);
         if (suited)
         {
+            if(!robot)
+                Part(body,PrimitiveType.Cube,new Vector3(-.20f,1.405f,.145f),new Vector3(.115f,.065f,.018f),FlagMaterial());
             Part(body,PrimitiveType.Cube,new Vector3(0,1.26f,-.239f),new Vector3(.41f,.56f,.25f),fabric);
             Part(body,PrimitiveType.Cylinder,new Vector3(.215f,1.22f,-.26f),new Vector3(.113f,.23f,.113f),boot);
             Part(body,PrimitiveType.Cylinder,new Vector3(-.215f,1.22f,-.26f),new Vector3(.113f,.23f,.113f),boot);
@@ -327,6 +330,7 @@ internal sealed class LunarVehicleModels
             strut.Box(1,foot+Vector3.up*.31f,new Vector3(.52f,.14f,.59f),Quaternion.identity);
             MeshPart(leg,strut.Build("Damper and landing foot"),new[]{white,graphite,nickel});
         }
+        Part(root,PrimitiveType.Cube,new Vector3(0,12.2f,2.495f),new Vector3(.55f,.28f,.023f),FlagMaterial());
         MeshPart(root,hull.Build("Rocket body and engine assembly"),new[]{white,graphite,marking,glazing,nickel});
         Light glow=exhaust.gameObject.AddComponent<Light>();
         glow.color=new Color(1f,.58f,.26f);
@@ -351,6 +355,13 @@ internal sealed class LunarVehicleModels
             new Vector3(.243f,.168f,.213f),Mat("Survey basalt",new Color(.33f,.29f,.25f)),Quaternion.Euler(21,36,12));
         sample.gameObject.SetActive(false);
         return sample;
+    }
+
+    Material FlagMaterial()
+    {
+        var material=Mat("United States flag",Color.white);
+        material.SetTexture("_BaseMap",Resources.Load<Texture2D>("Sideport/UsFlag"));
+        return material;
     }
 
     Material Mat(string name,Color color) => materials(name,color);

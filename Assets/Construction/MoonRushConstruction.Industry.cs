@@ -30,6 +30,10 @@ public sealed partial class MoonRushConstruction
         float elapsed = lastIndustryTick > 0f ? Mathf.Min(now-lastIndustryTick,1f) : 0f;
         lastIndustryTick = now;
         int before = industry.Surveys;
+        industry.ResearchModuleRate=colonyBalance.researchModuleRate;
+        industry.RefineryRate=colonyBalance.refineryPerMinute;
+        industry.FuelRate=colonyBalance.fuelPerMinute;
+        TickColony(elapsed);
         industry.Tick(elapsed,placed);
         if(industry.Surveys>before)
         {
@@ -44,7 +48,7 @@ public sealed partial class MoonRushConstruction
     {
         BuildingInstance site=inspectedBuilding;
         if(site==null) return;
-        bool lab=site.Kind==BuildingKind.ScienceLab;
+        bool lab=site.Kind is BuildingKind.ScienceLab or BuildingKind.ResearchModule;
         if(!lab && HasResearchLab()) return;
         if(lab && revealMap && site.HasPower && industry.ResearchRemaining>0f && !industry.EarthResearch)
         {
@@ -52,7 +56,7 @@ public sealed partial class MoonRushConstruction
             RefreshBuildingActions();
             return;
         }
-        if(industry.BeginResearch(lab && site.HasPower,lab,site.Kind==BuildingKind.LandingPad))
+        if(industry.BeginResearch(lab && site.EffectiveWork>0f,lab,site.Kind==BuildingKind.LandingPad))
         {
             showNewDeposit=revealMap;
             RefreshBuildingActions();

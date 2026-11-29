@@ -106,6 +106,11 @@ internal sealed partial class LunarColonyOperations
         cargoRamp.localScale=new Vector3(1,1,Mathf.Max(.01f,extend));
         cargoRamp.gameObject.SetActive(extend>.01f);
         if(!unloading || !crewClear || extend<.999f) return;
+        if(delivery.Robots>0 && constructionBot==null)
+        {
+            constructionBot=new Agent { Model=models.Person(transform,true,0,true) };
+            constructionBot.Model.Root.position=Grounded(Local(launchPad,-8,0,12));
+        }
         AnimateFreightLift();
         for(int lane=0;lane<transfers.Length;lane++) TickCargoWorker(lane);
         if(delivery.Delivered>=delivery.Containers && transfers[0].Worker==null && transfers[1].Worker==null &&
@@ -133,6 +138,8 @@ internal sealed partial class LunarColonyOperations
             }
             else
             {
+                if(constructionBot!=null) CheckCandidate(constructionBot);
+                foreach(var agent in arrivedCrew) CheckCandidate(agent);
                 foreach(var agent in suited) CheckCandidate(agent);
             }
             void CheckCandidate(Agent agent)
@@ -153,7 +160,7 @@ internal sealed partial class LunarColonyOperations
             nearest.Speed=0f;
             transfer.LastWalk=Time.time;
             transfer.LastWalkPosition=nearest.Model.Root.position;
-            if(nearest.Arrival!=null && launchPad.transform.InverseTransformPoint(nearest.Model.Root.position).sqrMagnitude<18f*18f)
+            if((nearest==constructionBot || nearest.Arrival!=null) && launchPad.transform.InverseTransformPoint(nearest.Model.Root.position).sqrMagnitude<18f*18f)
             {
                 transfer.Leg=1;
                 Vector3 start=launchPad.transform.InverseTransformPoint(nearest.Model.Root.position);
@@ -330,6 +337,15 @@ internal sealed partial class LunarColonyOperations
 
     void QueuePadRamp(Agent worker,float x,bool leaving)
     {
+        if(launchPad==fieldLanding)
+        {
+            for(int i=0;i<=6;i++)
+            {
+                float z=Mathf.Lerp(18f,31f,(leaving?i:6-i)/6f);
+                worker.Route.Enqueue(Grounded(Local(launchPad,x,0,z)));
+            }
+            return;
+        }
         bool fitted=launchPad.TryGetComponent(out LunarLandingPad pad);
         for(int i=0;i<=14;i++)
         {
@@ -496,6 +512,7 @@ internal sealed partial class LunarColonyOperations
 
     void OnDestroy()
     {
+        if(fieldDefinition!=null) Destroy(fieldDefinition);
         if(shippingMesh!=null) Destroy(shippingMesh);
         if(dustMaterial!=null) Destroy(dustMaterial);
     }

@@ -116,6 +116,8 @@ public sealed partial class MoonRushConstruction
             operations = gameObject.AddComponent<LunarColonyOperations>();
             operations.Initialize(terrain, placed, corridors, OperationsMaterial, industry.CollectSample, delivery, industry.CollectSample);
             operations.CrashRecorded=ReportLunarImpact;
+            operations.StaffingEnabled=true;
+            operations.RoverLimit=0;
         }
     }
 

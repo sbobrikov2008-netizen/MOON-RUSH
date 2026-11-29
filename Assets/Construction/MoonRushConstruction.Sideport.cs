@@ -47,14 +47,14 @@ public sealed partial class MoonRushConstruction
         for(int i=0;i<6;i++)
             cloudBank.Add(PlacePortImage(portView,"Drifting clouds",PortTexture("Cloud"+i%3),Vector2.zero,
                 new Vector2(415+i%3*88,84+i%3*14)));
-        ridgeFar=PortObject(portView,"Ridge0","Distant coastal mountains",new Vector2(720,66),new Vector2(2100,478));
-        ridgeNear=PortObject(portView,"Ridge1","Near foothills",new Vector2(720,78),new Vector2(2140,366));
+        ridgeFar=PortObject(portView,nation.ArtPrefix+"Ridge0","Distant Texas mesas",new Vector2(720,66),new Vector2(2100,478));
+        ridgeNear=PortObject(portView,nation.ArtPrefix+"Ridge1","Near foothills",new Vector2(720,78),new Vector2(2140,366));
 
         sideportWorld=Stretch("Side-on spaceport",portView,0,0,0,0);
-        var solidGround=PortObject(sideportWorld,"GroundFill","Continuous coastal subgrade",
+        var solidGround=PortObject(sideportWorld,nation.ArtPrefix+"GroundFill","Texas desert subgrade",
             new Vector2(720,-1430),new Vector2(GroundHalfWidth*2f,1390f));
         solidGround.uvRect=new Rect(0,0,7,7);
-        PortObject(sideportWorld,"Ground","Grassy coastal grade",new Vector2(720,-75),new Vector2(2660,253));
+        PortObject(sideportWorld,nation.ArtPrefix+"Ground","Texas desert grade",new Vector2(720,-75),new Vector2(2660,253));
         PortObject(sideportWorld,"Road","Local service road",new Vector2(824,91),new Vector2(2740,36));
         Facility("Yard","Container handling apron",470,113,565,54);
         Facility("Yard","Technical parking apron",1231,114,341,41);
@@ -63,6 +63,8 @@ public sealed partial class MoonRushConstruction
         Facility("Warehouse","Cargo depot",45,128,345,132);
         Facility("Tanks","Cryogenic service tanks",526,137,190,94);
         Facility("Control","Mission control",335,129,296,128);
+        PortObject(sideportWorld,nation.Flag,"US launch control insignia",new Vector2(367,196),new Vector2(31,16));
+
         Facility("Hangar","Assembly hangar",1200,129,355,183);
         PortObject(sideportWorld,"Yard","Paved hangar approach",new Vector2(1200,RoadSurface),new Vector2(249,44));
         Facility("Yard","Separate personnel walkway",330,139,366,12);
@@ -142,6 +144,7 @@ public sealed partial class MoonRushConstruction
         cargoTrolley=PortObject(approach,"LiftCar","Powered cargo trolley",Vector2.zero,new Vector2(36,9));
         hatchApproachCrate=PlacePortImage(approach,"Container outside cargo hatch",FlightPicture("Crate"),
             Vector2.zero,new Vector2(32,26));
+        PortObject(transferVehicle.rectTransform,nation.Flag,"US flight insignia",new Vector2(56,43),new Vector2(15,8));
         cargoAperture=Rect("Freight hatch aperture",sideportWorld,Vector2.zero,Bottom,
             new Vector2(HatchLip-HatchWidth*.5f,LiftDeckUpper-5f),new Vector2(HatchWidth,34));
         Fill(cargoAperture,new Color(.085f,.10f,.12f));

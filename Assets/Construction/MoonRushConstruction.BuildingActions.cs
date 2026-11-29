@@ -77,7 +77,7 @@ public sealed partial class MoonRushConstruction
     bool HasResearchLab()
     {
         foreach(var building in placed)
-            if(building!=null && building.Kind==BuildingKind.ScienceLab) return true;
+            if(building!=null && (building.Kind is BuildingKind.ScienceLab or BuildingKind.ResearchModule)) return true;
         return false;
     }
 
@@ -93,6 +93,7 @@ public sealed partial class MoonRushConstruction
         if(site==null) return;
         switch(site.Kind)
         {
+            case BuildingKind.ResearchModule:
             case BuildingKind.ScienceLab: Research(true); break;
             case BuildingKind.LandingPad: Research(false); break;
             case BuildingKind.WaterStation: BeginPipe(false,true,site); break;
@@ -115,11 +116,11 @@ public sealed partial class MoonRushConstruction
         float canvasWidth=((RectTransform)actionsPanel.parent).rect.width;
         float available=Mathf.Max(1f,canvasWidth-844f);
         actionsPanel.localScale=Vector3.one*Mathf.Min(1f,available/620f);
-        bool lab=site.Kind==BuildingKind.ScienceLab;
+        bool lab=site.Kind is BuildingKind.ScienceLab or BuildingKind.ResearchModule;
         bool busy=industry.ResearchRemaining>0f;
         string action=site.Kind switch
         {
-            BuildingKind.ScienceLab=>"Найти месторождения",
+            BuildingKind.ScienceLab or BuildingKind.ResearchModule=>"Найти месторождения",
             BuildingKind.LandingPad when !HasResearchLab()=>"Отправить образцы на Землю",
             BuildingKind.WaterStation=>"Подключить воду",
             BuildingKind.SolarStation=>disabledSolar.Contains(site)?"Включить подачу":"Отключить подачу",
@@ -132,7 +133,7 @@ public sealed partial class MoonRushConstruction
         primaryActionText.text=action ?? "";
         primaryAction.interactable=site.Kind switch
         {
-            BuildingKind.ScienceLab=>site.HasPower && ((busy && !industry.EarthResearch) || (!busy && industry.Samples>0)),
+            BuildingKind.ScienceLab or BuildingKind.ResearchModule=>site.EffectiveWork>0f && ((busy && !industry.EarthResearch) || (!busy && industry.Samples>0)),
             BuildingKind.LandingPad=>!busy && industry.Samples>0,
             _=>true
         };

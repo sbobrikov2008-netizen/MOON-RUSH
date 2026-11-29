@@ -25,6 +25,9 @@ internal sealed class LunarDelivery
         internal int Kilograms, Count;
         internal UnityEngine.Texture Image;
         internal BuildingKind? Module;
+        internal ColonyPersonnel.Member Person;
+        internal bool Robot;
+        internal int Supply=-1;
     }
 
     internal sealed class Container
@@ -44,6 +47,7 @@ internal sealed class LunarDelivery
     {
         internal readonly string Name, Role, Flight;
         internal readonly int Seat;
+        internal ColonyPersonnel.Member Person;
         internal Passenger(string name,string role,string flight,int seat)
         {
             Name=name; Role=role; Flight=flight; Seat=seat;
@@ -65,7 +69,8 @@ internal sealed class LunarDelivery
                 int seat=CrewManifest.Count;
                 string name=GivenNames[(Number*3+seat)%GivenNames.Length]+" "+
                     FamilyNames[(Number+seat*3)%FamilyNames.Length];
-                CrewManifest.Add(new Passenger(name,item.Name,Flight,seat+1));
+                if(item.Person!=null) item.Person.InFlight=true;
+                CrewManifest.Add(new Passenger(item.Person?.Name??name,item.Person?.Role??item.Name,Flight,seat+1){Person=item.Person});
             }
         }
     }
@@ -79,7 +84,31 @@ internal sealed class LunarDelivery
     readonly Dictionary<BuildingKind,int> unloadedModules=new Dictionary<BuildingKind,int>();
     internal event Action StockChanged;
     internal int Delivered => delivered.Count;
-    internal int MassLimit=48000, SeatLimit=8;
+    internal int MassLimit=48000, SeatLimit=8, ModuleLimit=int.MaxValue;
+    internal bool Small;
+    internal Func<int> AvailableGroundCrew;
+    internal bool CanBegin=>Mass>0 && (Freight==0 || Passengers>0 || Robots>0 || ConstructionRobots>0 ||
+        AvailableGroundCrew==null || AvailableGroundCrew()>0);
+    internal int ConstructionRobots { get; private set; }
+    internal double ColonyDay;
+    internal event Action<Cargo> CargoUnloaded;
+    internal int Robots
+    {
+        get { int count=0; foreach(var item in Items) if(item.Robot) count+=item.Count; return count; }
+    }
+    internal bool CanAdd(Cargo item)
+    {
+        if(State!=Stage.Planning || item.Kilograms>MassLimit-Mass) return false;
+        if(item.Person!=null && (!item.Person.Available || item.Count>0)) return false;
+        if((item.Robot || item.Kind==Category.Crew) && Passengers+Robots*2+(item.Robot?2:1)>SeatLimit) return false;
+        if(item.Kind==Category.Modules)
+        {
+            int count=0;
+            foreach(var entry in Items) if(entry.Kind==Category.Modules) count+=entry.Count;
+            if(count>=ModuleLimit) return false;
+        }
+        return true;
+    }
     internal float Journey=26f;
     internal int Mass { get { int sum=0; foreach(var item in Items) sum+=item.Count*item.Kilograms; return sum; } }
     internal int Passengers { get { int sum=0; foreach(var item in Items) if(item.Kind==Category.Crew) sum+=item.Count; return sum; } }
@@ -138,14 +167,14 @@ internal sealed class LunarDelivery
     {
         if(State!=Stage.Planning || !Items.Contains(item) || (delta!=1 && delta!=-1) || item.Count+delta<0)
             return false;
-        if(delta==1 && (item.Kilograms>MassLimit-Mass || (item.Kind==Category.Crew && Passengers>=SeatLimit))) return false;
+        if(delta==1 && !CanAdd(item)) return false;
         item.Count+=delta;
         return true;
     }
 
     internal bool Begin()
     {
-        if(State!=Stage.Planning || Mass==0) return false;
+        if(State!=Stage.Planning || !CanBegin) return false;
         Number++;
         HasTouchedDown=false;
         delivered.Clear();
@@ -188,6 +217,12 @@ internal sealed class LunarDelivery
     {
         if(State!=Stage.Landing) return;
         HasTouchedDown=true;
+        foreach(var passenger in CrewManifest)
+            if(passenger.Person!=null)
+            {
+                passenger.Person.Arrival=ColonyDay;
+                passenger.Person.InFlight=false;
+            }
         Enter(Stage.Unloading);
     }
     internal void LosePad()
@@ -206,11 +241,13 @@ internal sealed class LunarDelivery
     internal void Deposit(Container box)
     {
         if(State!=Stage.Unloading || box==null || !manifest.Contains(box) || !delivered.Add(box)) return;
+        if(box.Contents.Robot) ConstructionRobots++;
+        CargoUnloaded?.Invoke(box.Contents);
         if(box.Contents.Module is BuildingKind kind)
         {
             unloadedModules[kind]=ModuleStock(kind)+1;
-            StockChanged?.Invoke();
         }
+        StockChanged?.Invoke();
     }
 
     internal void BeginCrash()
@@ -237,6 +274,12 @@ internal sealed class LunarDelivery
         foreach(var passenger in CrewManifest)
             lossesText.Append($"\n• {passenger.Name} — {passenger.Role}");
         lossesText.Append($"\nУничтожено контейнеров: {destroyed}\nПотерянные здания: {Format(modules)}\nПотерянные ресурсы: {Format(supplies)}");
+        foreach(var passenger in CrewManifest)
+            if(passenger.Person!=null)
+            {
+                passenger.Person.InFlight=false;
+                passenger.Person.Lost=true;
+            }
         var report=new CrashReport(Flight,lossesText.ToString());
         Complete();
         return report;
@@ -269,7 +312,7 @@ internal sealed class LunarDelivery
 
     internal string Manifest()
     {
-        var text=new StringBuilder($"Селена · транспортный аппарат\nРейс: {Flight}\nОтправление: Земля\nНазначение: Луна\nПассажиры: {Passengers}\nМасса: {Mass:N0} кг\n\nГруз");
+        var text=new StringBuilder( $"{(Small?"Селена-М":"Селена")} · {(Small?"лёгкий":"тяжёлый")} транспортный аппарат\nРейс: {Flight}\nОтправление: Земля\nНазначение: Луна\nПассажиры: {Passengers}\nМасса: {Mass:N0} кг\n\nГруз");
         foreach(var item in Items)
             if(item.Count>0) text.Append($"\n{item.Name} × {item.Count}");
         if(CrewManifest.Count>0)

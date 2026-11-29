@@ -21,7 +21,10 @@ public sealed class BuildingInstance : MonoBehaviour
 
     public BuildingPowerStatus PowerStatus { get; private set; }
     public bool HasPower => PowerStatus == BuildingPowerStatus.Powered;
-    public bool IsProducing => HasPower && definition.productionPerMinute > 0f;
+    internal int AssignedWorkers, RequiredWorkers;
+    internal float StaffEfficiency=1f;
+    internal float EffectiveWork=>HasPower?StaffEfficiency:0f;
+    public bool IsProducing => EffectiveWork>0f && definition.productionPerMinute > 0f;
     internal float ProductionMultiplier { get; set; } = 1f;
     public double ProducedUnits { get; private set; }
     public float RequiredKw { get; private set; }
@@ -65,6 +68,6 @@ public sealed class BuildingInstance : MonoBehaviour
     void Update()
     {
         if (status == BuildingStatus.Built && IsProducing)
-            ProducedUnits += definition.productionPerMinute * ProductionMultiplier * Time.deltaTime / 60d;
+            ProducedUnits += definition.productionPerMinute * ProductionMultiplier * StaffEfficiency * Time.deltaTime / 60d;
     }
 }

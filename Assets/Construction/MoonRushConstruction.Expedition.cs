@@ -24,6 +24,8 @@ public sealed partial class MoonRushConstruction
         removeBuildingButton.gameObject.SetActive(false);
         var key=(selection.Kind,selection.Index);
         expeditionPortraits.TryGetValue(key,out Texture photo);
+        if(selection.Passenger?.Person is ColonyPersonnel.Member member)
+            photo=FlightPicture("Portrait"+System.Array.IndexOf(personnel.Members,member));
         ShowThumbnail(inspectionImage,photo);
         inspectionImage.enabled=photo!=null;
         if(photo==null && pendingPortraits.Add(key))
@@ -58,6 +60,13 @@ public sealed partial class MoonRushConstruction
         if(Time.unscaledTime<nextExpeditionRefresh) return;
         nextExpeditionRefresh=Time.unscaledTime+.4f;
         string activity=operations.CurrentActivity(expeditionSelection);
+        if(expeditionSelection.Passenger?.Person is ColonyPersonnel.Member member && member.Arrival>=0)
+        {
+            double spent=System.Math.Max(0,colonyDay-member.Arrival);
+            activity+=$"\nЛуна · США · {member.Age} лет\nНа Луне {spent:F1} сут. · срок {colonyBalance.expeditionDays:F0} сут."+
+                $" · осталось {System.Math.Max(0,colonyBalance.expeditionDays-spent):F1} сут.";
+            if(member.Assignment!=null) activity+="\nНазначение: "+member.Assignment;
+        }
         if(inspectionStock.text!=activity) inspectionStock.text=activity;
         inspectionStock.gameObject.SetActive(activity.Length>0);
     }

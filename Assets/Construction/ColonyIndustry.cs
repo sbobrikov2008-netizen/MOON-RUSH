@@ -19,7 +19,7 @@ internal sealed class ColonyIndustry
 
     sealed class Store
     {
-        public double Observed, Ore, Water, Refined, Fuel;
+        public double Observed, Ore, Water, Refined, Fuel, Rate;
     }
 
     readonly Dictionary<BuildingInstance, Store> stores = new Dictionary<BuildingInstance, Store>();
@@ -36,6 +36,8 @@ internal sealed class ColonyIndustry
     public float ResearchRemaining { get; private set; }
     public bool EarthResearch { get; private set; }
     double sampleProgress;
+    internal float ResearchModuleRate=1.4f, RefineryRate=2f, FuelRate=1.25f;
+    internal double FactoryRate(BuildingInstance site) => stores.TryGetValue(site,out var state)?state.Rate:0;
 
     public bool BeginResearch(bool labPowered, bool labExists, bool hasLandingPad)
     {
@@ -48,7 +50,7 @@ internal sealed class ColonyIndustry
 
     public void Tick(float seconds, IReadOnlyList<BuildingInstance> buildings)
     {
-        bool labPowered = false;
+        float researchRate=0f;
         connectedInputs.Clear();
         foreach(Pipe link in pipes)
         {
@@ -61,10 +63,11 @@ internal sealed class ColonyIndustry
             if (building == null || !building.isActiveAndEnabled) continue;
             switch (building.Kind)
             {
+                case BuildingKind.ResearchModule:
                 case BuildingKind.ScienceLab:
-                    labPowered |= building.HasPower;
+                    researchRate+=building.EffectiveWork*(building.Kind==BuildingKind.ResearchModule?ResearchModuleRate:1f);
                     if(building.TryGetComponent(out LunarBaseModule observatory))
-                        observatory.SetObservation(ResearchRemaining>0f && !EarthResearch);
+                        observatory.SetObservation(ResearchRemaining>0f && !EarthResearch && building.EffectiveWork>0f);
                     break;
                 case BuildingKind.MaterialsStation:
                 case BuildingKind.WaterStation:
@@ -88,9 +91,10 @@ internal sealed class ColonyIndustry
                 case BuildingKind.FuelWorks:
                     int required=building.Kind==BuildingKind.Refinery ? 1<<(int)Resource.Ore :
                         (1<<(int)Resource.Refined) | (1<<(int)Resource.Water);
-                    bool connected=building.HasPower && connectedInputs.TryGetValue(building,out int available) &&
+                    bool connected=building.EffectiveWork>0f && connectedInputs.TryGetValue(building,out int available) &&
                         (available & required)==required;
                     Store process = Get(building);
+                    process.Rate=0;
                     bool hasFeed=building.Kind==BuildingKind.Refinery ? process.Ore>.0001 :
                         process.Refined>.0001 && process.Water>.0001 && process.Fuel<FactoryFuelCapacity;
                     if(building.TryGetComponent(out LunarBaseModule hall))
@@ -99,10 +103,11 @@ internal sealed class ColonyIndustry
                         if(building.Kind==BuildingKind.FuelWorks) hall.SetFuelReserve(process.Fuel);
                     }
                     if (!connected) break;
-                    double capacity = seconds * (building.Kind == BuildingKind.Refinery ? 2d : 1.25d) / 60d;
+                    double capacity = seconds * building.EffectiveWork * (building.Kind == BuildingKind.Refinery ? RefineryRate : FuelRate) / 60d;
                     if (building.Kind == BuildingKind.Refinery)
                     {
                         double amount = Math.Min(capacity, process.Ore);
+                        process.Rate=seconds>0?amount/seconds:0;
                         process.Ore -= amount;
                         process.Refined += amount;
                     }
@@ -112,6 +117,7 @@ internal sealed class ColonyIndustry
                             Math.Min(capacity, Math.Min(process.Refined, process.Water)));
                         process.Refined -= amount;
                         process.Water -= amount;
+                        process.Rate=seconds>0?amount/seconds:0;
                         process.Fuel += amount;
                     }
                     break;
@@ -144,10 +150,10 @@ internal sealed class ColonyIndustry
                 case Resource.Fuel: Transfer(ref a.Fuel,ref b.Fuel,Math.Min(flow,Math.Max(0d,FuelCapacity-b.Fuel))); break;
             }
         }
-        if(labPowered && ResearchRemaining<=0f) BeginResearch(true,true,false);
-        if (ResearchRemaining > 0f && (EarthResearch || labPowered))
+        if(researchRate>0f && ResearchRemaining<=0f) BeginResearch(true,true,false);
+        if (ResearchRemaining > 0f && (EarthResearch || researchRate>0f))
         {
-            ResearchRemaining = Mathf.Max(0f, ResearchRemaining - seconds);
+            ResearchRemaining = Mathf.Max(0f, ResearchRemaining - seconds*(EarthResearch?1f:researchRate));
             if(ResearchRemaining==0f)
             {
                 LastDeposit=null;

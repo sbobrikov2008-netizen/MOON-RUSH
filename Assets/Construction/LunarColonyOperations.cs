@@ -32,11 +32,16 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
     LunarVehicleModels models;
     Action collect;
     Action<Vector3> deliverSample;
-    readonly Agent[] people=new Agent[3], suited=new Agent[3], rovers=new Agent[2];
+    readonly Agent[] people=new Agent[3], suited=new Agent[3], rovers=new Agent[20];
     readonly List<PressureCorridor> knownCorridors=new List<PressureCorridor>();
-    BuildingInstance home, launchPad, openedAirlock;
+    BuildingInstance home, launchPad, openedAirlock, fieldLanding;
+    BuildingDefinition fieldDefinition;
+    Agent constructionBot;
+    internal bool StaffingEnabled;
     float closeAirlockAt;
     (Transform root, Transform exhaust, Light glow, Transform[] legs, Transform cabinHatch) rocket;
+    internal int RoverLimit=2;
+    internal int ActiveRovers { get; private set; }
     int planFrame=-1;
     const float RoverClearance=3.79f, PersonClearance=.39f, RoverParkingZ=6.1f;
     const float EvaCautiousSpeed=.57f, EvaTraverseSpeed=1.21f;
@@ -74,25 +79,36 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
             for(int i=0;i<people.Length;i++) ResetCrew(i);
         }
         if (home!=null)
-            for(int i=0;i<people.Length;i++) TickCrew(i);
+            for(int i=0;i<(StaffingEnabled?0:people.Length);i++) TickCrew(i);
         BuildingInstance anchor=home!=null?home:Find(BuildingKind.LandingPad);
         if(anchor==null) anchor=Find(BuildingKind.CommandPost);
         if(anchor==null) anchor=Find(BuildingKind.AirlockCapsule);
         if(anchor==null) anchor=Find(BuildingKind.ScienceLab);
         if(anchor!=null)
-            for(int i=0;i<suited.Length;i++)
+            for(int i=0;i<(StaffingEnabled?0:suited.Length);i++)
                 if(!WorkingCargo(suited[i])) TickSurface(suited,i,anchor,false);
-        BuildingInstance garage=Find(BuildingKind.CargoHangar);
-        for(int i=0;i<rovers.Length;i++)
+        ActiveRovers=0;
+        int index=0;
+        foreach(var garage in buildings)
         {
-            if(rovers[i]!=null && rovers[i].Hangar!=garage)
+            if(garage==null || garage.Kind!=BuildingKind.CargoHangar) continue;
+            for(int slot=0;slot<2 && index<rovers.Length;slot++,index++)
             {
-                rovers[i].Model.Root.gameObject.SetActive(false);
-                Destroy(rovers[i].Model.Root.gameObject);
-                rovers[i]=null;
+                if(rovers[index]!=null && rovers[index].Hangar!=garage) RemoveRover(index);
+                if(ActiveRovers<RoverLimit && (!StaffingEnabled || garage.HasPower))
+                {
+                    TickSurface(rovers,index,garage,true);
+                    if(rovers[index]!=null) ActiveRovers++;
+                }
+                else if(rovers[index]!=null)
+                {
+                    rovers[index].Speed=0f;
+                    Animate(rovers[index],0f,true,true);
+                }
             }
-            if(garage!=null) TickSurface(rovers,i,garage,true);
         }
+        for(;index<rovers.Length;index++)
+            if(rovers[index]!=null) RemoveRover(index);
         if(openedAirlock!=null && Time.time>=closeAirlockAt)
         {
             if(openedAirlock.TryGetComponent(out LunarBaseModule module) && module.SurfaceDoorOpen)
@@ -116,6 +132,13 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
         foreach(Agent person in people)
             if(person!=null && !buildings.Contains(person.Room)) return true;
         return false;
+    }
+
+    void RemoveRover(int index)
+    {
+        rovers[index].Model.Root.gameObject.SetActive(false);
+        Destroy(rovers[index].Model.Root.gameObject);
+        rovers[index]=null;
     }
 
     void ResetCrew(int index)
@@ -459,10 +482,10 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
         }
         if(!agent.HasDestination)
         {
-            if(rover && rovers[rovers.Length-1]!=null && agent.Trips%5==4)
+            if(rover && rovers[index^1]!=null && agent.Trips%5==4)
             {
                 agent.Task=4;
-                agent.Destination=Grounded(Local(agent.Hangar,index==0?-9.5f:9.5f,0f,RoverRampExit+3.5f));
+                agent.Destination=Grounded(Local(agent.Hangar,index%2==0?-9.5f:9.5f,0f,RoverRampExit+3.5f));
             }
             else
             {
@@ -568,7 +591,7 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
 
     bool RouteSampleDelivery(Agent agent,int index,bool rover)
     {
-        BuildingInstance station=Find(BuildingKind.ScienceLab);
+        BuildingInstance station=Find(BuildingKind.ScienceLab) ?? Find(BuildingKind.ResearchModule);
         if(station==null) station=Find(BuildingKind.LandingPad);
         if(station==null)
         {
@@ -672,7 +695,7 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
         // Stay near the ramp centre first, then try either side of the apron.
         for(int attempt=0;attempt<5;attempt++)
         {
-            float offset=attempt==0?0f:((attempt+1)/2)*4f*(attempt%2==0?-1f:1f)*(index==0?1f:-1f);
+            float offset=attempt==0?0f:((attempt+1)/2)*4f*(attempt%2==0?-1f:1f)*(index%2==0?1f:-1f);
             Vector3 end=Grounded(Local(hangar,offset,0f,RoverRampExit+5f));
             const int steps=14;
             var path=new Vector3[steps];
@@ -1027,7 +1050,7 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
         }
         bool usesPad=delivery.State==LunarDelivery.Stage.Landing || delivery.State==LunarDelivery.Stage.Unloading ||
             delivery.State==LunarDelivery.Stage.Departure;
-        if(usesPad && (launchPad==null || !buildings.Contains(launchPad)))
+        if(usesPad && (launchPad==null || launchPad!=fieldLanding && !buildings.Contains(launchPad)))
         {
             AbortCargoTransfer();
             ClearRocket();
@@ -1036,14 +1059,16 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
         }
         if(delivery.State==LunarDelivery.Stage.Holding)
         {
-            var pad=Find(BuildingKind.LandingPad);
+            var pad=delivery.Small?PrepareFieldLanding():Find(BuildingKind.LandingPad);
             if(pad==null)
             {
-                if(!delivery.HasTouchedDown) StartEmergencyDescent();
+                if(!delivery.Small && !delivery.HasTouchedDown) StartEmergencyDescent();
                 return;
             }
             if(!LandingZoneFree(pad)) return;
             launchPad=pad;
+            float scale=delivery.Small?.65f:1f;
+            rocket.root.localScale=new Vector3(LunarVehicleModels.RocketBeamScale,1,LunarVehicleModels.RocketBeamScale)*scale;
             delivery.Land();
         }
         if(launchPad==null) return;
@@ -1057,10 +1082,11 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
             delivery.Touchdown();
             firing=false;
         }
-        if(departing && flightClock>=Ascent)
+        if(departing && (delivery.Small || flightClock>=Ascent))
         {
             ClearRocket();
             launchPad=null;
+            if(fieldLanding!=null) fieldLanding.gameObject.SetActive(false);
             delivery.Complete();
             return;
         }
@@ -1084,6 +1110,39 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
             rocket.glow.intensity=Mathf.Lerp(1.4f,7.1f,Mathf.Clamp01(throttle*.73f))*pulse;
         }
         TickCargoTransfer();
+    }
+
+    BuildingInstance PrepareFieldLanding()
+    {
+        if(fieldLanding!=null && fieldLanding.gameObject.activeSelf) return fieldLanding;
+        Vector3 size=terrain.terrainData.size;
+        Vector3 center=terrain.transform.position+new Vector3(size.x*.5f,0,size.z*.5f);
+        for(int i=0;i<48;i++)
+        {
+            float angle=i*2.399963f, distance=35f+i*3f;
+            Vector3 point=Grounded(center+new Vector3(Mathf.Cos(angle)*distance,0,Mathf.Sin(angle)*distance));
+            if(!IsOutsideClear(point,Vector3.forward,false,null)) continue;
+            bool safe=true;
+            foreach(var site in buildings)
+                if(site!=null && Vector3.Distance(point,site.transform.position)<site.Definition.footprintRadius+22f)
+                { safe=false; break; }
+            if(!safe || Mathf.Abs(Ground(point+Vector3.forward*7f)-point.y)>1.2f ||
+                Mathf.Abs(Ground(point+Vector3.right*7f)-point.y)>1.2f) continue;
+            if(fieldLanding==null)
+            {
+                fieldDefinition=ScriptableObject.CreateInstance<BuildingDefinition>();
+                fieldDefinition.kind=BuildingKind.LandingPad;
+                fieldDefinition.title="Полевой участок";
+                var marker=new GameObject("Temporary field landing waypoint");
+                marker.transform.SetParent(transform,false);
+                fieldLanding=marker.AddComponent<BuildingInstance>();
+                fieldLanding.Initialize(fieldDefinition,BuildingStatus.Preview);
+            }
+            fieldLanding.transform.position=point;
+            fieldLanding.gameObject.SetActive(true);
+            return fieldLanding;
+        }
+        return null;
     }
 
     internal static float LandingGearAngle(float height)

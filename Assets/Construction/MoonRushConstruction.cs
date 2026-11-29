@@ -120,7 +120,7 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
 
     void Update()
     {
-        if (raycaster == null) return;
+        if (raycaster == null || !countryChosen) return;
         TickOperations();
         UpdateGridAndLights();
         TickHud();
@@ -834,6 +834,7 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
         string generation=inspectedBuilding.Kind==BuildingKind.SolarStation?
             $"Выработка {(disabledSolar.Contains(inspectedBuilding)?0f:inspectedBuilding.Definition.solarCapacityKw*CachedSunlight(inspectedBuilding)):F1} кВт\n":"";
         inspectionPower.text=generation+$"Потребление {inspectedBuilding.RequiredKw:F2} кВт · Получает {inspectedBuilding.ReceivedKw:F2} кВт\n"+details;
+        inspectionPower.text+=BuildingWorkDetail(inspectedBuilding);
         inspectionStock.text=stock;
         inspectionStock.gameObject.SetActive(stock.Length>0);
 
@@ -1196,7 +1197,7 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
     }
 
     bool RequiresDelivery(BuildingKind kind) =>
-        kind!=BuildingKind.LandingPad && kind!=BuildingKind.PressureCorridor;
+        kind!=BuildingKind.PressureCorridor;
 
     bool HasBuildRoom(BuildingDefinition definition)
     {
@@ -1208,7 +1209,7 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
     }
 
     bool Available(BuildingDefinition definition) => HasBuildRoom(definition) &&
-        (!RequiresDelivery(definition.kind) || delivery.ModuleStock(definition.kind)>0);
+        (!RequiresDelivery(definition.kind) || delivery.ModuleStock(definition.kind)>0 && (definition.kind!=BuildingKind.LandingPad || delivery.ConstructionRobots>0));
 
     void RefreshButtons()
     {
@@ -1218,9 +1219,9 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
             bool room=HasBuildRoom(definition);
             bool needsCargo=RequiresDelivery(definition.kind);
             int stock=delivery.ModuleStock(definition.kind);
-            entry.Value.button.interactable=room && (!needsCargo || stock>0);
+            entry.Value.button.interactable=Available(definition);
             entry.Value.status.text=!room?"Установлено":!needsCargo?"Доступно":
-                stock>0?$"Доставлено: {stock}":"Ожидает доставки";
+                stock>0?(definition.kind==BuildingKind.LandingPad && delivery.ConstructionRobots==0?"Нет строительного робота":$"Доставлено: {stock}"):"Ожидает доставки";
         }
     }
 
@@ -1280,7 +1281,9 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
         help.gameObject.SetActive(false);
         CreateInspectionPanel(canvas.transform);
         CreateColonyHud(canvas.transform);
+        CreateColonyDashboard(canvas.transform);
         CreateTravel(canvas.transform);
+        CreateCountrySelection(canvas.transform);
     }
 
     void CreateInspectionPanel(Transform canvas)

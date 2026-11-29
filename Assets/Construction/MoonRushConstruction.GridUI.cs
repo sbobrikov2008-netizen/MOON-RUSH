@@ -80,6 +80,7 @@ public sealed partial class MoonRushConstruction
     void UpdatePowerMeter(ColonyPowerNetwork.Balance balance)
     {
         bool shortage=balance.Demand-balance.Served>.005f;
+        colonyPowerDelta=balance.Generation-balance.Demand;
         gridStatus.text=$"{balance.Generation:F1} / {balance.Demand:F1} кВт";
         gridStatus.color=shortage?NoticeRed:Light;
         powerBackground.color=shortage?(Color)new Color32(57,24,37,245):HudSurface;

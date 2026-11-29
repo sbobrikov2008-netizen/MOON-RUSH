@@ -17,7 +17,8 @@ public enum BuildingKind
     ScienceLab,
     Refinery,
     FuelWorks,
-    FuelStorage
+    FuelStorage,
+    ResearchModule
 }
 
 [CreateAssetMenu(menuName = "MOON RUSH/Building")]
