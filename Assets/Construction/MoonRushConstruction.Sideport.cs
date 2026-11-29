@@ -12,7 +12,9 @@ public sealed partial class MoonRushConstruction
     readonly List<RawImage> groundCrew=new List<RawImage>();
     readonly List<RawImage> launchVapor=new List<RawImage>();
     RawImage sideSky, sideStars, ridgeFar, ridgeNear, heavyStage, orbitalStage, transferVehicle, payloadAdapter;
-    RawImage gantryArm, upperBridge, hoist, liftCrate, boarder, cargoTruck, forklift, forkTines, fuelLine, ignitionGlow;
+    RawImage gantryArm, upperBridge, hoist, liftCrate, cargoTrolley, cargoHatch, boarder, cargoTruck, forklift, forkTines, forkMast, fuelLine, ignitionGlow;
+    RectTransform cargoAperture;
+    RawImage apertureCrate, apertureTrolley;
     RawImage crewBus, busDoor, passengerLift, liftDoor, lowerLiftDoor;
     readonly RawImage[] towerRestraints=new RawImage[2];
     readonly List<RawImage> cryoVapor=new List<RawImage>();
@@ -48,7 +50,6 @@ public sealed partial class MoonRushConstruction
             new Vector2(720,-1430),new Vector2(GroundHalfWidth*2f,1390f));
         solidGround.uvRect=new Rect(0,0,7,7);
         PortObject(sideportWorld,"Ground","Grassy coastal grade",new Vector2(720,-75),new Vector2(2660,253));
-        PortObject(sideportWorld,"Road","Separate freight bypass",new Vector2(654,54),new Vector2(1230,30));
         PortObject(sideportWorld,"Road","Local service road",new Vector2(824,91),new Vector2(2740,36));
         Facility("Yard","Container handling apron",470,113,565,54);
         Facility("Yard","Technical parking apron",1231,114,341,41);
@@ -58,6 +59,7 @@ public sealed partial class MoonRushConstruction
         Facility("Tanks","Cryogenic service tanks",526,137,190,94);
         Facility("Control","Mission control",335,129,296,128);
         Facility("Hangar","Assembly hangar",1200,129,355,183);
+        PortObject(sideportWorld,"Yard","Paved hangar approach",new Vector2(1200,RoadSurface),new Vector2(249,44));
         Facility("Yard","Separate personnel walkway",330,139,366,12);
         personnelDoors[0]=PortObject(sideportWorld,"BusDoor","Control west entrance",new Vector2(207,139),new Vector2(23,32));
         personnelDoors[1]=PortObject(sideportWorld,"BusDoor","Control east entrance",new Vector2(449,139),new Vector2(23,32));
@@ -69,9 +71,9 @@ public sealed partial class MoonRushConstruction
         gantryArm=PortObject(sideportWorld,"CrewGallery","Hinged crew gallery",new Vector2(879,PassengerDeck+10f),new Vector2(126,24));
         gantryArm.rectTransform.pivot=new Vector2(1,.5f);
 
-        PortObject(sideportWorld,"LiftRails","Passenger lift rails",new Vector2(894,PassengerGround-7f),new Vector2(31,440));
+        PortObject(sideportWorld,"LiftRails","Passenger lift rails",new Vector2(894,PassengerGround-13f),new Vector2(31,465));
         PortObject(sideportWorld,"GroundPipe","Propellant feed from reservoir",new Vector2(666,155),new Vector2(272,21));
-        Facility("Yard","Paved passenger walk",926,PassengerGround-8f,104,10);
+        Facility("Yard","Paved passenger walk",923,PassengerGround-8f,100,10);
         lowerLiftDoor=PortObject(sideportWorld,"CrewCage","Ground floor vestibule",new Vector2(894,PassengerGround-10f),new Vector2(39,37));
         passengerLift=PortObject(sideportWorld,"CrewCage","Passenger lift",new Vector2(894,PassengerGround-10f),new Vector2(33,32));
         liftDoor=PortObject(sideportWorld,"BusDoor","Elevator interlocked door",new Vector2(894,PassengerGround),new Vector2(13,25));
@@ -83,11 +85,15 @@ public sealed partial class MoonRushConstruction
         }
         crewBus=PortObject(sideportWorld,"CrewBus","Crew transport bus",new Vector2(1273,101),new Vector2(99,39));
         busDoor=PortObject(sideportWorld,"BusDoor","Crew bus sliding door",new Vector2(906,108),new Vector2(13,27));
-        PortObject(sideportWorld,"LiftRails","Cargo lift guide rails",new Vector2(837,148),new Vector2(37,444));
-        upperBridge=PortObject(sideportWorld,"Arm","Hatch transfer table",new Vector2(807,529),new Vector2(65,14));
+        PortObject(sideportWorld,"LiftRails","Cargo lift guide rails",new Vector2(837,133),new Vector2(37,458));
+        upperBridge=PortObject(sideportWorld,"Arm","Cargo bridge rails",new Vector2(YardLiftX,LiftDeckUpper-10f),new Vector2(94,13));
+        upperBridge.rectTransform.pivot=new Vector2(1,0);
+        cargoTrolley=PortObject(sideportWorld,"LiftCar","Powered cargo trolley",Vector2.zero,new Vector2(36,9));
         hoist=PortObject(sideportWorld,"LiftCar","Cargo hoist",new Vector2(837,150),new Vector2(56,24));
         cargoTruck=PortObject(sideportWorld,"Flatbed","Assigned cargo vehicle",Vector2.zero,new Vector2(86,37));
         forklift=PortObject(sideportWorld,"Forklift","Yard forklift",Vector2.zero,new Vector2(43,46));
+        forkMast=PortObject(sideportWorld,"GroundPipe","Forklift telescopic mast",Vector2.zero,new Vector2(30,7));
+        forkMast.rectTransform.pivot=new Vector2(0,.5f);
         forkTines=PortObject(sideportWorld,"ForkTines","Sliding forklift carriage",Vector2.zero,new Vector2(22,4));
         var backbone=PortObject(sideportWorld,"GroundPipe","Tower propellant riser",new Vector2(912,325),new Vector2(330,18));
         backbone.rectTransform.localRotation=Quaternion.Euler(0,0,90);
@@ -121,6 +127,14 @@ public sealed partial class MoonRushConstruction
         orbitalStage=RocketPart("OrbitalStage","Orbital insertion stage",OrbitalLength);
         transferVehicle=RocketPart("TransferVehicle","Selena transport",180*StageScale);
         payloadAdapter=PortObject(sideportWorld,"PayloadAdapter","Payload separation adapter",Vector2.zero,new Vector2(61,46));
+        cargoAperture=Rect("Freight hatch aperture",sideportWorld,Vector2.zero,Bottom,
+            new Vector2(HatchLip-HatchWidth*.5f,LiftDeckUpper-5f),new Vector2(HatchWidth,34));
+        Fill(cargoAperture,new Color(.085f,.10f,.12f));
+        cargoAperture.gameObject.AddComponent<RectMask2D>();
+        apertureTrolley=PortObject(cargoAperture,"LiftCar","Trolley inside cargo hatch",Vector2.zero,new Vector2(36,9));
+        apertureCrate=PlacePortImage(cargoAperture,"Container inside cargo hatch",FlightPicture("Crate"),Vector2.zero,new Vector2(32,26));
+        cargoHatch=PortObject(sideportWorld,"BusDoor","Freight hatch sliding cover",
+            new Vector2(HatchLip-HatchWidth*.5f,LiftDeckUpper),new Vector2(HatchWidth,30));
         for(int i=0;i<towerRestraints.Length;i++)
         {
             float height=i==0?471f:373f;
@@ -276,35 +290,98 @@ public sealed partial class MoonRushConstruction
         }
     }
 
-    const float YardLiftX=837f, LiftDeckLower=153f, LiftDeckUpper=534f;
+    const float YardLiftX=837f, LiftDeckLower=153f, LiftDeckUpper=534f, HatchLip=769f, HatchWidth=24f, TrolleyInside=726f;
     const float DepotTruck=105f, BayTruck=686f, TruckDeck=125f;
-    const float CrateOnTruckX=BayTruck-13f, ParkedForkX=759f, ForkOffset=15f;
+    const float TruckCargoOffset=3f, ParkedForkX=760f, LiftForkX=866f;
+    const float RoadSurface=104f, GarageSill=144f;
+    const float BusHome=1273f, BusStop=990f, PassengerStep=933f;
+    const float ForkClearance=11f, CarryReach=29f;
+    const float PickCargo=.32f, ForkTravel=.40f, ForkAtLift=.51f, LoadLift=.57f;
+    const float BridgeTransfer=.77f, CargoInside=.90f, TruckReturn=.75f;
+
+    internal enum CargoSupport { Truck, Fork, Lift, Trolley, Inside }
 
     internal readonly struct CargoMove
     {
-        internal readonly float TruckX, ForkX, DeckY;
-        internal readonly Vector2 Crate;
-        internal readonly bool ReturnTrip, Shipped;
-        internal CargoMove(float truck,float fork,float deck,Vector2 crate,bool returning,bool shipped)
+        internal readonly float TruckX, ForkX, DeckY, ForkReach, ForkHeight;
+        internal readonly Vector2 Crate, Trolley;
+        internal readonly CargoSupport Support;
+        internal readonly bool ReturnTrip;
+        internal bool Shipped=>Support==CargoSupport.Inside;
+        internal CargoMove(float truck,float fork,float deck,float reach,float height,Vector2 crate,
+            Vector2 trolley,CargoSupport support,bool returning)
         {
-            TruckX=truck; ForkX=fork; DeckY=deck; Crate=crate; ReturnTrip=returning; Shipped=shipped;
+            TruckX=truck; ForkX=fork; DeckY=deck; ForkReach=reach; ForkHeight=height;
+            Crate=crate; Trolley=trolley; Support=support; ReturnTrip=returning;
         }
     }
 
     internal static CargoMove SampleCargoMove(float time)
     {
-        float truck=Ease(DepotTruck,BayTruck,0,.23f,time);
-        if(time>=.86f) truck=Ease(BayTruck,DepotTruck,.86f,1,time);
-        float fork=Ease(ParkedForkX,CrateOnTruckX+ForkOffset,.23f,.32f,time);
-        if(time>=.32f) fork=Ease(CrateOnTruckX+ForkOffset,YardLiftX+ForkOffset,.32f,.42f,time);
-        if(time>=.44f) fork=Ease(YardLiftX+ForkOffset,ParkedForkX,.44f,.55f,time);
-        float platform=Ease(LiftDeckLower,LiftDeckUpper,.42f,.69f,time);
-        if(time>=.78f) platform=Ease(LiftDeckUpper,LiftDeckLower,.78f,.86f,time);
-        Vector2 crate;
-        if(time<.32f) crate=new Vector2(truck-13f,TruckDeck);
-        else if(time<.42f) crate=new Vector2(fork-ForkOffset,Ease(TruckDeck,LiftDeckLower,.32f,.42f,time));
-        else crate=new Vector2(Ease(YardLiftX,751f,.69f,.78f,time),platform);
-        return new CargoMove(truck,fork,platform,crate,time>=.86f,time>=.78f);
+        float truck=time<TruckReturn?Ease(DepotTruck,BayTruck,0,.22f,time):
+            Ease(BayTruck,DepotTruck,TruckReturn,1,time);
+        float fork=time<.60f?Ease(ParkedForkX,LiftForkX,ForkTravel,ForkAtLift,time):
+            Ease(LiftForkX,ParkedForkX,.60f,.70f,time);
+        float deck=time<.91f?Ease(LiftDeckLower,LiftDeckUpper,LoadLift,BridgeTransfer,time):
+            Ease(LiftDeckUpper,LiftDeckLower,.91f,1,time);
+        float pickupReach=ParkedForkX-(BayTruck+TruckCargoOffset);
+        float reach=time<PickCargo?Ease(ForkClearance,pickupReach,.22f,PickCargo,time):
+            time<LoadLift?Ease(pickupReach,CarryReach,.355f,ForkTravel,time):
+            Ease(CarryReach,ForkClearance,LoadLift,.60f,time);
+        float height=time<ForkAtLift?Ease(TruckDeck,LiftDeckLower+7f,PickCargo,.38f,time):
+            time<LoadLift?Ease(LiftDeckLower+7f,LiftDeckLower,ForkAtLift,LoadLift,time):
+            Ease(LiftDeckLower,TruckDeck,LoadLift,.68f,time);
+
+        // Every position is calculated from its active support, including at the four hand-off points.
+        float trolleyX=time<CargoInside?Ease(YardLiftX,TrolleyInside,BridgeTransfer,CargoInside,time):
+            Ease(TrolleyInside,YardLiftX,CargoInside,.956f,time);
+        var trolley=new Vector2(trolleyX,LiftDeckUpper);
+        CargoSupport support=time<PickCargo?CargoSupport.Truck:time<LoadLift?CargoSupport.Fork:
+            time<BridgeTransfer?CargoSupport.Lift:time<CargoInside?CargoSupport.Trolley:CargoSupport.Inside;
+        Vector2 crate=support switch
+        {
+            CargoSupport.Truck=>new Vector2(truck+TruckCargoOffset,TruckDeck),
+            CargoSupport.Fork=>new Vector2(fork-reach,height),
+            CargoSupport.Lift=>new Vector2(YardLiftX,deck),
+            CargoSupport.Trolley=>trolley,
+            _=>new Vector2(TrolleyInside,LiftDeckUpper)
+        };
+        return new CargoMove(truck,fork,deck,reach,height,crate,trolley,support,time>=TruckReturn);
+    }
+
+    // The shared garage crossing has one reservation at a time. Stop lines and time windows are
+    // also used on reverse departure, so opening a view mid-operation cannot bypass a reservation.
+    internal readonly struct VehiclePose
+    {
+        internal readonly float X, SurfaceY, Depth;
+        internal VehiclePose(float x,float depth)
+        {
+            X=x;
+            Depth=depth;
+            SurfaceY=Mathf.Lerp(RoadSurface,GarageSill,Mathf.Clamp01(depth/.78f))+
+                10f*Mathf.InverseLerp(.78f,1f,depth);
+        }
+        internal bool InGarage=>Depth>=.999f;
+    }
+
+    internal readonly struct GarageTraffic
+    {
+        internal readonly VehiclePose Bus, Truck, Fork;
+        internal readonly float Gate;
+        internal GarageTraffic(VehiclePose bus,VehiclePose truck,VehiclePose fork,float gate)
+        { Bus=bus; Truck=truck; Fork=fork; Gate=gate; }
+    }
+
+    internal static GarageTraffic SampleGarageTraffic(float clock)
+    {
+        float gate=Ease(0,1,0,.72f,clock)*(1-Ease(0,1,5.62f,LunarDelivery.GroundShelterTime,clock));
+        float busDepth=Ease(0,1,.83f,1.75f,clock);
+        float forkDepth=Ease(0,1,3.02f,3.64f,clock);
+        float truckDepth=Ease(0,1,4.92f,5.52f,clock);
+        float forkX=clock<2.0f?Ease(ParkedForkX,980f,.28f,1.64f,clock):Ease(980f,1108f,2.0f,3.02f,clock);
+        float truckX=clock<3.72f?Ease(DepotTruck,990f,.74f,3.52f,clock):Ease(990f,1182f,3.72f,4.92f,clock);
+        return new GarageTraffic(new VehiclePose(BusHome,busDepth),new VehiclePose(truckX,truckDepth),
+            new VehiclePose(forkX,forkDepth),gate);
     }
 
     void AnimateGroundOperations(LunarDelivery.Stage stage,float now)
@@ -338,22 +415,27 @@ public sealed partial class MoonRushConstruction
             Pose(holdDowns[i],HoldDownFoot(i),true,side*24f*release);
             holdDowns[i].rectTransform.localScale=new Vector3(1f-.73f*release,1f-.36f*release,1f);
         }
-        float transfer=cargo?Ease(0,1,.60f,.69f,progress)*(1-Ease(0,1,.78f,.87f,progress)):0f;
-        Pose(upperBridge,new Vector2(869f-62f*transfer,529),true,5f*(1-transfer));
-
-        CargoMove move=cargo?SampleCargoMove(progress):SampleCargoMove(0);
+        CargoMove move=SampleCargoMove(cargo?progress:0f);
+        float bridge=cargo?Ease(0,1,.68f,.755f,progress)*(1-Ease(0,1,.957f,.995f,progress)):0f;
+        upperBridge.rectTransform.localScale=new Vector3(bridge,1,1);
+        Pose(upperBridge,new Vector2(YardLiftX,LiftDeckUpper-12f),bridge>.001f,0);
+        float hatch=cargo?Ease(0,1,.70f,.765f,progress)*(1-Ease(0,1,.952f,.98f,progress)):0f;
+        bool open=cargo && hatch>.01f;
+        cargoAperture.gameObject.SetActive(open);
+        Pose(cargoHatch,new Vector2(HatchLip-HatchWidth*.5f,LiftDeckUpper+29f*hatch),cargo && bridge>.001f,0);
+        if(open)
+        {
+            var apertureOrigin=new Vector2(HatchLip-HatchWidth,LiftDeckUpper-5f);
+            Pose(apertureCrate,move.Crate-apertureOrigin,move.Support==CargoSupport.Trolley,0);
+            Pose(apertureTrolley,move.Trolley-Vector2.up*4.4f-apertureOrigin,bridge>.99f,0);
+        }
         Pose(hoist,new Vector2(YardLiftX,move.DeckY-11f),true,0);
-        Pose(cargoTruck,new Vector2(move.TruckX,102f),true,0);
+        Pose(cargoTruck,new Vector2(move.TruckX,RoadSurface-1.65f),true,0);
         cargoTruck.uvRect=move.ReturnTrip?new Rect(1,0,-1,1):new Rect(0,0,1,1);
-        float forkX=evacuation?Ease(ParkedForkX,620f,0,1,progress):move.ForkX;
-        forkX=parked?forkX:620f;
-        Pose(forklift,new Vector2(forkX,109f),true,0);
-        float forkDeck=cargo?Ease(TruckDeck,LiftDeckLower,.32f,.42f,progress):TruckDeck;
-        if(cargo && progress>.44f) forkDeck=Ease(LiftDeckLower,TruckDeck,.44f,.55f,progress);
-        Pose(forkTines,new Vector2(forkX-ForkOffset,forkDeck-3f),true,0);
+        Pose(forklift,new Vector2(move.ForkX,RoadSurface),true,0);
+        SetForks(move.ForkX,move.ForkReach,move.ForkHeight,true);
+        Pose(cargoTrolley,move.Trolley-Vector2.up*4.4f,cargo && bridge>.99f,0);
         Pose(liftCrate,move.Crate,cargo && !move.Shipped,0);
-        if(cargo && !move.Shipped)
-            liftCrate.color=new Color(1,1,1,1-Ease(0,1,.73f,.78f,progress));
 
         bool servicing=loading && (phase==LunarDelivery.GroundPhase.Connect || phase==LunarDelivery.GroundPhase.Fuel ||
             phase==LunarDelivery.GroundPhase.Checks || evacuation && progress<.38f);
@@ -389,26 +471,25 @@ public sealed partial class MoonRushConstruction
         float restTime=Mathf.Max(0f,delivery.GroundRecoveryClock-8.5f);
         float clock=leaving?Mathf.Min(delivery.GroundClock,LunarDelivery.GroundShelterTime):
             clear?Mathf.Max(0f,LunarDelivery.GroundShelterTime-restTime):0f;
-        float gate=Ease(0,1,0f,.7f,clock)*(1f-Ease(0,1,5.66f,LunarDelivery.GroundShelterTime,clock));
-        float shutterHeight=76f*(1f-gate);
+        var traffic=SampleGarageTraffic(clock);
+        float shutterHeight=76f*(1f-traffic.Gate);
         garageShutter.rectTransform.sizeDelta=new Vector2(246,shutterHeight);
-        garageShutter.uvRect=new Rect(0,gate,1,1-gate);
+        garageShutter.uvRect=new Rect(0,traffic.Gate,1,1-traffic.Gate);
         Pose(garageShutter,new Vector2(1200,220f-shutterHeight),shutterHeight>.05f,0);
 
         if(leaving || clear && clock>0f)
         {
-            ParkVehicle(crewBus,1273f,1277f,101f,.12f,1.5f);
-            float bypass=Ease(0,1,.54f,1.42f,clock)*(1f-Ease(0,1,3.02f,3.70f,clock));
-            ParkVehicle(cargoTruck,DepotTruck,1208f,102f-46f*bypass,.48f,4.25f);
-            ParkVehicle(forklift,620f,1143f,109f,3.38f,5.54f);
-            forkTines.gameObject.SetActive(false);
+            RenderVehicle(crewBus,traffic.Bus,1.3f);
+            RenderVehicle(cargoTruck,traffic.Truck,1.65f);
+            RenderVehicle(forklift,traffic.Fork,0f);
+            SetForks(traffic.Fork.X,ForkClearance,traffic.Fork.SurfaceY+TruckDeck-RoadSurface,
+                traffic.Fork.Depth<.04f);
         }
         else
         {
             RestoreVehicle(crewBus);
             RestoreVehicle(cargoTruck);
             RestoreVehicle(forklift);
-            forkTines.gameObject.SetActive(true);
         }
 
         for(int i=0;i<groundCrew.Count;i++)
@@ -434,41 +515,50 @@ public sealed partial class MoonRushConstruction
             vehicle.color=Color.white;
         }
 
-        void ParkVehicle(RawImage vehicle,float start,float bay,float lane,float delay,float end)
+        static void RenderVehicle(RawImage vehicle,VehiclePose pose,float wheelInset)
         {
-            float park=Ease(0,1,delay,end-.72f,clock);
-            float inside=Ease(0,1,end-.80f,end,clock);
-            Pose(vehicle,new Vector2(Mathf.Lerp(start,bay,park),Mathf.Lerp(lane,145f,inside)),inside<.999f,0);
-            vehicle.rectTransform.localScale=Vector3.one*(1f-inside*.34f);
-            vehicle.color=new Color(1,1,1,1f-inside);
+            float scale=1f-.25f*pose.Depth;
+            Pose(vehicle,new Vector2(pose.X,pose.SurfaceY-wheelInset*scale),!pose.InGarage,0);
+            vehicle.rectTransform.localScale=Vector3.one*scale;
+            vehicle.color=new Color(1,1,1,1f-Mathf.InverseLerp(.84f,1f,pose.Depth));
         }
+    }
+
+    void SetForks(float x,float reach,float surface,bool visible)
+    {
+        float length=reach+16f;
+        forkTines.rectTransform.sizeDelta=new Vector2(length,4f);
+        Pose(forkTines,new Vector2(x-length*.5f,surface-4f),visible,0);
+        float mount=RoadSurface+8f;
+        forkMast.rectTransform.sizeDelta=new Vector2(Mathf.Max(0f,surface-mount),7f);
+        Pose(forkMast,new Vector2(x-8f,mount),visible,90f);
     }
 
     void AnimateCrewTransport(bool boarding,float progress,float now)
     {
-        const float station=1273f, busStop=974f, shaft=894f, lower=PassengerGround, upper=PassengerDeck;
+        const float shaft=894f, lower=PassengerGround, upper=PassengerDeck;
         float boardingTime=delivery.Passengers*LunarDelivery.CrewLiftTrip;
         float firstBoarding=LunarDelivery.CrewBusDrive+LunarDelivery.CrewDoorPause;
         float lastBoarding=firstBoarding+boardingTime;
         float departure=lastBoarding+LunarDelivery.CrewDoorPause;
         float elapsed=progress*(departure+LunarDelivery.CrewBusDrive);
-        float busX=Ease(station,busStop,0,LunarDelivery.CrewBusDrive,elapsed);
-        if(elapsed>=departure) busX=Ease(busStop,station,departure,departure+LunarDelivery.CrewBusDrive,elapsed);
+        float busX=Ease(BusHome,BusStop,0,LunarDelivery.CrewBusDrive,elapsed);
+        if(elapsed>=departure) busX=Ease(BusStop,BusHome,departure,departure+LunarDelivery.CrewBusDrive,elapsed);
         float phase=Mathf.Repeat(Mathf.Max(0,elapsed-firstBoarding)/LunarDelivery.CrewLiftTrip,1f);
         bool atStop=boarding && elapsed>=LunarDelivery.CrewBusDrive && elapsed<departure;
         bool boardingPassenger=atStop && elapsed>=firstBoarding && elapsed<lastBoarding;
-        Pose(crewBus,new Vector2(boarding?busX:station,101),true,0);
+        Pose(crewBus,new Vector2(boarding?busX:BusHome,RoadSurface-1.3f),true,0);
         crewBus.uvRect=boarding && elapsed<departure?new Rect(1,0,-1,1):new Rect(0,0,1,1);
         float door=atStop?Ease(0,1,LunarDelivery.CrewBusDrive,LunarDelivery.CrewBusDrive+.35f,elapsed)*
             (1-Ease(0,1,lastBoarding,departure,elapsed)):0;
-        Pose(busDoor,new Vector2(busX-28f+door*12f,106f),atStop,0);
+        Pose(busDoor,new Vector2(busX-44f+door*10f,108f),atStop,0);
         float deck=boardingPassenger?Ease(lower,upper,.28f,.66f,phase):lower;
         if(boardingPassenger && phase>.87f) deck=Ease(upper,lower,.87f,1f,phase);
-        Pose(passengerLift,new Vector2(shaft,deck-10f),true,0);
+        Pose(passengerLift,new Vector2(shaft,deck-7f),true,0);
         float cabinDoor=boardingPassenger && (phase<.26f || phase>.67f && phase<.87f)?1f:0f;
         Pose(liftDoor,new Vector2(shaft+cabinDoor*11f,deck-5f),true,0);
         lowerLiftDoor.color=boardingPassenger && phase<.28f?Color.white:new Color(.68f,.74f,.79f);
-        var person=phase<.28f?new Vector2(Ease(busStop-26f,shaft,0,.28f,phase),lower):
+        var person=phase<.28f?new Vector2(Ease(PassengerStep,shaft,0,.28f,phase),lower):
             new Vector2(Ease(shaft,753f,.66f,.87f,phase),deck);
         Pose(boarder,person,boardingPassenger && phase<.87f,0);
         boarder.uvRect=CrewFrame(phase<.28f || phase>.66f?now:0,true);

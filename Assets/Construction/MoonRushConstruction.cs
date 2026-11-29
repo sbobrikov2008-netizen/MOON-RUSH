@@ -1569,7 +1569,6 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
         }
         DisposeSolarSystem();
         DisposeCarrierEffects();
-        DisposeNoticeImages();
         if (earthSurface != null) Destroy(earthSurface);
         if (moonSurface != null) Destroy(moonSurface);
         if (tint != null) Destroy(tint);

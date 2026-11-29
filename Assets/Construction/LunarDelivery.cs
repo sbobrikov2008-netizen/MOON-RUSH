@@ -13,7 +13,7 @@ internal sealed class LunarDelivery
     internal bool CountdownHeld => State==Stage.Countdown && Elapsed>=EvacuationHold &&
         GroundClock<GroundShelterTime;
     internal enum Stage { Planning, Loading, Ready, Countdown, Launch, Transit, Holding, Landing, Unloading, Departure, Crashing }
-    internal const float CargoCycleSeconds=10f;
+    internal const float CargoCycleSeconds=16f;
     internal enum GroundPhase { Cargo, Boarding, Connect, Fuel, Checks, Evacuate, Complete }
     const float ConnectSeconds=2f, FuelSeconds=5f, CheckSeconds=2.5f;
     internal const float EvacuateSeconds=4f;

@@ -10,7 +10,7 @@ internal sealed partial class LunarColonyOperations
     {
         if(!descending || height>4.6f || Time.time<nextDust) return;
         nextDust=Time.time+.075f;
-        if(!EnsureDust()) return;
+        if(landingDust==null) return;
         for(int i=0;i<3;i++)
         {
             float bearing=Time.time*8.5f+i*2.0944f;
@@ -27,12 +27,12 @@ internal sealed partial class LunarColonyOperations
             landingDust.Emit(emission,1);
         }
     }
-    bool EnsureDust()
+    void EnsureDust()
     {
         if(landingDust==null)
         {
             var shader=Resources.Load<Shader>("Sideport/LandingDust");
-            if(shader==null || !shader.isSupported) return false;
+            if(shader==null || !shader.isSupported) return;
             var emitter=new GameObject("Pooled lunar touchdown dust");
             emitter.transform.SetParent(transform,false);
             landingDust=emitter.AddComponent<ParticleSystem>();
@@ -57,12 +57,11 @@ internal sealed partial class LunarColonyOperations
             renderer.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
             landingDust.Play();
         }
-        return true;
     }
 
     void EmitImpactDust(Vector3 center)
     {
-        if(!EnsureDust()) return;
+        if(landingDust==null) return;
         for(int i=0;i<60;i++)
         {
             float a=i*2.399963f, size=1.8f+(i%9)*.38f;

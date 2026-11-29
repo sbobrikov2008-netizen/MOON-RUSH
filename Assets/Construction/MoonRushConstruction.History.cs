@@ -1,16 +1,14 @@
 using System;
 using System.Collections.Generic;
-using UnityEngine.Rendering;
-using UnityEngine.Rendering.Universal;
+using System.Text;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
 public sealed partial class MoonRushConstruction
 {
-    readonly List<(NoticeKind kind,string message,DateTime time,Texture photo)> messageArchive =
-        new List<(NoticeKind,string,DateTime,Texture)>();
-    readonly List<GameObject> messageRows = new List<GameObject>();
+    readonly List<(NoticeKind kind,string message,DateTime time)> messageArchive =
+        new List<(NoticeKind,string,DateTime)>();
     int unreadMessages;
     bool confirmClearMessages;
     RectTransform messageHistory;
@@ -56,13 +54,7 @@ public sealed partial class MoonRushConstruction
         var content=Rect("Messages archive",viewport,TopLeft,TopLeft,Vector2.zero,new Vector2(0f,0f));
         content.anchorMax=Vector2.one;
         content.gameObject.AddComponent<ContentSizeFitter>().verticalFit=ContentSizeFitter.FitMode.PreferredSize;
-        var layout=content.gameObject.AddComponent<VerticalLayoutGroup>();
-        layout.childControlWidth=true;
-        layout.childControlHeight=true;
-        layout.childForceExpandHeight=false;
-        layout.spacing=10f;
-        var empty=Rect("Empty message archive",content,TopLeft,TopLeft,Vector2.zero,Vector2.zero);
-        messageList=Label(empty,"Сообщений пока нет",15,Light);
+        messageList=Label(content,"",15,Light);
         messageList.alignment=TextAlignmentOptions.TopLeft;
         WrapText(messageList);
         messageScroll.content=content;
@@ -73,9 +65,9 @@ public sealed partial class MoonRushConstruction
         messageHistory.gameObject.SetActive(false);
     }
 
-    void ArchiveNotice(NoticeKind kind,string message,Texture photo=null)
+    void ArchiveNotice(NoticeKind kind,string message)
     {
-        messageArchive.Add((kind,message,DateTime.Now,photo));
+        messageArchive.Add((kind,message,DateTime.Now));
         if(messageHistory!=null && messageHistory.gameObject.activeSelf) RenderMessageHistory();
         else unreadMessages++;
         SyncMessageBadge();
@@ -108,7 +100,6 @@ public sealed partial class MoonRushConstruction
             clearMessagesLabel.text="Подтвердить очистку";
             return;
         }
-        DisposeNoticeImages();
         messageArchive.Clear();
         unreadMessages=0;
         ShowMessageHistory(true);
@@ -116,86 +107,24 @@ public sealed partial class MoonRushConstruction
 
     void RenderMessageHistory()
     {
-        foreach(var row in messageRows)
-        {
-            row.SetActive(false);
-            Destroy(row);
-        }
-        messageRows.Clear();
-        messageList.gameObject.SetActive(messageArchive.Count==0);
+        var text=new StringBuilder();
         for(int i=messageArchive.Count-1;i>=0;i--)
         {
             var entry=messageArchive[i];
             string label=entry.kind==NoticeKind.Emergency?"Экстренное":
                 entry.kind==NoticeKind.Warning?"Предупреждение":"Событие";
-            var details=Rect("Archived message",messageScroll.content,TopLeft,TopLeft,Vector2.zero,Vector2.zero);
-            var text=Label(details,$"<color=#FF7D89>{label} · {entry.time:HH:mm:ss}</color>\n{entry.message}",15,Light);
-            text.alignment=TextAlignmentOptions.TopLeft;
-            WrapText(text);
-            messageRows.Add(details.gameObject);
-            if(entry.photo==null) continue;
-            var frame=Rect("Impact photograph",messageScroll.content,TopLeft,TopLeft,Vector2.zero,Vector2.zero);
-            frame.gameObject.AddComponent<LayoutElement>().preferredHeight=174f;
-            var image=frame.gameObject.AddComponent<RawImage>();
-            image.texture=entry.photo;
-            image.raycastTarget=false;
-            messageRows.Add(frame.gameObject);
+            text.Append("<color=#FF7D89>").Append(label).Append(" · ").Append(entry.time.ToString("HH:mm:ss"))
+                .Append("</color>\n").AppendLine(entry.message).AppendLine();
         }
+        messageList.text=text.Length==0?"Сообщений пока нет":text.ToString().TrimEnd();
         LayoutRebuilder.ForceRebuildLayoutImmediate(messageScroll.content);
         messageScroll.StopMovement();
         messageScroll.verticalNormalizedPosition=1f;
     }
 
-    void DisposeNoticeImages()
+    void ReportLunarImpact(LunarDelivery.CrashReport report)
     {
-        foreach(var entry in messageArchive)
-            if(entry.photo is RenderTexture shot && shot!=null)
-            {
-                shot.Release();
-                Destroy(shot);
-            }
-    }
-
-    void ReportLunarImpact(LunarDelivery.CrashReport report,Vector3 point)
-    {
-        Texture photo=CaptureLunarImpact(point);
         Notify(NoticeKind.Emergency,
-            "Связь с ракетой потеряна\nИз-за отсутствия посадочной площадки ракета потерпела крушение на поверхности Луны\n\n"+report.Losses,photo);
-    }
-
-    Texture CaptureLunarImpact(Vector3 point)
-    {
-        if(mapCamera==null) return null;
-        var rig=new GameObject("Lunar incident recorder",typeof(Camera));
-        Camera capture=rig.GetComponent<Camera>();
-        capture.CopyFrom(mapCamera);
-        capture.enabled=false;
-        capture.targetTexture=null;
-        capture.cullingMask=(travelScreen==0?mapCamera.cullingMask:lunarCullingMask)&~(1<<29);
-        capture.clearFlags=travelScreen==0?mapCamera.clearFlags:lunarClearFlags;
-        capture.backgroundColor=travelScreen==0?mapCamera.backgroundColor:lunarBackground;
-        capture.rect=new Rect(0,0,1,1);
-        capture.aspect=2f;
-        capture.transform.SetPositionAndRotation(mapCamera.transform.position,mapCamera.transform.rotation);
-        var inFrame=capture.WorldToViewportPoint(point);
-        if(inFrame.z<=0f || inFrame.z>110f || inFrame.x<.20f || inFrame.x>.80f || inFrame.y<.18f || inFrame.y>.78f ||
-            capture.orthographic && capture.orthographicSize>49f)
-        {
-            var aim=point+Vector3.up*2.8f;
-            var backward=Vector3.ProjectOnPlane(-mapCamera.transform.forward,Vector3.up).normalized;
-            if(backward==Vector3.zero) backward=Vector3.back;
-            capture.transform.position=aim+backward*54f+Vector3.up*25f;
-            capture.transform.LookAt(aim);
-            capture.orthographicSize=32f;
-            capture.fieldOfView=49f;
-            capture.farClipPlane=Mathf.Max(capture.farClipPlane,200f);
-        }
-        var shot=new RenderTexture(704,352,24,RenderTextureFormat.ARGB32) { name="Фотография лунной аварии" };
-        var request=new UniversalRenderPipeline.SingleCameraRequest { destination=shot };
-        bool rendered=RenderPipeline.SupportsRenderRequest(capture,request) && shot.Create();
-        if(rendered) RenderPipeline.SubmitRenderRequest(capture,request);
-        else Destroy(shot);
-        Destroy(rig);
-        return rendered?shot:null;
+            "Связь с ракетой потеряна\nИз-за отсутствия посадочной площадки ракета потерпела крушение на поверхности Луны\n\n"+report.Losses);
     }
 }

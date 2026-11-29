@@ -45,4 +45,80 @@ public sealed class OrbitalViewTests
         Assert.That(Sample(tail,13f),Is.LessThan(810f));
         Assert.That(Sample(tail,15.3f),Is.GreaterThan(810f));
     }
+
+    static object Field(object data,string name) =>
+        data.GetType().GetField(name,BindingFlags.Instance|BindingFlags.NonPublic).GetValue(data);
+
+    [Test]
+    public void FreightKeepsItsSupportAndTheForkliftStopsClearOfTheTruck()
+    {
+        var sample=ViewMath("SampleCargoMove");
+        object At(float t)=>sample.Invoke(null,new object[]{t});
+        Vector2 Crate(object move)=>(Vector2)Field(move,"Crate");
+        foreach(float boundary in new[]{.32f,.57f,.77f,.90f})
+            Assert.That(Vector2.Distance(Crate(At(boundary-.00001f)),Crate(At(boundary+.00001f))),Is.LessThan(.08f));
+
+        for(int i=0;i<=1000;i++)
+        {
+            var move=At(i/1000f);
+            var crate=Crate(move);
+            float truck=(float)Field(move,"TruckX"), fork=(float)Field(move,"ForkX");
+            Assert.That(fork-truck,Is.GreaterThan(70f));
+            switch(Field(move,"Support").ToString())
+            {
+                case "Truck":
+                    Assert.That(crate,Is.EqualTo(new Vector2(truck+3f,125f)));
+                    break;
+                case "Fork":
+                    Assert.That(crate,Is.EqualTo(new Vector2(fork-(float)Field(move,"ForkReach"),(float)Field(move,"ForkHeight"))));
+                    break;
+                case "Lift":
+                    Assert.That(crate,Is.EqualTo(new Vector2(837f,(float)Field(move,"DeckY"))));
+                    break;
+                case "Trolley":
+                    Assert.That(crate,Is.EqualTo((Vector2)Field(move,"Trolley")));
+                    break;
+            }
+        }
+        Assert.That(Field(At(.95f),"Support").ToString(),Is.EqualTo("Inside"));
+        Assert.That(((Vector2)Field(At(.96f),"Trolley")).x,Is.EqualTo(837f).Within(.001f));
+    }
+
+    [Test]
+    public void GarageTrafficWaitsAtStopLinesAndCrossesOnlyThroughTheOpenGate()
+    {
+        var sample=ViewMath("SampleGarageTraffic");
+        object At(float t)=>sample.Invoke(null,new object[]{t});
+        float Position(float t,string vehicle)=>(float)Field(Field(At(t),vehicle),"X");
+        Assert.That(Position(1.66f,"Fork"),Is.EqualTo(Position(1.98f,"Fork")));
+        Assert.That(Position(3.54f,"Truck"),Is.EqualTo(Position(3.71f,"Truck")));
+
+        for(int i=0;i<=645;i++)
+        {
+            var traffic=At(i/100f);
+            var bus=Field(traffic,"Bus");
+            var truck=Field(traffic,"Truck");
+            var fork=Field(traffic,"Fork");
+            CheckPair(bus,99f,39f,truck,86f,37f);
+            CheckPair(bus,99f,39f,fork,43f,46f);
+            CheckPair(truck,86f,37f,fork,43f,46f);
+            foreach(var vehicle in new[]{bus,truck,fork})
+            {
+                float depth=(float)Field(vehicle,"Depth");
+                if(depth>0f && depth<1f)
+                    Assert.That(Field(traffic,"Gate"),Is.EqualTo(1f).Within(.001f));
+            }
+        }
+
+        static void CheckPair(object a,float widthA,float heightA,object b,float widthB,float heightB)
+        {
+            float depthA=(float)Field(a,"Depth"), depthB=(float)Field(b,"Depth");
+            if(depthA>=.999f || depthB>=.999f) return;
+            float ax=(float)Field(a,"X"), bx=(float)Field(b,"X");
+            float ay=(float)Field(a,"SurfaceY"), by=(float)Field(b,"SurfaceY");
+            bool separated=Mathf.Abs(ax-bx)>(widthA*(1-.25f*depthA)+widthB*(1-.25f*depthB))*.5f ||
+                ay+heightA*(1-.25f*depthA)<by || by+heightB*(1-.25f*depthB)<ay;
+            Assert.That(separated,Is.True);
+        }
+    }
 }

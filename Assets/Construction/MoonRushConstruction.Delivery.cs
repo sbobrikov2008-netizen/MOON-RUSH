@@ -339,8 +339,8 @@ public sealed partial class MoonRushConstruction
             var phase=delivery.GroundOperation(out float progress,out int container);
             if(phase==LunarDelivery.GroundPhase.Cargo)
             {
-                string operation=progress<.23f?"Доставка груза":progress<.42f?"Разгрузка грузовика":
-                    progress<.69f?"Подъём контейнера":progress<.78f?"Передача контейнера в ракету":"Возврат техники";
+                string operation=progress<.22f?"Доставка груза":progress<.57f?"Разгрузка грузовика":
+                    progress<.77f?"Подъём контейнера":progress<.90f?"Передача контейнера в ракету":"Возврат техники";
                 var parcel=delivery.PackedCargo(container)?.Contents;
                 string contents=parcel==null?string.Empty:$" · {parcel.Name} · контейнер {container+1:N0}";
                 return $"{operation} · {container+1}/{delivery.Containers}{contents}";

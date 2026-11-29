@@ -1,5 +1,6 @@
 using System;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 internal sealed partial class LunarColonyOperations
 {
@@ -7,16 +8,18 @@ internal sealed partial class LunarColonyOperations
     readonly Transform[] impactShards=new Transform[24];
     readonly Vector3[] shardVelocity=new Vector3[24];
     readonly bool[] settledShards=new bool[24];
+    readonly Transform[] nextWreck=new Transform[9];
+    Material scorchedPlating, heatShield;
     Vector3 impactPoint;
     float impactTime=-99f;
     Transform crashFire;
     Light crashFlash;
-    internal Action<LunarDelivery.CrashReport,Vector3> CrashRecorded;
+    internal Action<LunarDelivery.CrashReport> CrashRecorded;
 
     void StartEmergencyDescent()
     {
         delivery.BeginCrash();
-        if(rocket.root==null) rocket=models.Rocket(transform);
+
         Vector3 size=terrain.terrainData.size;
         Vector3 origin=terrain.transform.position;
         impactPoint=Grounded(origin+new Vector3(size.x*.51f,0,size.z*.47f));
@@ -48,7 +51,7 @@ internal sealed partial class LunarColonyOperations
             ClearRocket();
             CreateCrashImpact();
             var report=delivery.RecordCrash();
-            if(report!=null) CrashRecorded?.Invoke(report,impactPoint);
+            if(report!=null) CrashRecorded?.Invoke(report);
             return;
         }
         rocket.root.position=impactPoint+new Vector3(-64f*(1f-t),204f*(1f-t*t),0);
@@ -57,25 +60,82 @@ internal sealed partial class LunarColonyOperations
         foreach(var leg in rocket.legs) leg.localRotation=Quaternion.Euler(78,0,0);
     }
 
+    void PrepareFlightEffects()
+    {
+        // The impact frame only moves already-created renderers and emits into the shared dust pool.
+        rocket=models.Rocket(transform);
+        rocket.root.gameObject.SetActive(false);
+        scorchedPlating=deliveryMaterials("Scorched carrier plating",new Color(.23f,.22f,.21f));
+        heatShield=deliveryMaterials("Broken heat shield",new Color(.075f,.072f,.071f));
+        for(int i=0;i<impactShards.Length;i++)
+        {
+            impactShards[i]=CrashPart("Reusable lunar impact fragment",i%3==0?PrimitiveType.Sphere:PrimitiveType.Cube,
+                i%3==0?heatShield:scorchedPlating);
+            impactShards[i].gameObject.SetActive(false);
+        }
+
+        Material glow=deliveryMaterials("Impact fire",new Color(1f,.31f,.07f));
+        glow.EnableKeyword("_EMISSION");
+        glow.SetColor("_EmissionColor",new Color(1f,.32f,.04f)*1.8f);
+        crashFire=CrashPart("Short burst of impact fire",PrimitiveType.Sphere,glow);
+        crashFlash=crashFire.gameObject.AddComponent<Light>();
+        crashFlash.type=LightType.Point;
+        crashFlash.color=new Color(1f,.65f,.27f);
+        crashFlash.range=43f;
+        crashFlash.shadows=LightShadows.None;
+        crashFire.gameObject.SetActive(false);
+
+        PrepareWreck();
+        EnsureDust();
+        WarmFlightShaders();
+    }
+
+    void WarmFlightShaders()
+    {
+        var variants=new ShaderVariantCollection();
+        Add(scorchedPlating.shader,PassType.ScriptableRenderPipeline);
+        Add(scorchedPlating.shader,PassType.ScriptableRenderPipeline,"_EMISSION");
+        if(dustMaterial!=null) Add(dustMaterial.shader,PassType.Normal);
+        variants.WarmUp();
+        Destroy(variants);
+
+        void Add(Shader shader,PassType pass,params string[] keywords)
+        {
+            if(shader==null) return;
+            try { variants.Add(new ShaderVariantCollection.ShaderVariant(shader,pass,keywords)); }
+            catch(ArgumentException) { /* The active renderer can strip optional passes and variants. */ }
+        }
+    }
+
+    void PrepareWreck()
+    {
+        for(int i=0;i<nextWreck.Length;i++)
+        {
+            var piece=CrashPart("Prepared carrier wreck",i%2==0?PrimitiveType.Cylinder:PrimitiveType.Cube,
+                i%3==0?heatShield:scorchedPlating);
+            piece.gameObject.SetActive(false);
+            nextWreck[i]=piece;
+        }
+    }
+
     void CreateCrashImpact()
     {
         impactTime=Time.time;
         var rng=new System.Random(delivery.Number*31+233);
-        Material metal=deliveryMaterials("Scorched carrier plating",new Color(.23f,.22f,.21f));
-        Material tile=deliveryMaterials("Broken heat shield",new Color(.075f,.072f,.071f));
-        for(int i=0;i<9;i++)
+        for(int i=0;i<nextWreck.Length;i++)
         {
             float a=(float)(rng.NextDouble()*Math.PI*2), radius=2.4f+i*1.76f;
             var position=Grounded(impactPoint+new Vector3(Mathf.Cos(a)*radius,0,Mathf.Sin(a)*radius));
-            var piece=CrashPart("Selena wreck · "+delivery.Flight, i%2==0?PrimitiveType.Cylinder:PrimitiveType.Cube,i%3==0?tile:metal);
+            var piece=nextWreck[i];
+            piece.gameObject.name="Selena wreck · "+delivery.Flight;
             piece.SetPositionAndRotation(position+Vector3.up*.58f,Quaternion.Euler(71+i*4,36*i,15+i*13));
             piece.localScale=new Vector3(1.15f+(i%3)*.55f,i<3?3.45f:1.14f,1.3f+(i%2)*.68f);
+            piece.gameObject.SetActive(true);
         }
+        Array.Clear(nextWreck,0,nextWreck.Length);
         for(int i=0;i<impactShards.Length;i++)
         {
             var shard=impactShards[i];
-            if(shard==null)
-                shard=impactShards[i]=CrashPart("Reusable lunar impact fragment",i%3==0?PrimitiveType.Sphere:PrimitiveType.Cube,i%3==0?tile:metal);
             float angle=(float)(rng.NextDouble()*Math.PI*2), speed=2f+(float)rng.NextDouble()*8f;
             shardVelocity[i]=new Vector3(Mathf.Cos(angle)*speed,1.4f+(float)rng.NextDouble()*3.7f,Mathf.Sin(angle)*speed);
             settledShards[i]=false;
@@ -84,18 +144,6 @@ internal sealed partial class LunarColonyOperations
             shard.gameObject.SetActive(true);
         }
 
-        if(crashFire==null)
-        {
-            Material glow=deliveryMaterials("Impact fire",new Color(1f,.31f,.07f));
-            glow.EnableKeyword("_EMISSION");
-            glow.SetColor("_EmissionColor",new Color(1f,.32f,.04f)*1.8f);
-            crashFire=CrashPart("Short burst of impact fire",PrimitiveType.Sphere,glow);
-            crashFlash=crashFire.gameObject.AddComponent<Light>();
-            crashFlash.type=LightType.Point;
-            crashFlash.color=new Color(1f,.65f,.27f);
-            crashFlash.range=43f;
-            crashFlash.shadows=LightShadows.None;
-        }
         crashFire.position=impactPoint+Vector3.up*2.9f;
         crashFire.localScale=Vector3.one*7f;
         crashFlash.intensity=14f;

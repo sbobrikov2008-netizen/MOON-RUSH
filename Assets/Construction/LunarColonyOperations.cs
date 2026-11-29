@@ -56,6 +56,7 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
         deliverSample=depositSample;
         delivery=mission;
         deliveryMaterials=materials;
+        if(delivery!=null) PrepareFlightEffects();
     }
 
     void Update()
@@ -1018,6 +1019,7 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
     void TickRocket()
     {
         if(delivery==null) return;
+        if(delivery.State==LunarDelivery.Stage.Loading && nextWreck[0]==null) PrepareWreck();
         if(delivery.State==LunarDelivery.Stage.Crashing)
         {
             TickCrashDescent();
@@ -1062,7 +1064,6 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
             delivery.Complete();
             return;
         }
-        if(rocket.root==null) rocket=models.Rocket(transform);
         Vector3 deck=Local(launchPad,0,.52f,0);
         TickTouchdownDust(deck,descending && firing,height);
         if(!rocket.root.gameObject.activeSelf) rocket.root.gameObject.SetActive(true);
