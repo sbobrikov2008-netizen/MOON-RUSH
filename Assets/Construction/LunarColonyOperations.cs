@@ -18,6 +18,9 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
         public readonly bool[] FootPlanted = new bool[2];
         public int Task, Attempts, StalledLegs;
         public Transform Sample;
+        public bool CarryingSample;
+        public Vector3 SampleSite;
+        public int SampleApproach;
     }
 
     Terrain terrain;
@@ -25,6 +28,7 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
     List<PressureCorridor> corridors;
     LunarVehicleModels models;
     Action collect;
+    Action<Vector3> deliverSample;
     readonly Agent[] people=new Agent[3], suited=new Agent[3], rovers=new Agent[2];
     readonly List<PressureCorridor> knownCorridors=new List<PressureCorridor>();
     BuildingInstance home, launchPad, openedAirlock;
@@ -39,13 +43,14 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
     const float Descent=12f, Ascent=10f, HatchCloseSeconds=1.4f;
 
     internal void Initialize(Terrain surface,List<BuildingInstance> structures,List<PressureCorridor> connections,
-        Func<string,Color,Material> materials,Action sample,LunarDelivery mission=null)
+        Func<string,Color,Material> materials,Action sample,LunarDelivery mission=null,Action<Vector3> depositSample=null)
     {
         terrain=surface;
         buildings=structures;
         corridors=connections;
         models=new LunarVehicleModels(materials);
         collect=sample;
+        deliverSample=depositSample;
         delivery=mission;
         deliveryMaterials=materials;
     }
@@ -67,6 +72,7 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
         BuildingInstance anchor=home!=null?home:Find(BuildingKind.LandingPad);
         if(anchor==null) anchor=Find(BuildingKind.CommandPost);
         if(anchor==null) anchor=Find(BuildingKind.AirlockCapsule);
+        if(anchor==null) anchor=Find(BuildingKind.ScienceLab);
         if(anchor!=null)
             for(int i=0;i<suited.Length;i++)
                 if(!WorkingCargo(suited[i])) TickSurface(suited,i,anchor,false);
@@ -371,9 +377,15 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
         if(Time.time<agent.Next || planFrame==Time.frameCount) return;
         if(agent.HasWork)
         {
-            if(agent.Task==0) collect();
+            if(agent.Task==0)
+            {
+                agent.SampleSite=agent.Model.Root.position;
+                if(deliverSample==null) collect?.Invoke();
+                agent.CarryingSample=deliverSample!=null;
+                agent.SampleApproach=0;
+                agent.HasDestination=false;
+            }
             agent.HasWork=false;
-            if(agent.Sample!=null) agent.Sample.gameObject.SetActive(false);
         }
         if(agent.LeavingHangar)
         {
@@ -390,7 +402,8 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
         }
 
         Vector3 current=agent.Model.Root.position;
-        if(!rover && agent.Trips>=2)
+        if(agent.CarryingSample && RouteSampleDelivery(agent,index,rover)) return;
+        if(!rover && agent.Trips>=2 && !agent.CarryingSample)
         {
             BuildingInstance airlock=Find(BuildingKind.AirlockCapsule);
             if(airlock!=null && airlock!=agent.Airlock && !agent.HasDestination)
@@ -447,7 +460,7 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
             }
             else
             {
-                agent.Task=(agent.Trips+index)%(!rover && index==1?2:3);
+                agent.Task=agent.Trips==0?0:(agent.Trips+index)%(!rover && index==1?2:3);
                 agent.Destination=SurveyDestination(agent,anchor,index,rover);
             }
             agent.HasDestination=true;
@@ -521,15 +534,82 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
         Vector3 region=origin+new Vector3(Mathf.Lerp(25f,size.x-25f,x),0f,Mathf.Lerp(25f,size.z-25f,z));
         if(agent.Task==0)
         {
-            Vector3 best=Grounded(region);
-            for(int i=0;i<4;i++)
-            {
-                Vector3 sample=Grounded(Vector3.Lerp(current,region,.25f+i*.16f));
-                if(sample.y<best.y) best=sample;
-            }
-            region=best;
+            Vector3 preferred=FindSamplePatch(agent,index,rover);
+            if((preferred-current).sqrMagnitude>.2f) return preferred;
+            agent.Task=2;
         }
         return Grounded(region);
+    }
+
+    Vector3 FindSamplePatch(Agent agent,int index,bool rover)
+    {
+        Vector3 start=agent.Model.Root.position;
+        Vector3 origin=terrain.transform.position, size=terrain.terrainData.size;
+        Vector3 fallback=start;
+        for(int i=0;i<14;i++)
+        {
+            float yaw=index*117f+agent.Trips*137.5f+i*51.4f;
+            Vector3 axis=Quaternion.Euler(0,yaw,0)*Vector3.forward;
+            Vector3 point=Grounded(start+axis*(9f+(i%5)*3.5f));
+            float u=(point.x-origin.x)/size.x, v=(point.z-origin.z)/size.z;
+            if(u<.025f || v<.025f || u>.975f || v>.975f || terrain.terrainData.GetSteepness(u,v)>15f ||
+                !IsOutsideClear(point,axis,rover,null)) continue;
+            fallback=point;
+            if(IsOutsideClear(Grounded(Vector3.Lerp(start,point,.55f)),axis,rover,null)) return point;
+        }
+        return fallback;
+    }
+
+    bool RouteSampleDelivery(Agent agent,int index,bool rover)
+    {
+        BuildingInstance station=Find(BuildingKind.ScienceLab);
+        if(station==null) station=Find(BuildingKind.LandingPad);
+        if(station==null)
+        {
+            agent.Next=Time.time+1f;
+            return true;
+        }
+        Vector3 at=agent.Model.Root.position;
+        if(!agent.HasDestination || agent.Task!=5)
+        {
+            Vector3 direction=PressureCorridor.Horizontal(at-station.transform.position);
+            if(direction==Vector3.zero) direction=station.transform.forward;
+            for(int i=0;i<8;i++)
+            {
+                float side=(i+agent.SampleApproach)*45f;
+                Vector3 axis=Quaternion.Euler(0,side,0)*direction;
+                Vector3 intake=Grounded(station.transform.position+axis*(station.Definition.footprintRadius+(rover?7f:3f)));
+                if(!IsOutsideClear(intake,-axis,rover,null)) continue;
+                agent.Task=5;
+                agent.Destination=intake;
+                agent.HasDestination=true;
+                agent.Attempts=0;
+                break;
+            }
+        }
+        if(agent.Task!=5 || !agent.HasDestination)
+        {
+            agent.SampleApproach++;
+            agent.Next=Time.time+.75f;
+            return true;
+        }
+        if(Vector3.Distance(at,agent.Destination)<(rover?2.7f:1.35f))
+        {
+            if(deliverSample!=null) deliverSample(agent.SampleSite);
+            else collect?.Invoke();
+            agent.CarryingSample=false;
+            agent.HasDestination=false;
+            agent.Next=Time.time+1.15f;
+            return true;
+        }
+        planFrame=Time.frameCount;
+        if(!FindStep(agent,agent.Destination,rover) || ++agent.Attempts>35)
+        {
+            agent.SampleApproach++;
+            agent.HasDestination=false;
+            agent.Next=Time.time+.45f+index*.12f;
+        }
+        return true;
     }
 
     Vector3 AirlockStep(BuildingInstance airlock,int index,int step)
@@ -805,7 +885,7 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
             Quaternion cylinderAxis=Quaternion.FromToRotation(Vector3.up,to-from);
             PlaceActuator(agent.Model.HydraulicCylinder,from,Vector3.Lerp(from,to,.68f),cylinderAxis);
             PlaceActuator(agent.Model.HydraulicRod,Vector3.Lerp(from,to,.53f),to,cylinderAxis);
-            bool carrying=agent.HasWork && agent.Task==0 && phase>.51f && phase<.95f;
+            bool carrying=agent.CarryingSample || agent.HasWork && agent.Task==0 && phase>.51f && phase<.95f;
             if(agent.Sample!=null && agent.Sample.gameObject.activeSelf!=carrying)
                 agent.Sample.gameObject.SetActive(carrying);
             return;
@@ -1062,6 +1142,7 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
                 (actor.Task==2?"Ухаживает за посадками":"Исследует образцы"):"Отдыхает или ожидает задания";
         else if(actor.OnRamp)
             task=rover?(actor.Docking?"Заезжает в ангар":"Выезжает из ангара"):"Проходит через шлюз";
+        else if(actor.CarryingSample) task="Доставляет образец в исследовательский пункт";
         else if(actor.HasWork)
             task=actor.Task==0?"Собирает образцы":actor.Task==1?"Исследует грунт":"Осматривает оборудование";
         else if(actor.Docking) task="Остановился в ангаре";

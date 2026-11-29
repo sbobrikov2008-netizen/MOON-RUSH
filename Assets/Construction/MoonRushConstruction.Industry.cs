@@ -33,7 +33,7 @@ public sealed partial class MoonRushConstruction
         industry.Tick(elapsed,placed);
         if(industry.Surveys>before)
         {
-            RevealDeposit(industry.Surveys);
+            if(industry.LastDeposit is Vector3 sampledSite) RevealDeposit(sampledSite);
             if(showNewDeposit && depositMap!=null) depositMap.SetActive(true);
             showNewDeposit=false;
         }
@@ -70,7 +70,7 @@ public sealed partial class MoonRushConstruction
         RefreshBuildingActions();
     }
 
-    void RevealDeposit(int index)
+    void RevealDeposit(Vector3 point)
     {
         if (depositMap == null)
         {
@@ -83,23 +83,12 @@ public sealed partial class MoonRushConstruction
             depositMaterial = new Material(previewMaterial);
             depositMaterial.SetColor("_Tint",new Color(.26f,.91f,.78f,.93f));
         }
-        Vector3 origin = terrain.transform.position;
-        Vector3 size = terrain.terrainData.size;
-        var random = new System.Random(73519 + index * 127);
-        Vector3 point = origin + new Vector3(size.x*.5f,0f,size.z*.5f);
-        for (int attempt=0;attempt<48;attempt++)
-        {
-            float u=.19f+(float)random.NextDouble()*.62f, v=.19f+(float)random.NextDouble()*.62f;
-            Vector3 candidate=origin+new Vector3(size.x*u,0f,size.z*v);
-            if (terrain.terrainData.GetSteepness(u,v) > 10f ||
-                deposits.Exists(p => (p-candidate).sqrMagnitude < 1600f)) continue;
-            point=candidate;
-            break;
-        }
+        point.y=0f;
+        if(deposits.Exists(p=>(p-point).sqrMagnitude<144f)) return;
         deposits.Add(point);
         foreach (BuildingInstance item in placed)
             if (item != null) ShowDepositsForMining(item);
-        var ring=CreateOutline($"Месторождение {index}",depositMap.transform,depositMaterial);
+        var ring=CreateOutline($"Месторождение {deposits.Count}",depositMap.transform,depositMaterial);
         PlaceRing(ring,point,18f,72,.52f);
     }
 

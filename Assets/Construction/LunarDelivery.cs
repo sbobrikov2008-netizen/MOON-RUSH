@@ -34,7 +34,11 @@ internal sealed class LunarDelivery
     {
         get { int sum=0; foreach(var item in Items) if(item.Kind!=Category.Crew && item.Count>0) sum++; return sum; }
     }
-    float BoardingTime => Passengers==0?0f:2f+Passengers*1.2f;
+    internal const float CrewBusDrive=5f, CrewLiftTrip=6f, CrewDoorPause=.55f;
+    float BoardingTime => Passengers==0?0f:2f*(CrewBusDrive+CrewDoorPause)+Passengers*CrewLiftTrip;
+    float FuelStarts => Containers*CargoCycleSeconds+BoardingTime+ConnectSeconds;
+    internal float FuelFraction => State==Stage.Planning?0f:
+        State==Stage.Loading?Math.Max(0f,Math.Min(1f,(Elapsed-FuelStarts)/FuelSeconds)):1f;
     internal float LoadingTime => Containers*CargoCycleSeconds+BoardingTime+
         ConnectSeconds+FuelSeconds+CheckSeconds+EvacuateSeconds;
 
@@ -90,14 +94,14 @@ internal sealed class LunarDelivery
         Enter(Stage.Loading);
         return true;
     }
-    internal void Launch() { if(State==Stage.Ready) Enter(Stage.Countdown); }
+    internal void Launch() { if(State==Stage.Ready && FuelFraction>=1f) Enter(Stage.Countdown); }
 
     internal void Tick(float dt)
     {
         Elapsed+=dt;
         switch(State)
         {
-            case Stage.Loading: if(Elapsed>=LoadingTime) Enter(Stage.Ready); break;
+            case Stage.Loading: if(Elapsed>=LoadingTime && FuelFraction>=1f) Enter(Stage.Ready); break;
             case Stage.Countdown: if(Elapsed>=4f) Enter(Stage.Launch); break;
             case Stage.Launch: if(Elapsed>=LaunchDuration) Enter(Stage.Transit); break;
             case Stage.Transit: if(Elapsed>=Journey) Enter(Stage.Holding); break;

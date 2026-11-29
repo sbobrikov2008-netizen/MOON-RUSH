@@ -225,6 +225,7 @@ internal sealed class LunarVehicleModels
         for(int j=1;j<rings.Length;j++)
         for(int i=0;i<sides;i++)
         {
+            if((j==3 || j==4) && i>=6 && i<10) continue;
             bool window=j==13 && (i is 5 or 7 or 9 or 11);
             hull.Quad(window?3:rings[j].finish,R(j-1,i),R(j,i),R(j,i+1),R(j-1,i+1));
         }
@@ -234,6 +235,12 @@ internal sealed class LunarVehicleModels
             float angle=i*Mathf.PI*2f/sides;
             return new Vector3(rings[j].r*Mathf.Cos(angle),rings[j].y,rings[j].r*Mathf.Sin(angle));
         }
+        // Pressurised freight recess behind the curved hatch; the lift meets this floor.
+        hull.Box(1,new Vector3(0,3.56f,1.16f),new Vector3(1.96f,1.60f,.10f),Quaternion.identity);
+        hull.Box(4,new Vector3(0,2.73f,1.85f),new Vector3(1.96f,.12f,1.40f),Quaternion.identity);
+        hull.Box(4,new Vector3(0,4.41f,1.85f),new Vector3(1.96f,.12f,1.40f),Quaternion.identity);
+        for(int side=-1;side<=1;side+=2)
+            hull.Box(4,new Vector3(side*.98f,3.56f,1.85f),new Vector3(.11f,1.66f,1.38f),Quaternion.identity);
         for(int rail=0;rail<4;rail++)
         {
             Quaternion turn=Quaternion.Euler(0,45f+rail*90f,0);

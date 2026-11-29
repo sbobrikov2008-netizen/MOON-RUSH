@@ -34,4 +34,17 @@ public sealed class SpaceportGroundTests
         Assert.That(Value<bool>(returning,"ReturnTrip"),Is.True);
         Assert.That(Value<float>(returning,"TruckX"),Is.LessThan(Value<float>(stopped,"TruckX")));
     }
+    [TestCase(.92f)]
+    [TestCase(1f)]
+    [TestCase(2.25f)]
+    public void PortPanningKeepsTheGroundInsideTheViewport(float zoom)
+    {
+        var clamp=Assembly.Load("Assembly-CSharp").GetType("MoonRushConstruction",true)
+            .GetMethod("ClampPortPan",BindingFlags.Static|BindingFlags.NonPublic);
+        var lowerRight=(Vector2)clamp.Invoke(null,new object[]{new Vector2(99999,99999),zoom});
+        var lowerLeft=(Vector2)clamp.Invoke(null,new object[]{new Vector2(-99999,99999),zoom});
+        Assert.That(lowerRight.x+720f,Is.LessThanOrEqualTo(1330f*zoom+.001f));
+        Assert.That(-lowerLeft.x+720f,Is.LessThanOrEqualTo(1330f*zoom+.001f));
+        Assert.That(lowerRight.y+405f,Is.LessThan(1430f*zoom));
+    }
 }

@@ -26,8 +26,13 @@ internal sealed class ColonyIndustry
     readonly List<Pipe> pipes = new List<Pipe>();
     readonly Dictionary<BuildingInstance,int> connectedInputs = new Dictionary<BuildingInstance,int>();
     public IReadOnlyList<Pipe> Pipes => pipes;
-    public int Samples { get; private set; }
+    readonly Queue<Vector3?> samples=new Queue<Vector3?>();
+    Vector3? analyzingSample;
+    readonly List<Vector3> surveyedSites=new List<Vector3>();
+    internal Vector3? LastDeposit { get; private set; }
+    public int Samples => samples.Count;
     public int Surveys { get; private set; }
+    int receivedSamples;
     public float ResearchRemaining { get; private set; }
     public bool EarthResearch { get; private set; }
     double sampleProgress;
@@ -35,7 +40,7 @@ internal sealed class ColonyIndustry
     public bool BeginResearch(bool labPowered, bool labExists, bool hasLandingPad)
     {
         if (Samples == 0 || ResearchRemaining > 0f || (labExists ? !labPowered : !hasLandingPad)) return false;
-        Samples--;
+        analyzingSample=samples.Dequeue();
         EarthResearch = !labExists;
         ResearchRemaining = EarthResearch ? 95f : 26f;
         return true;
@@ -71,7 +76,7 @@ internal sealed class ColonyIndustry
                         input.Ore += delta;
                         sampleProgress += delta;
                         int found = (int)sampleProgress;
-                        Samples += found;
+                        for(int i=0;i<found;i++) CollectSample(building.transform.position);
                         sampleProgress -= found;
                     }
                     else input.Water += delta;
@@ -143,7 +148,22 @@ internal sealed class ColonyIndustry
         if (ResearchRemaining > 0f && (EarthResearch || labPowered))
         {
             ResearchRemaining = Mathf.Max(0f, ResearchRemaining - seconds);
-            if (ResearchRemaining == 0f) Surveys++;
+            if(ResearchRemaining==0f)
+            {
+                LastDeposit=null;
+                if(analyzingSample is Vector3 site)
+                {
+                    site.y=0f;
+                    if(!surveyedSites.Exists(prior=>(prior-site).sqrMagnitude<144f))
+                    {
+                        surveyedSites.Add(site);
+                        LastDeposit=site;
+                        Surveys++;
+                    }
+                }
+                else Surveys++;
+                analyzingSample=null;
+            }
         }
 
         static void Transfer(ref double a, ref double b, double maximum)
@@ -181,7 +201,7 @@ internal sealed class ColonyIndustry
                 string progress=ResearchRemaining>0f && !EarthResearch ?
                     (item.HasPower?$"Анализ образца: {Mathf.CeilToInt(ResearchRemaining)} с":"Исследование приостановлено") :
                     (item.HasPower?"Ожидание образцов":"Лаборатория обесточена");
-                return $"Образцов в очереди: {Samples} · Месторождений: {Surveys}\n{progress}";
+                return $"Получено образцов: {receivedSamples} · В очереди: {Samples}\nМесторождений: {Surveys} · {progress}";
             default: return string.Empty;
         }
     }
@@ -256,7 +276,21 @@ internal sealed class ColonyIndustry
         else source.Refined+=pipe.Transit.Recover();
     }
     public void Forget(BuildingInstance building) => stores.Remove(building);
-    public void CollectSample() => Samples++;
+    public void CollectSample()
+    {
+        samples.Enqueue(null);
+        receivedSamples++;
+    }
+    public void CollectSample(Vector3 site)
+    {
+        site.y=0f;
+        if(analyzingSample is Vector3 active && (active-site).sqrMagnitude<144f) return;
+        if(surveyedSites.Exists(prior=>(prior-site).sqrMagnitude<144f)) return;
+        foreach(var pending in samples)
+            if(pending is Vector3 point && (point-site).sqrMagnitude<144f) return;
+        samples.Enqueue(site);
+        receivedSamples++;
+    }
 
     public static bool HasOutput(BuildingKind kind) =>
         kind == BuildingKind.MaterialsStation || kind == BuildingKind.WaterStation || kind == BuildingKind.Refinery || kind==BuildingKind.FuelWorks;

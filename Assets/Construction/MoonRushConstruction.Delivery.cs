@@ -320,7 +320,7 @@ public sealed partial class MoonRushConstruction
             {
                 LunarDelivery.GroundPhase.Boarding=>"Посадка пассажиров",
                 LunarDelivery.GroundPhase.Connect=>"Подключение оборудования",
-                LunarDelivery.GroundPhase.Fuel=>"Заправка",
+                LunarDelivery.GroundPhase.Fuel=>$"Заправка · {delivery.FuelFraction:P0}",
                 LunarDelivery.GroundPhase.Checks=>"Завершение технической проверки",
                 _=>"Отвод платформ и освобождение площадки"
             };

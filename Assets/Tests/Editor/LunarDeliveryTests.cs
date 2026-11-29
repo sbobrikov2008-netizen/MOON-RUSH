@@ -32,7 +32,13 @@ public sealed class LunarDeliveryTests
         Assert.That(Call("Adjust",payload,-1),Is.False);
         Call("Launch");
         Assert.That(Stage(),Is.EqualTo("Loading"));
-        Call("Tick",Value("LoadingTime"));
+        float duration=(float)Value("LoadingTime");
+        Call("Tick",16f);
+        Assert.That(Value("FuelFraction"),Is.EqualTo(.8f).Within(.01f));
+        Call("Launch");
+        Assert.That(Stage(),Is.EqualTo("Loading"));
+        Call("Tick",duration-16f);
+        Assert.That(Value("FuelFraction"),Is.EqualTo(1f));
         Call("Launch");
         Call("Tick",4f);
         Call("Tick",10f);

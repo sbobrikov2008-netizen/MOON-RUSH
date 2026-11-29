@@ -1098,6 +1098,66 @@ public sealed class LunarBaseModule : MonoBehaviour
             Box(Beacon,tower+new Vector3(0,15.13f,0f),new Vector3(.23f,.22f,.23f));
         }
         Pipe(new Vector3(-13f,12.18f,-7.96f),new Vector3(13f,12.18f,-7.96f),.23f);
+        BuildFuelProcessRack();
+    }
+
+    void BuildFuelProcessRack()
+    {
+        // Three compact process trains route concentrate, coolant and product through a common rack.
+        for(int train=0;train<3;train++)
+        {
+            float x=(train-1)*5.58f;
+            Vector3 cooler=new Vector3(x,8.84f,-5.12f);
+            Box(Frame,cooler+Vector3.down*.76f,new Vector3(3.74f,.34f,3.48f));
+            Axial(Shell,cooler,Vector3.forward,20,(-1.65f,.24f),(-1.49f,.69f),(1.49f,.69f),(1.65f,.24f));
+            for(int band=-2;band<=2;band++)
+                Axial(Frame,cooler,Vector3.forward,18,(band*.53f-.08f,.719f),(band*.53f+.08f,.719f));
+            Vector3 compressor=new Vector3(x,8.27f,-2.08f);
+            Pump(compressor);
+            Pipe(compressor+new Vector3(0,.27f,0),new Vector3(x,8.54f,-3.48f),.21f);
+            Pipe(cooler+new Vector3(0,.1f,-1.55f),new Vector3(x,8.94f,-8.58f),.28f);
+            Pipe(new Vector3(x,8.94f,-8.58f),new Vector3(x,10.02f,-8.58f),.28f);
+            Vector3 column=new Vector3(x+.97f,7.60f,-9.43f);
+            Axial(Shell,column,Vector3.up,18,(0,.58f),(.42f,.70f),(4.25f,.70f),(4.69f,.49f),(4.85f,.18f));
+            for(int ring=0;ring<4;ring++)
+                Axial(Frame,column,Vector3.up,18,(ring+1,.745f),(ring+1.15f,.745f));
+            Pipe(new Vector3(x,10.02f,-8.58f),column+new Vector3(.0f,2.42f,.63f),.21f);
+            Pipe(column+new Vector3(0,4.3f,-.65f),new Vector3(x+.97f,11.90f,-10.65f),.18f);
+            Pipe(new Vector3(x+.97f,11.90f,-10.65f),new Vector3(x+.97f,9.93f,-10.65f),.18f);
+            Box(Window,compressor+new Vector3(.40f,.18f,.36f),new Vector3(.29f,.14f,.054f));
+            for(int branch=0;branch<2;branch++)
+            {
+                float z=-2.16f-branch*.75f;
+                Pipe(new Vector3(x+branch*.52f,8.57f,z),new Vector3(x+branch*.52f,2.22f,z+.49f),.15f+branch*.04f);
+                Pipe(new Vector3(x+branch*.52f,2.22f,z+.49f),new Vector3(x+branch*.52f,2.22f,.94f),.15f+branch*.04f);
+            }
+        }
+        for(int line=0;line<3;line++)
+        {
+            float y=8.69f+line*.53f,z=-10.66f+line*.69f,r=.23f-line*.04f;
+            Pipe(new Vector3(-12.93f,y,z),new Vector3(12.93f,y,z),r);
+            Pipe(new Vector3(-12.93f,y,z),new Vector3(-12.93f,y,-7.01f),r);
+            Pipe(new Vector3(12.93f,y,z),new Vector3(12.93f,y,-7.01f),r);
+            for(int clamp=-3;clamp<=3;clamp++)
+                Axial(Frame,new Vector3(clamp*2.7f,y,z),Vector3.right,14,(-.072f,r+.045f),(.072f,r+.045f));
+        }
+        for(int side=-1;side<=1;side+=2)
+        {
+            Vector3 walkway=new Vector3(side*8.82f,7.76f,-2.7f);
+            Box(Frame,walkway,new Vector3(3.06f,.16f,4.05f));
+            ServiceLadder(new Vector3(side*9.07f,.7f,.52f),6.92f);
+            for(int post=0;post<5;post++)
+                Beam(Frame,walkway+new Vector3(side*1.37f,.1f,(post-2)*.91f),walkway+new Vector3(side*1.37f,1.01f,(post-2)*.91f),.071f);
+            for(int level=0;level<2;level++)
+                Beam(Frame,walkway+new Vector3(side*1.37f,.53f+level*.43f,-1.86f),
+                    walkway+new Vector3(side*1.37f,.53f+level*.43f,1.86f),.075f);
+            Vector3 buffer=new Vector3(side*5.51f,1.23f,2.15f);
+            Axial(Shell,buffer,Vector3.up,18,(0,0),(.20f,.62f),(2.1f,.62f),(2.37f,.34f),(2.46f,0f));
+            Pipe(buffer+new Vector3(0,.18f,.58f),buffer+new Vector3(0,.18f,1.2f),.15f);
+            Pipe(buffer+new Vector3(0,.18f,1.2f),new Vector3(side*4.82f,1.04f,3.32f),.15f);
+            Axial(Dark,buffer+new Vector3(0,2.58f,0),Vector3.up,14,(-.17f,.11f),(0,.11f),(0,.32f),(.061f,.32f));
+            Box(Window,buffer+new Vector3(0,1.5f,.62f),new Vector3(.26f,.21f,.055f));
+        }
     }
 
     void BuildFuelGauges()
