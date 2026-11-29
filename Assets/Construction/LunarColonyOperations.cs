@@ -62,6 +62,7 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
     {
         if (terrain==null) return;
         TickRocket();
+        TickCrashEffects();
         TickArrivalDuties();
         BuildingInstance habitat=Find(BuildingKind.Habitat);
         if (home!=habitat || TopologyChanged())
@@ -1017,7 +1018,14 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
     void TickRocket()
     {
         if(delivery==null) return;
-        if(launchPad==null || !buildings.Contains(launchPad))
+        if(delivery.State==LunarDelivery.Stage.Crashing)
+        {
+            TickCrashDescent();
+            return;
+        }
+        bool usesPad=delivery.State==LunarDelivery.Stage.Landing || delivery.State==LunarDelivery.Stage.Unloading ||
+            delivery.State==LunarDelivery.Stage.Departure;
+        if(usesPad && (launchPad==null || !buildings.Contains(launchPad)))
         {
             AbortCargoTransfer();
             ClearRocket();
@@ -1027,7 +1035,12 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
         if(delivery.State==LunarDelivery.Stage.Holding)
         {
             var pad=Find(BuildingKind.LandingPad);
-            if(pad==null || !LandingZoneFree(pad)) return;
+            if(pad==null)
+            {
+                if(!delivery.HasTouchedDown) StartEmergencyDescent();
+                return;
+            }
+            if(!LandingZoneFree(pad)) return;
             launchPad=pad;
             delivery.Land();
         }
@@ -1142,6 +1155,7 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
             return delivery==null?string.Empty:$"Рейс {delivery.Flight} · "+(delivery.State switch
             {
                 LunarDelivery.Stage.Landing=>"Снижение и посадка",
+                LunarDelivery.Stage.Crashing=>"Аварийное снижение",
                 LunarDelivery.Stage.Unloading=>$"Разгрузка · {delivery.Delivered} из {delivery.Containers}",
                 LunarDelivery.Stage.Departure=>"Взлёт",
                 _=>"На посадочной площадке"

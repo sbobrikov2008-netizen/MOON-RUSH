@@ -7,7 +7,7 @@ internal sealed partial class LunarColonyOperations
     internal sealed class DeliveredCargo
     {
         internal string Name, Description, Type, Flight;
-        internal int Quantity, Mass;
+        internal int Quantity, Mass, Number;
         internal Texture Image;
         internal Transform Root;
     }
@@ -22,12 +22,12 @@ internal sealed partial class LunarColonyOperations
     sealed class Transfer
     {
         internal Agent Worker;
-        internal LunarDelivery.Cargo Cargo;
+        internal LunarDelivery.Container Cargo;
         internal Transform Crate, Cart;
         internal int Leg;
         internal float Retry, DropSince, LastWalk;
         internal Vector3 LastWalkPosition;
-        internal Vector3 DropFrom, DropScale;
+        internal Vector3 DropFrom, DropScale, Storage;
         internal void Reset()
         {
             Worker=null; Cargo=null; Crate=null; Leg=0; DropSince=0f; LastWalk=0f;
@@ -165,7 +165,7 @@ internal sealed partial class LunarColonyOperations
             }
         }
         Agent worker=transfer.Worker;
-        Vector3 spot=ShippingPosition(lane);
+        Vector3 spot=transfer.Storage;
         switch(transfer.Leg)
         {
             case 0:
@@ -210,22 +210,24 @@ internal sealed partial class LunarColonyOperations
                 {
                     liftOwner=transfer;
                     liftClock=0f;
-                    transfer.Crate=CreateShippingCrate(rocket.root,transfer.Cargo);
+                    transfer.Crate=CreateShippingCrate(rocket.root,transfer.Cargo.Contents);
                     transfer.Crate.localPosition=new Vector3(0,BayFloor,1.70f);
                     float inverseBeam=1f/LunarVehicleModels.RocketBeamScale;
-                    transfer.Crate.localScale=Vector3.Scale(ShippingScale(transfer.Cargo),new Vector3(inverseBeam,1,inverseBeam));
+                    transfer.Crate.localScale=Vector3.Scale(ShippingScale(transfer.Cargo.Contents),new Vector3(inverseBeam,1,inverseBeam));
                     return;
                 }
                 worker.Route.Enqueue(Local(launchPad,x,.52f,13f));
                 worker.Route.Enqueue(Local(launchPad,x,.63f,17.8f));
                 QueuePadRamp(worker,x,true);
                 worker.Route.Enqueue(apron);
-                QueueStorageApproach(worker,spot,apron,true);
+                transfer.Storage=ShippingPosition(lane);
+                QueueStorageApproach(worker,transfer.Storage,apron,true);
                 transfer.Leg=2;
                 return;
             case 2:
                 if(WalkCargoDeck(transfer)) return;
-                var item=transfer.Cargo;
+                var box=transfer.Cargo;
+                var item=box.Contents;
                 if(transfer.DropSince==0f)
                 {
                     transfer.DropSince=Time.time;
@@ -245,11 +247,11 @@ internal sealed partial class LunarColonyOperations
                 {
                     Root=transfer.Crate, Name=item.Name, Description=item.Description, Flight=delivery.Flight,
                     Type=item.Kind==LunarDelivery.Category.Modules?"Модульный комплект":"Ресурсы и оборудование",
-                    Quantity=item.Count, Mass=item.Count*item.Kilograms, Image=item.Image
+                    Quantity=1, Mass=item.Kilograms, Number=box.Number, Image=item.Image
                 });
                 transfer.Crate=null;
                 if(transfer.Cart!=null) transfer.Cart.gameObject.SetActive(false);
-                delivery.Deposit(item);
+                delivery.Deposit(box);
                 if(worker.Arrival!=null)
                 {
                     worker.Arrival.HasVisitedTerrain=true;
@@ -281,11 +283,11 @@ internal sealed partial class LunarColonyOperations
         Vector3 onLift=new Vector3(0,height,Mathf.Lerp(1.70f,3.34f,extension));
         transfer.Crate.localPosition=onLift;
         float handoff=Mathf.SmoothStep(0,1,(liftClock-2.80f)/1.35f);
-        var hand=transfer.Worker.Model.Root.TransformPoint(HeavyContainer(transfer.Cargo)?
+        var hand=transfer.Worker.Model.Root.TransformPoint(HeavyContainer(transfer.Cargo.Contents)?
             new Vector3(0,.21f,.74f):new Vector3(0,.82f,.48f));
         transfer.Crate.position=Vector3.Lerp(rocket.root.TransformPoint(onLift),hand,handoff);
         float inverseBeam=1f/LunarVehicleModels.RocketBeamScale;
-        transfer.Crate.localScale=Vector3.Scale(ShippingScale(transfer.Cargo),new Vector3(inverseBeam,1,inverseBeam))*
+        transfer.Crate.localScale=Vector3.Scale(ShippingScale(transfer.Cargo.Contents),new Vector3(inverseBeam,1,inverseBeam))*
             Mathf.Lerp(1f,.88f,handoff);
         cargoRamp.localPosition=new Vector3(0,Mathf.Lerp(height,BayFloor,Mathf.SmoothStep(0,1,(liftClock-4.15f)/.4f)),2.5f);
     }
@@ -295,7 +297,7 @@ internal sealed partial class LunarColonyOperations
         Vector3 handPosition=transfer.Crate.position;
         transfer.Crate.SetParent(transfer.Worker.Model.Root,true);
         transfer.Crate.position=handPosition;
-        if(!HeavyContainer(transfer.Cargo)) return;
+        if(!HeavyContainer(transfer.Cargo.Contents)) return;
         if(transfer.Cart==null) transfer.Cart=BuildCargoCart();
         transfer.Cart.SetParent(transfer.Worker.Model.Root,false);
         transfer.Cart.localPosition=new Vector3(0,.10f,.74f);
@@ -344,7 +346,7 @@ internal sealed partial class LunarColonyOperations
         Agent worker=transfer.Worker;
         if(worker.Route.Count==0) return false;
         worker.OnRamp=true;
-        Step(worker,transfer.Crate!=null?(HeavyContainer(transfer.Cargo)?.62f:.74f):1.02f,true,false);
+        Step(worker,transfer.Crate!=null?(HeavyContainer(transfer.Cargo.Contents)?.62f:.74f):1.02f,true,false);
         worker.OnRamp=false;
         Vector3 current=worker.Model.Root.position;
         if((current-transfer.LastWalkPosition).sqrMagnitude>.09f)
@@ -407,13 +409,13 @@ internal sealed partial class LunarColonyOperations
         {
             if(cargo.Root==null) continue;
             Vector3 local=launchPad.transform.InverseTransformPoint(cargo.Root.position);
-            if(Mathf.Abs(local.x)>=9f && Mathf.Abs(local.x)<14f && local.z>=35f && local.z<46f &&
+            if(Mathf.Abs(local.x)>=9f && Mathf.Abs(local.x)<14f && local.z>=35f &&
                 (local.x<0f)==(lane==0)) slot++;
         }
-        int bay=slot%10;
+        int bay=slot;
         float x=(lane==0?-1f:1f)*(9.6f+bay%2*1.85f);
         float z=35.7f+(bay/2)*1.78f;
-        return Grounded(Local(launchPad,x,0,z))+Vector3.up*(slot/10)*1.20f;
+        return Grounded(Local(launchPad,x,0,z));
     }
 
     void AbortCargoTransfer()

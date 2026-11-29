@@ -260,7 +260,7 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
             ? (plannedInsertion == null ? "Левый клик — установить" : "Левый клик — вставить узел в коридор") +
                 "    ·    Esc или ПКМ — отмена"
             : reason + "    ·    Esc или ПКМ — отмена";
-        if (valid && click)
+        if (valid && click && Available(selection))
         {
             GameObject instance = Instantiate(selection.prefab, origin, placementFacing, transform);
             if (instance.TryGetComponent(out LunarLandingPad pad))
@@ -274,6 +274,7 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
             var state = instance.AddComponent<BuildingInstance>();
             state.Initialize(selection, BuildingStatus.Built);
             placed.Add(state);
+            delivery.UseModule(selection.kind);
             AddPortCaps(state);
             AddIndustrySockets(state);
             ShowDepositsForMining(state);
@@ -1194,7 +1195,10 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
         feedback.transform.parent.gameObject.SetActive(false);
     }
 
-    bool Available(BuildingDefinition definition)
+    bool RequiresDelivery(BuildingKind kind) =>
+        kind!=BuildingKind.LandingPad && kind!=BuildingKind.PressureCorridor;
+
+    bool HasBuildRoom(BuildingDefinition definition)
     {
         if (definition.maximumCount == 0) return true;
         int count = 0;
@@ -1203,13 +1207,20 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
         return count < definition.maximumCount;
     }
 
+    bool Available(BuildingDefinition definition) => HasBuildRoom(definition) &&
+        (!RequiresDelivery(definition.kind) || delivery.ModuleStock(definition.kind)>0);
+
     void RefreshButtons()
     {
         foreach (var entry in selectionButtons)
         {
-            bool available = Available(entry.Key);
-            entry.Value.button.interactable=available;
-            entry.Value.status.text=available?"Доступно":"Установлено";
+            var definition=entry.Key;
+            bool room=HasBuildRoom(definition);
+            bool needsCargo=RequiresDelivery(definition.kind);
+            int stock=delivery.ModuleStock(definition.kind);
+            entry.Value.button.interactable=room && (!needsCargo || stock>0);
+            entry.Value.status.text=!room?"Установлено":!needsCargo?"Доступно":
+                stock>0?$"Доставлено: {stock}":"Ожидает доставки";
         }
     }
 
@@ -1558,6 +1569,7 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
         }
         DisposeSolarSystem();
         DisposeCarrierEffects();
+        DisposeNoticeImages();
         if (earthSurface != null) Destroy(earthSurface);
         if (moonSurface != null) Destroy(moonSurface);
         if (tint != null) Destroy(tint);

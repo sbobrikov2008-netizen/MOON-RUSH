@@ -137,12 +137,12 @@ public sealed partial class MoonRushConstruction
         return string.Join(", ",labels);
     }
 
-    void Notify(NoticeKind kind,string message)
+    void Notify(NoticeKind kind,string message,Texture photo=null)
     {
         switch(kind)
         {
             case NoticeKind.Emergency:
-                ArchiveNotice(kind,message);
+                ArchiveNotice(kind,message,photo);
                 emergencyNotices.Enqueue(message.Length<=146?message:
                     message.Substring(0,Mathf.Max(6,message.LastIndexOf(' ',125)))+"… Полный список в истории");
                 break;

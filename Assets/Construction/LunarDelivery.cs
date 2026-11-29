@@ -7,11 +7,12 @@ internal sealed class LunarDelivery
     internal const float CountdownDuration=8f, LaunchDuration=15.3f;
     internal const float BoostersRelease=11.7f, HoldDownRelease=1.15f;
     internal const float EvacuationHold=4.9f, GroundShelterTime=6.45f;
+    internal bool HasTouchedDown { get; private set; }
     internal float GroundClock { get; private set; }
     internal float GroundRecoveryClock { get; private set; }
     internal bool CountdownHeld => State==Stage.Countdown && Elapsed>=EvacuationHold &&
         GroundClock<GroundShelterTime;
-    internal enum Stage { Planning, Loading, Ready, Countdown, Launch, Transit, Holding, Landing, Unloading, Departure }
+    internal enum Stage { Planning, Loading, Ready, Countdown, Launch, Transit, Holding, Landing, Unloading, Departure, Crashing }
     internal const float CargoCycleSeconds=10f;
     internal enum GroundPhase { Cargo, Boarding, Connect, Fuel, Checks, Evacuate, Complete }
     const float ConnectSeconds=2f, FuelSeconds=5f, CheckSeconds=2.5f;
@@ -23,6 +24,20 @@ internal sealed class LunarDelivery
         internal Category Kind;
         internal int Kilograms, Count;
         internal UnityEngine.Texture Image;
+        internal BuildingKind? Module;
+    }
+
+    internal sealed class Container
+    {
+        internal readonly Cargo Contents;
+        internal readonly int Number;
+        internal Container(Cargo contents,int number) { Contents=contents; Number=number; }
+    }
+
+    internal sealed class CrashReport
+    {
+        internal readonly string Flight, Losses;
+        internal CrashReport(string flight,string losses) { Flight=flight; Losses=losses; }
     }
 
     internal sealed class Passenger
@@ -59,17 +74,28 @@ internal sealed class LunarDelivery
     internal Stage State { get; private set; }
     internal float Elapsed { get; private set; }
     internal int Number { get; private set; }
-    readonly HashSet<Cargo> delivered=new HashSet<Cargo>();
+    readonly List<Container> manifest=new List<Container>();
+    readonly HashSet<Container> delivered=new HashSet<Container>();
+    readonly Dictionary<BuildingKind,int> unloadedModules=new Dictionary<BuildingKind,int>();
+    internal event Action StockChanged;
     internal int Delivered => delivered.Count;
     internal int MassLimit=48000, SeatLimit=8;
     internal float Journey=26f;
     internal int Mass { get { int sum=0; foreach(var item in Items) sum+=item.Count*item.Kilograms; return sum; } }
     internal int Passengers { get { int sum=0; foreach(var item in Items) if(item.Kind==Category.Crew) sum+=item.Count; return sum; } }
     internal int Freight { get { int sum=0; foreach(var item in Items) if(item.Kind!=Category.Crew) sum+=item.Count; return sum; } }
-    internal int Containers
+    internal int Containers => State==Stage.Planning?Freight:manifest.Count;
+    internal int ModuleStock(BuildingKind kind) => unloadedModules.TryGetValue(kind,out int count)?count:0;
+
+    internal bool UseModule(BuildingKind kind)
     {
-        get { int sum=0; foreach(var item in Items) if(item.Kind!=Category.Crew && item.Count>0) sum++; return sum; }
+        int quantity=ModuleStock(kind);
+        if(quantity==0) return false;
+        unloadedModules[kind]=quantity-1;
+        StockChanged?.Invoke();
+        return true;
     }
+
     internal const float CrewBusDrive=5f, CrewLiftTrip=6f, CrewDoorPause=.55f;
     float BoardingTime => Passengers==0?0f:2f*(CrewBusDrive+CrewDoorPause)+Passengers*CrewLiftTrip;
     float FuelStarts => Containers*CargoCycleSeconds+BoardingTime+ConnectSeconds;
@@ -104,12 +130,7 @@ internal sealed class LunarDelivery
         return GroundPhase.Evacuate;
     }
 
-    internal Cargo PackedCargo(int index)
-    {
-        foreach(var item in Items)
-            if(item.Kind!=Category.Crew && item.Count>0 && index--==0) return item;
-        return null;
-    }
+    internal Container PackedCargo(int index) => index>=0 && index<manifest.Count?manifest[index]:null;
     internal float Progress => State==Stage.Transit?Math.Min(1f,Elapsed/Journey):State>=Stage.Holding?1f:0f;
     internal string Flight => $"ЗЛ-{Math.Max(1,Number+(State==Stage.Planning?1:0)):000}";
 
@@ -126,7 +147,13 @@ internal sealed class LunarDelivery
     {
         if(State!=Stage.Planning || Mass==0) return false;
         Number++;
+        HasTouchedDown=false;
         delivered.Clear();
+        manifest.Clear();
+        foreach(var item in Items)
+            if(item.Kind!=Category.Crew)
+                for(int unit=0;unit<item.Count;unit++)
+                    manifest.Add(new Container(item,manifest.Count+1));
         Enter(Stage.Loading);
         AssignCrew();
         return true;
@@ -157,31 +184,78 @@ internal sealed class LunarDelivery
     }
 
     internal void Land() { if(State==Stage.Holding) Enter(Stage.Landing); }
-    internal void Touchdown() { if(State==Stage.Landing) Enter(Stage.Unloading); }
+    internal void Touchdown()
+    {
+        if(State!=Stage.Landing) return;
+        HasTouchedDown=true;
+        Enter(Stage.Unloading);
+    }
     internal void LosePad()
     {
         if(State==Stage.Landing || State==Stage.Unloading) Enter(Stage.Holding);
         else if(State==Stage.Departure) Complete();
     }
 
-    internal Cargo NextCargo(Cargo reservedA=null,Cargo reservedB=null)
+    internal Container NextCargo(Container reservedA=null,Container reservedB=null)
     {
-        foreach(var item in Items)
-            if(item.Kind!=Category.Crew && item.Count>0 && !delivered.Contains(item) &&
-                item!=reservedA && item!=reservedB) return item;
+        foreach(var box in manifest)
+            if(!delivered.Contains(box) && box!=reservedA && box!=reservedB) return box;
         return null;
     }
 
-    internal void Deposit(Cargo item)
+    internal void Deposit(Container box)
     {
-        if(State==Stage.Unloading && item!=null && item.Kind!=Category.Crew && item.Count>0)
-            delivered.Add(item);
+        if(State!=Stage.Unloading || box==null || !manifest.Contains(box) || !delivered.Add(box)) return;
+        if(box.Contents.Module is BuildingKind kind)
+        {
+            unloadedModules[kind]=ModuleStock(kind)+1;
+            StockChanged?.Invoke();
+        }
     }
+
+    internal void BeginCrash()
+    {
+        if(!HasTouchedDown && (State==Stage.Holding || State==Stage.Landing))
+            Enter(Stage.Crashing);
+    }
+
+    internal CrashReport RecordCrash()
+    {
+        if(State!=Stage.Crashing) return null;
+        var modules=new Dictionary<string,int>();
+        var supplies=new Dictionary<string,int>();
+        int destroyed=0;
+        foreach(var box in manifest)
+        {
+            if(delivered.Contains(box)) continue;
+            destroyed++;
+            var losses=box.Contents.Kind==Category.Modules?modules:supplies;
+            string name=box.Contents.Name;
+            losses[name]=losses.TryGetValue(name,out int count)?count+1:1;
+        }
+        var lossesText=new StringBuilder($"Рейс {Flight}\nРакета: «Селена»\nПогибших членов экипажа: {CrewManifest.Count}");
+        foreach(var passenger in CrewManifest)
+            lossesText.Append($"\n• {passenger.Name} — {passenger.Role}");
+        lossesText.Append($"\nУничтожено контейнеров: {destroyed}\nПотерянные здания: {Format(modules)}\nПотерянные ресурсы: {Format(supplies)}");
+        var report=new CrashReport(Flight,lossesText.ToString());
+        Complete();
+        return report;
+
+        static string Format(Dictionary<string,int> quantities)
+        {
+            if(quantities.Count==0) return "нет";
+            var values=new List<string>(quantities.Count);
+            foreach(var loss in quantities) values.Add($"{loss.Key} × {loss.Value}");
+            return string.Join(", ",values);
+        }
+    }
+
     internal void Depart() { if(State==Stage.Unloading && Delivered>=Containers) Enter(Stage.Departure); }
     internal void Complete()
     {
         foreach(var item in Items) item.Count=0;
         CrewManifest.Clear();
+        manifest.Clear();
         Enter(Stage.Planning);
     }
 

@@ -47,8 +47,8 @@ Shader "MOON RUSH/Carrier Exhaust"
                 float taper=(1-smoothstep(.35,1,axial))*lerp(.64,1,smoothstep(0,.045,axial));
                 float shock=.7+.3*sin(axial*72-t*28+_Seed);
                 float core=(1-smoothstep(.10,.57,cross))*(1-axial*.7);
-                float3 rim=lerp(float3(.98,.22,.035),float3(.89,.12,.025),axial);
-                float3 flame=lerp(rim,float3(1,.97,.78),saturate(core*1.63+shock*.14));
+                float3 rim=lerp(float3(1,.42,.035),float3(.89,.12,.025),axial);
+                float3 flame=lerp(rim,float3(1,.97,.78),saturate(core*1.82+shock*.17));
                 float shimmer=.10*(1-smoothstep(.96,1.31,cross))*smoothstep(.3,.96,cross)*(1-_Vacuum);
                 float alpha=saturate((edge*taper*(.79+.21*shock)+shimmer*taper)*_Drive);
                 #ifdef UNITY_UI_CLIP_RECT

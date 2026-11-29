@@ -59,8 +59,9 @@ public sealed class LunarDeliveryTests
         Call("Touchdown");
         Call("Depart");
         Assert.That(Stage(),Is.EqualTo("Unloading"));
-        Call("Deposit",payload);
-        Call("Deposit",payload);
+        var box=Call("PackedCargo",0);
+        Call("Deposit",box);
+        Call("Deposit",box);
         Assert.That(Value("Delivered"),Is.EqualTo(1));
         Call("Depart");
         Assert.That(Stage(),Is.EqualTo("Departure"));
@@ -91,5 +92,77 @@ public sealed class LunarDeliveryTests
         var first=manifest[0];
         missionType.GetMethod("Tick",instance).Invoke(mission,new object[]{1f});
         Assert.That(ReferenceEquals(manifest[0],first),Is.True);
+    }
+
+    [Test]
+    public void DuplicateModulesUnlockIndividuallyAndCrashDoesNotUnlockTheNextShipment()
+    {
+        const BindingFlags instance=BindingFlags.Instance|BindingFlags.NonPublic;
+        var assembly=Assembly.Load("Assembly-CSharp");
+        var missionType=assembly.GetType("LunarDelivery",true);
+        var itemType=missionType.GetNestedType("Cargo",BindingFlags.NonPublic);
+        var categories=missionType.GetNestedType("Category",BindingFlags.NonPublic);
+        var kind=Enum.Parse(assembly.GetType("BuildingKind",true),"Habitat");
+        var mission=Activator.CreateInstance(missionType,true);
+        var items=(IList)missionType.GetField("Items",instance).GetValue(mission);
+        object Call(string name,params object[] args)=>missionType.GetMethod(name,instance).Invoke(mission,args);
+        object Value(string name)=>missionType.GetProperty(name,instance).GetValue(mission);
+
+        object Add(string name,string category,int quantity)
+        {
+            var item=Activator.CreateInstance(itemType,true);
+            itemType.GetField("Name",instance).SetValue(item,name);
+            itemType.GetField("Kilograms",instance).SetValue(item,100);
+            itemType.GetField("Kind",instance).SetValue(item,Enum.Parse(categories,category));
+            items.Add(item);
+            for(int i=0;i<quantity;i++) Assert.That(Call("Adjust",item,1),Is.True);
+            return item;
+        }
+
+        void Arrive()
+        {
+            Assert.That(Call("Begin"),Is.True);
+            Call("Tick",Value("LoadingTime"));
+            Call("Launch");
+            Call("Tick",10f);
+            Call("Tick",16f);
+            Call("Tick",30f);
+            Assert.That(Value("State").ToString(),Is.EqualTo("Holding"));
+        }
+
+        var habitat=Add("Жилой комплекс","Modules",2);
+        itemType.GetField("Module",instance).SetValue(habitat,kind);
+        Arrive();
+        Assert.That(Value("Containers"),Is.EqualTo(2));
+        Assert.That(Call("ModuleStock",kind),Is.EqualTo(0));
+        var first=Call("PackedCargo",0);
+        var second=Call("PackedCargo",1);
+        Assert.That(first,Is.Not.SameAs(second));
+        Call("Land");
+        Call("Touchdown");
+        Call("Deposit",first);
+        Call("Deposit",first);
+        Assert.That(Call("ModuleStock",kind),Is.EqualTo(1));
+        Assert.That(Call("UseModule",kind),Is.True);
+        Assert.That(Call("UseModule",kind),Is.False);
+        Call("Deposit",second);
+        Assert.That(Call("ModuleStock",kind),Is.EqualTo(1));
+        Call("Depart");
+        Call("Complete");
+
+        Call("Adjust",habitat,1);
+        Call("Adjust",habitat,1);
+        Add("Вода","Supplies",1);
+        Add("Учёный","Crew",1);
+        Arrive();
+        string name=Call("Manifest").ToString().Split('\n')[^1].Split('—')[0].Trim();
+        Call("BeginCrash");
+        var report=Call("RecordCrash");
+        string losses=(string)report.GetType().GetField("Losses",instance).GetValue(report);
+        Assert.That(losses,Does.Contain("Жилой комплекс × 2").And.Contain("Вода × 1").And.Contain("Уничтожено контейнеров: 3"));
+        Assert.That(losses,Does.Contain("Погибших членов экипажа: 1").And.Contain(name));
+        Assert.That(((IList)missionType.GetField("CrewManifest",instance).GetValue(mission)).Count,Is.Zero);
+        Assert.That(Call("ModuleStock",kind),Is.EqualTo(1));
+        Assert.That(Call("RecordCrash"),Is.Null);
     }
 }
