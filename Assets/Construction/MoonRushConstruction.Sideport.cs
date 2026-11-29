@@ -6,7 +6,7 @@ public sealed partial class MoonRushConstruction
 {
     const float StageScale=.64f;
     const float HeavyLength=397f*StageScale, OrbitalLength=155f*StageScale;
-    static readonly Vector2 LaunchFoot=new Vector2(744f,168f);
+    static readonly Vector2 LaunchFoot=new Vector2(LaunchCenter,168f);
     readonly List<RawImage> cloudBank=new List<RawImage>();
 
     readonly List<RawImage> groundCrew=new List<RawImage>();
@@ -14,7 +14,8 @@ public sealed partial class MoonRushConstruction
     RawImage sideSky, sideStars, ridgeFar, ridgeNear, heavyStage, orbitalStage, transferVehicle, payloadAdapter;
     RawImage gantryArm, upperBridge, hoist, liftCrate, cargoTrolley, cargoHatch, boarder, cargoTruck, forklift, forkTines, forkMast, fuelLine, ignitionGlow;
     RectTransform cargoAperture;
-    RawImage apertureCrate, apertureTrolley;
+    RawImage apertureCrate, apertureTrolley, hatchApproachCrate;
+    readonly RawImage[] exhaustWash=new RawImage[2];
     RawImage crewBus, busDoor, passengerLift, liftDoor, lowerLiftDoor;
     readonly RawImage[] towerRestraints=new RawImage[2];
     readonly List<RawImage> cryoVapor=new List<RawImage>();
@@ -30,6 +31,10 @@ public sealed partial class MoonRushConstruction
     readonly RawImage[] personnelDoors=new RawImage[2];
     RawImage garageShutter;
     const float LaunchZoom=1.05f, ExhaustTail=168f;
+    // Surface profile in the side-on artwork: the central exhaust trench opens below the deck.
+    const float PadLeft=LaunchCenter-151f, PadRight=LaunchCenter+151f;
+    const float LaunchCenter=744f, PadSurface=171f, TrenchSurface=147f;
+    const float TrenchLeft=693f, TrenchRight=791f;
     float portZoom=1f, portZoomGoal=1f, portAltitude;
 
     Texture2D PortTexture(string name)=>Resources.Load<Texture2D>("Sideport/"+name);
@@ -66,7 +71,8 @@ public sealed partial class MoonRushConstruction
         Facility("Tanks","Propellant storage",1540,130,295,132);
         Facility("Lamp","Western floodlight",218,128,55,145);
         Facility("Lamp","Eastern floodlight",1432,128,55,145);
-        Facility("Pad","Concrete launch deck",744,105,310,75);
+        Facility("Pad","Concrete launch deck",LaunchCenter,105,310,75);
+        PortObject(sideportWorld,"Road","Foreground freight service lane",new Vector2(736f,91f),new Vector2(340f,17f));
         Facility("Tower","Service tower",897,143,129,475);
         gantryArm=PortObject(sideportWorld,"CrewGallery","Hinged crew gallery",new Vector2(879,PassengerDeck+10f),new Vector2(126,24));
         gantryArm.rectTransform.pivot=new Vector2(1,.5f);
@@ -85,29 +91,17 @@ public sealed partial class MoonRushConstruction
         }
         crewBus=PortObject(sideportWorld,"CrewBus","Crew transport bus",new Vector2(1273,101),new Vector2(99,39));
         busDoor=PortObject(sideportWorld,"BusDoor","Crew bus sliding door",new Vector2(906,108),new Vector2(13,27));
-        PortObject(sideportWorld,"LiftRails","Cargo lift guide rails",new Vector2(837,133),new Vector2(37,458));
-        upperBridge=PortObject(sideportWorld,"Arm","Cargo bridge rails",new Vector2(YardLiftX,LiftDeckUpper-10f),new Vector2(94,13));
-        upperBridge.rectTransform.pivot=new Vector2(1,0);
-        cargoTrolley=PortObject(sideportWorld,"LiftCar","Powered cargo trolley",Vector2.zero,new Vector2(36,9));
-        hoist=PortObject(sideportWorld,"LiftCar","Cargo hoist",new Vector2(837,150),new Vector2(56,24));
-        cargoTruck=PortObject(sideportWorld,"Flatbed","Assigned cargo vehicle",Vector2.zero,new Vector2(86,37));
-        forklift=PortObject(sideportWorld,"Forklift","Yard forklift",Vector2.zero,new Vector2(43,46));
-        forkMast=PortObject(sideportWorld,"GroundPipe","Forklift telescopic mast",Vector2.zero,new Vector2(30,7));
-        forkMast.rectTransform.pivot=new Vector2(0,.5f);
-        forkTines=PortObject(sideportWorld,"ForkTines","Sliding forklift carriage",Vector2.zero,new Vector2(22,4));
         var backbone=PortObject(sideportWorld,"GroundPipe","Tower propellant riser",new Vector2(912,325),new Vector2(330,18));
         backbone.rectTransform.localRotation=Quaternion.Euler(0,0,90);
         fuelLine=PortObject(sideportWorld,"FuelLine","Fixed first stage service arm",new Vector2(887,328),new Vector2(114,20));
         upperFuelLine=PortObject(sideportWorld,"FuelLine","Fixed upper stage service arm",new Vector2(887,457),new Vector2(123,20));
         fuelLine.rectTransform.pivot=new Vector2(1,.5f);
         upperFuelLine.rectTransform.pivot=new Vector2(1,.5f);
-        for(int i=0;i<2;i++) groundCrew.Add(PlacePortImage(sideportWorld,"Ground crew",PortTexture("GroundCrew"),Vector2.zero,new Vector2(16,20)));
-        liftCrate=PlacePortImage(sideportWorld,"Flight container",FlightPicture("Crate"),Vector2.zero,new Vector2(32,26));
         boarder=PlacePortImage(sideportWorld,"Boarding crew",PortTexture("GroundCrew"),Vector2.zero,new Vector2(17,23));
 
         for(int i=0;i<5;i++)
             cryoVapor.Add(PortObject(sideportWorld,"VaporPuff","Reused cryogenic vapor",Vector2.zero,new Vector2(37,25)));
-        ignitionGlow=PortObject(sideportWorld,"IgnitionGlow","Reflected engine light",new Vector2(763,123),new Vector2(315,150));
+        ignitionGlow=PortObject(sideportWorld,"IgnitionGlow","Reflected engine light",new Vector2(763,PadSurface),new Vector2(315,90));
         waterWest=PortObject(sideportWorld,"VaporPuff","Deluge west",Vector2.zero,new Vector2(255,75));
         waterEast=PortObject(sideportWorld,"VaporPuff","Deluge east",Vector2.zero,new Vector2(255,75));
         Shader exhaustShader=Resources.Load<Shader>("Sideport/CarrierExhaust");
@@ -119,6 +113,9 @@ public sealed partial class MoonRushConstruction
             material.SetFloat("_Seed",i*3.17f);
             engineJets[i].material=jetSurfaces[i]=material;
         }
+        for(int i=0;i<exhaustWash.Length;i++)
+            exhaustWash[i]=PortObject(sideportWorld,"IgnitionGlow","Exhaust turned sideways by the pad",
+                Vector2.zero,new Vector2(128f,24f));
         for(int i=0;i<36;i++)
             launchVapor.Add(PlacePortImage(sideportWorld,"Pooled launch vapor",PortTexture("VaporPuff"),Vector2.zero,new Vector2(110,77)));
         heavyStage=RocketPart("HeavyStage","Booster",HeavyLength);
@@ -127,6 +124,24 @@ public sealed partial class MoonRushConstruction
         orbitalStage=RocketPart("OrbitalStage","Orbital insertion stage",OrbitalLength);
         transferVehicle=RocketPart("TransferVehicle","Selena transport",180*StageScale);
         payloadAdapter=PortObject(sideportWorld,"PayloadAdapter","Payload separation adapter",Vector2.zero,new Vector2(61,46));
+        RectTransform freightFront=Stretch("Foreground freight apron",sideportWorld,0,0,0,0);
+        PortObject(freightFront,"LiftRails","Cargo lift guide rails",new Vector2(837,133),new Vector2(37,458));
+        upperBridge=PortObject(freightFront,"Arm","Cargo bridge rails",new Vector2(YardLiftX,LiftDeckUpper-10f),new Vector2(94,13));
+        upperBridge.rectTransform.pivot=new Vector2(1,0);
+        hoist=PortObject(freightFront,"LiftCar","Cargo hoist",new Vector2(837,150),new Vector2(56,24));
+        cargoTruck=PortObject(freightFront,"Flatbed","Assigned cargo vehicle",Vector2.zero,new Vector2(86,37));
+        forklift=PortObject(freightFront,"Forklift","Yard forklift",Vector2.zero,new Vector2(43,46));
+        forkMast=PortObject(freightFront,"GroundPipe","Forklift telescopic mast",Vector2.zero,new Vector2(30,7));
+        forkMast.rectTransform.pivot=new Vector2(0,.5f);
+        forkTines=PortObject(freightFront,"ForkTines","Sliding forklift carriage",Vector2.zero,new Vector2(22,4));
+        for(int i=0;i<2;i++) groundCrew.Add(PlacePortImage(freightFront,"Ground crew",PortTexture("GroundCrew"),Vector2.zero,new Vector2(16,20)));
+        liftCrate=PlacePortImage(freightFront,"Flight container",FlightPicture("Crate"),Vector2.zero,new Vector2(32,26));
+        var approach=Rect("Exterior cargo approach",freightFront,Vector2.zero,Vector2.zero,
+            new Vector2(HatchLip,0f),new Vector2(PortWidth-HatchLip,PortHeight));
+        approach.gameObject.AddComponent<RectMask2D>();
+        cargoTrolley=PortObject(approach,"LiftCar","Powered cargo trolley",Vector2.zero,new Vector2(36,9));
+        hatchApproachCrate=PlacePortImage(approach,"Container outside cargo hatch",FlightPicture("Crate"),
+            Vector2.zero,new Vector2(32,26));
         cargoAperture=Rect("Freight hatch aperture",sideportWorld,Vector2.zero,Bottom,
             new Vector2(HatchLip-HatchWidth*.5f,LiftDeckUpper-5f),new Vector2(HatchWidth,34));
         Fill(cargoAperture,new Color(.085f,.10f,.12f));
@@ -232,18 +247,22 @@ public sealed partial class MoonRushConstruction
         Pose(payloadAdapter,upperOrigin+Vector2.up*(OrbitalLength-34f),launchVisible,0);
         Pose(transferVehicle,shipOrigin,launchVisible,0);
         float glow=thrust*(1-Ease(0,1,2.7f,6.5f,ignition));
-        Pose(ignitionGlow,new Vector2(763,123),glow>.001f,0);
+        Pose(ignitionGlow,new Vector2(763,PadSurface),glow>.001f,0);
         ignitionGlow.color=new Color(1f,.59f,.27f,glow*.92f);
 
         float vacuum=Ease(0,1,3f,12f,seconds);
+        float impingement=0f;
         for(int i=0;i<engineJets.Length;i++)
         {
             bool active=launchVisible && ignition>=0 && (i<4 || i<6 && seconds<release);
             Vector2 nozzle=climb+(i<4?new Vector2(CoreNozzles[i],1f):new Vector2(i==4?-34f:34f,6f));
             float pulse=1f+.07f*Mathf.Sin(now*24f+i*2.1f);
-            float length=(i<4?154f:121f)*(.7f+.3f*thrust)*thrust*pulse;
-            engineJets[i].rectTransform.sizeDelta=new Vector2(28f*(1+vacuum*.72f),length);
-            Pose(engineJets[i],nozzle-Vector2.up*length,active,0);
+            float requested=(i<4?154f:121f)*(.7f+.3f*thrust)*thrust*pulse;
+            float width=28f*(1+vacuum*.72f);
+            float length=ClippedExhaustLength(nozzle.x,nozzle.y,width,requested);
+            if(active) impingement=Mathf.Max(impingement,thrust*Mathf.Clamp01((requested-length)/42f));
+            engineJets[i].rectTransform.sizeDelta=new Vector2(width,length);
+            Pose(engineJets[i],nozzle-Vector2.up*length,active && length>.02f,0);
             var surface=jetSurfaces[i];
             if(surface!=null)
             {
@@ -252,9 +271,19 @@ public sealed partial class MoonRushConstruction
             }
         }
 
+        for(int i=0;i<exhaustWash.Length;i++)
+        {
+            float side=i==0?-1f:1f;
+            var wash=exhaustWash[i];
+            wash.uvRect=i==0?new Rect(1,0,-1,1):new Rect(0,0,1,1);
+            Pose(wash,new Vector2(LaunchCenter+side*60f,PadSurface),impingement>.01f,0);
+            wash.rectTransform.localScale=new Vector3(.55f+impingement*.52f,.7f+impingement*.26f,1f);
+            wash.color=new Color(1f,.47f,.15f,impingement*.62f);
+        }
+
         float deluge=countdown?Ease(0,1,3.9f,6.8f,delivery.Elapsed):launching?1-Ease(0,1,.2f,3.6f,seconds):0;
-        Pose(waterWest,new Vector2(658,132),deluge>.001f,-8);
-        Pose(waterEast,new Vector2(839,132),deluge>.001f,8);
+        Pose(waterWest,new Vector2(658,PadSurface),deluge>.001f,0);
+        Pose(waterEast,new Vector2(839,PadSurface),deluge>.001f,0);
         waterWest.color=waterEast.color=new Color(.74f,.86f,1f,.57f*deluge);
         AnimateGroundOperations(stage,now);
         float smokeClock=stage>=LunarDelivery.Stage.Transit
@@ -279,13 +308,14 @@ public sealed partial class MoonRushConstruction
             float age=Mathf.Max(0f,elapsed-.30f);
             float drift=Mathf.Sqrt(age)*((i%2==0?-1f:1f)*(24f+i%7*5f));
             float rise=(i%4==0?78f:23f+i%4*5f)*Ease(0,1,1.1f,9f,age);
-            float ground=129f+(i%3)*5f;
-            Pose(smoke,new Vector2(LaunchFoot.x+CoreNozzles[i%4]+drift,
-                Mathf.Lerp(LaunchFoot.y-9f,ground,descent)+rise),true,0);
+            float x=LaunchFoot.x+CoreNozzles[i%4]+drift;
+            float spread=.33f+Mathf.Sqrt(age)*.44f;
+            float clearEdge=PadRight-LaunchCenter+55f*spread*1.37f;
+            float floor=Ease(PadSurface,RoadSurface,clearEdge,clearEdge+42f,Mathf.Abs(x-LaunchCenter));
+            Pose(smoke,new Vector2(x,floor+(1f-descent)*7f+rise),true,0);
             float body=Ease(0,1,.06f,.6f,elapsed)*(1f-Ease(0,1,1.2f,lifetime,elapsed));
             float tint=.63f+i%6*.058f;
             smoke.color=new Color(tint,tint,tint,body*(i%5==0?.69f:.46f));
-            float spread=.33f+Mathf.Sqrt(age)*.44f;
             smoke.rectTransform.localScale=new Vector3(spread*1.37f,spread*.77f,1f);
         }
     }
@@ -434,8 +464,10 @@ public sealed partial class MoonRushConstruction
         cargoTruck.uvRect=move.ReturnTrip?new Rect(1,0,-1,1):new Rect(0,0,1,1);
         Pose(forklift,new Vector2(move.ForkX,RoadSurface),true,0);
         SetForks(move.ForkX,move.ForkReach,move.ForkHeight,true);
-        Pose(cargoTrolley,move.Trolley-Vector2.up*4.4f,cargo && bridge>.99f,0);
-        Pose(liftCrate,move.Crate,cargo && !move.Shipped,0);
+        var approachOrigin=new Vector2(HatchLip,0f);
+        Pose(cargoTrolley,move.Trolley-Vector2.up*4.4f-approachOrigin,cargo && bridge>.99f,0);
+        Pose(hatchApproachCrate,move.Crate-approachOrigin,cargo && move.Support==CargoSupport.Trolley,0);
+        Pose(liftCrate,move.Crate,cargo && move.Support!=CargoSupport.Trolley && !move.Shipped,0);
 
         bool servicing=loading && (phase==LunarDelivery.GroundPhase.Connect || phase==LunarDelivery.GroundPhase.Fuel ||
             phase==LunarDelivery.GroundPhase.Checks || evacuation && progress<.38f);
@@ -579,6 +611,16 @@ public sealed partial class MoonRushConstruction
         float column=(Mathf.FloorToInt(time*7.5f)%4)*.25f;
         return reverse?new Rect(column+.25f,0,-.25f,1):new Rect(column,0,.25f,1);
     }
+
+    internal static float ExhaustSurface(float x,float width)
+    {
+        float left=x-width*.5f, right=x+width*.5f;
+        if(left>=TrenchLeft && right<=TrenchRight) return TrenchSurface;
+        return right>=PadLeft && left<=PadRight?PadSurface:RoadSurface;
+    }
+
+    internal static float ClippedExhaustLength(float x,float nozzleY,float width,float requested) =>
+        Mathf.Clamp(nozzleY-ExhaustSurface(x,width),0f,requested);
 
     internal static float LaunchHeight(float seconds)
     {

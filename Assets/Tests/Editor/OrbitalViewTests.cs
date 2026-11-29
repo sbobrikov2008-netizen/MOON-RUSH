@@ -121,4 +121,29 @@ public sealed class OrbitalViewTests
             Assert.That(separated,Is.True);
         }
     }
+
+    [Test]
+    public void ExhaustStartsInTheTrenchClipsAgainstItsShouldersAndRegainsFullLength()
+    {
+        var sample=ViewMath("ClippedExhaustLength");
+        float Length(float x,float y,float width,float intended) =>
+            (float)sample.Invoke(null,new object[]{x,y,width,intended});
+        Assert.That(Length(744f,169f,28f,154f),Is.EqualTo(22f).Within(.001f));
+        Assert.That(Length(778f,174f,28f,121f),Is.EqualTo(3f).Within(.001f));
+        Assert.That(Length(795f,169f,28f,154f),Is.Zero);
+        Assert.That(Length(744f,350f,28f,154f),Is.EqualTo(154f));
+        Assert.That(Length(910f,130f,28f,154f),Is.EqualTo(26f).Within(.001f));
+
+        var height=ViewMath("LaunchHeight");
+        var surface=ViewMath("ExhaustSurface");
+        foreach(float x in new[]{710f,723.52f,735.68f,752.32f,763.84f,778f})
+            for(int i=0;i<=306;i++)
+            {
+                float lift=(float)height.Invoke(null,new object[]{i*.05f});
+                float nozzle=169f+lift, width=28f;
+                float length=Length(x,nozzle,width,154f);
+                float floor=(float)surface.Invoke(null,new object[]{x,width});
+                if(length>0f) Assert.That(nozzle-length,Is.GreaterThanOrEqualTo(floor-.001f));
+            }
+    }
 }
