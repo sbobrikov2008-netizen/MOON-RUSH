@@ -273,6 +273,8 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
             instance.name = selection.title;
             var state = instance.AddComponent<BuildingInstance>();
             state.Initialize(selection, BuildingStatus.Built);
+            state.RequiredWorkers=CrewRequirement(selection.kind).count;
+            state.StaffEfficiency=state.RequiredWorkers>0?0f:1f;
             placed.Add(state);
             delivery.UseModule(selection.kind);
             AddPortCaps(state);
