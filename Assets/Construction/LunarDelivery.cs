@@ -4,8 +4,13 @@ using System.Text;
 
 internal sealed class LunarDelivery
 {
-    internal const float CountdownDuration=8f, LaunchDuration=14f;
-    internal const float BoostersRelease=11.7f;
+    internal const float CountdownDuration=8f, LaunchDuration=15.3f;
+    internal const float BoostersRelease=11.7f, HoldDownRelease=1.15f;
+    internal const float EvacuationHold=4.9f, GroundShelterTime=6.45f;
+    internal float GroundClock { get; private set; }
+    internal float GroundRecoveryClock { get; private set; }
+    internal bool CountdownHeld => State==Stage.Countdown && Elapsed>=EvacuationHold &&
+        GroundClock<GroundShelterTime;
     internal enum Stage { Planning, Loading, Ready, Countdown, Launch, Transit, Holding, Landing, Unloading, Departure }
     internal const float CargoCycleSeconds=10f;
     internal enum GroundPhase { Cargo, Boarding, Connect, Fuel, Checks, Evacuate, Complete }
@@ -130,11 +135,22 @@ internal sealed class LunarDelivery
 
     internal void Tick(float dt)
     {
+        if(State==Stage.Countdown)
+        {
+            // The evacuation clock keeps running while the launch clock is stopped.
+            float clearTime=Math.Max(0f,GroundShelterTime-GroundClock);
+            float beforeClear=Math.Min(dt,clearTime);
+            GroundClock+=dt;
+            Elapsed=(beforeClear>0f?Math.Min(EvacuationHold,Elapsed+beforeClear):Elapsed)+(dt-beforeClear);
+            if(Elapsed>=CountdownDuration) Enter(Stage.Launch);
+            return;
+        }
+        if(State>=Stage.Transit)
+            GroundRecoveryClock=Math.Min(20f,GroundRecoveryClock+dt);
         Elapsed+=dt;
         switch(State)
         {
             case Stage.Loading: if(Elapsed>=LoadingTime && FuelFraction>=1f) Enter(Stage.Ready); break;
-            case Stage.Countdown: if(Elapsed>=CountdownDuration) Enter(Stage.Launch); break;
             case Stage.Launch: if(Elapsed>=LaunchDuration) Enter(Stage.Transit); break;
             case Stage.Transit: if(Elapsed>=Journey) Enter(Stage.Holding); break;
         }
@@ -169,7 +185,13 @@ internal sealed class LunarDelivery
         Enter(Stage.Planning);
     }
 
-    void Enter(Stage state) { State=state; Elapsed=0f; }
+    void Enter(Stage state)
+    {
+        State=state;
+        Elapsed=0f;
+        if(state==Stage.Countdown) GroundClock=GroundRecoveryClock=0f;
+        if(state==Stage.Transit) GroundRecoveryClock=0f;
+    }
 
     internal string Manifest()
     {

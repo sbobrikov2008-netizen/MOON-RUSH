@@ -25,11 +25,12 @@ internal sealed partial class LunarColonyOperations
         internal LunarDelivery.Cargo Cargo;
         internal Transform Crate, Cart;
         internal int Leg;
-        internal float Retry, DropSince;
+        internal float Retry, DropSince, LastWalk;
+        internal Vector3 LastWalkPosition;
         internal Vector3 DropFrom, DropScale;
         internal void Reset()
         {
-            Worker=null; Cargo=null; Crate=null; Leg=0; DropSince=0f;
+            Worker=null; Cargo=null; Crate=null; Leg=0; DropSince=0f; LastWalk=0f;
         }
     }
     readonly Transfer[] transfers={new Transfer(),new Transfer()};
@@ -145,13 +146,19 @@ internal sealed partial class LunarColonyOperations
             if(nearest==null) return;
             transfer.Worker=nearest;
             transfer.Cargo=item;
+            if(nearest.Arrival!=null) FinishArrivalDuty(nearest,nearest.Arrival,Time.time);
             nearest.Route.Clear();
             nearest.HasDestination=false;
             nearest.HasWork=false;
             nearest.Speed=0f;
-            if(nearest.Passenger!=null && nearest.Passenger.Flight==delivery.Flight)
+            transfer.LastWalk=Time.time;
+            transfer.LastWalkPosition=nearest.Model.Root.position;
+            if(nearest.Arrival!=null && launchPad.transform.InverseTransformPoint(nearest.Model.Root.position).sqrMagnitude<18f*18f)
             {
                 transfer.Leg=1;
+                Vector3 start=launchPad.transform.InverseTransformPoint(nearest.Model.Root.position);
+                nearest.Route.Enqueue(Local(launchPad,-16.4f,.54f,start.z));
+                nearest.Route.Enqueue(Local(launchPad,-13.4f,.54f,10.8f+lane));
                 nearest.Route.Enqueue(Local(launchPad,-7.5f,.52f,11.65f+lane*1.55f));
                 nearest.Route.Enqueue(Local(launchPad,x,.52f,11.65f+lane*1.55f));
                 nearest.Route.Enqueue(Local(launchPad,x,.52f,9.40f));
@@ -185,7 +192,17 @@ internal sealed partial class LunarColonyOperations
                 if(WalkCargoDeck(transfer)) return;
                 if(liftOwner!=null)
                 {
-                    if(liftOwner!=transfer || liftClock<4.55f) return;
+                    if(liftOwner!=transfer || liftClock<4.55f)
+                    {
+                        if(liftOwner==transfer)
+                        {
+                            worker.HasWork=true;
+                            worker.Task=1;
+                            Animate(worker,0f,true,false);
+                        }
+                        return;
+                    }
+                    worker.HasWork=false;
                     LoadWorkerHands(transfer);
                     liftOwner=null;
                 }
@@ -203,8 +220,7 @@ internal sealed partial class LunarColonyOperations
                 worker.Route.Enqueue(Local(launchPad,x,.63f,17.8f));
                 QueuePadRamp(worker,x,true);
                 worker.Route.Enqueue(apron);
-                Vector3 approach=Vector3.ProjectOnPlane(spot-apron,Vector3.up).normalized;
-                worker.Route.Enqueue(Grounded(spot-approach*.85f));
+                QueueStorageApproach(worker,spot,apron,true);
                 transfer.Leg=2;
                 return;
             case 2:
@@ -234,10 +250,15 @@ internal sealed partial class LunarColonyOperations
                 transfer.Crate=null;
                 if(transfer.Cart!=null) transfer.Cart.gameObject.SetActive(false);
                 delivery.Deposit(item);
+                if(worker.Arrival!=null)
+                {
+                    worker.Arrival.HasVisitedTerrain=true;
+                    worker.Arrival.LeavingApron=false;
+                }
                 transfer.Cargo=delivery.NextCargo(transfers[0].Cargo,transfers[1].Cargo);
                 if(transfer.Cargo!=null)
                 {
-                    worker.Route.Enqueue(apron);
+                    QueueStorageApproach(worker,spot,apron,false);
                     QueuePadRamp(worker,x,false);
                     worker.Route.Enqueue(Local(launchPad,x,.52f,13f));
                     worker.Route.Enqueue(Local(launchPad,x,.52f,9.40f));
@@ -325,6 +346,32 @@ internal sealed partial class LunarColonyOperations
         worker.OnRamp=true;
         Step(worker,transfer.Crate!=null?(HeavyContainer(transfer.Cargo)?.62f:.74f):1.02f,true,false);
         worker.OnRamp=false;
+        Vector3 current=worker.Model.Root.position;
+        if((current-transfer.LastWalkPosition).sqrMagnitude>.09f)
+        {
+            transfer.LastWalkPosition=current;
+            transfer.LastWalk=Time.time;
+        }
+        if(worker.Route.Count is >0 and <38 && Time.time-transfer.LastWalk>1.65f)
+        {
+            transfer.LastWalk=Time.time;
+            Vector3 to=PressureCorridor.Horizontal(worker.Route.Peek()-current);
+            Vector3 lateral=Vector3.Cross(Vector3.up,to);
+            for(int side=-1;side<=1;side+=2)
+            {
+                Vector3 option=current+lateral*(side*1.35f)+to*.18f;
+                var local=launchPad.transform.InverseTransformPoint(option);
+                bool onDeck=local.x*local.x+local.z*local.z<18.5f*18.5f;
+                option.y=onDeck?current.y:Ground(option);
+                if(!CanAdvance(worker,current,option,false,true) ||
+                    !IsOutsideClear(option,to,false,launchPad)) continue;
+                Vector3[] pending=worker.Route.ToArray();
+                worker.Route.Clear();
+                worker.Route.Enqueue(option);
+                foreach(Vector3 waypoint in pending) worker.Route.Enqueue(waypoint);
+                break;
+            }
+        }
         if(transfer.Crate!=null)
             for(int i=2;i<4;i++)
             {
@@ -332,6 +379,25 @@ internal sealed partial class LunarColonyOperations
                 worker.Model.Secondary[i].localRotation=Quaternion.Euler(-64,0,0);
             }
         return true;
+    }
+
+    void QueueStorageApproach(Agent worker,Vector3 spot,Vector3 apron,bool inbound)
+    {
+        Vector3 local=launchPad.transform.InverseTransformPoint(spot);
+        float aisle=Mathf.Sign(local.x)*(Mathf.Abs(local.x)<10.5f?8.35f:12.70f);
+        float apronZ=launchPad.transform.InverseTransformPoint(apron).z;
+        Vector3 corner=Grounded(Local(launchPad,aisle,0,apronZ));
+        Vector3 workingPoint=Grounded(Local(launchPad,aisle,0,local.z));
+        if(inbound)
+        {
+            worker.Route.Enqueue(corner);
+            worker.Route.Enqueue(workingPoint);
+        }
+        else
+        {
+            worker.Route.Enqueue(corner);
+            worker.Route.Enqueue(apron);
+        }
     }
 
     Vector3 ShippingPosition(int lane)

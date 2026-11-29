@@ -32,4 +32,17 @@ public sealed class OrbitalViewTests
         Assert.That(Height(.3f),Is.Zero);
         Assert.That(Height(4f)-Height(3f),Is.GreaterThan(Height(3f)-Height(2f)));
     }
+
+    [Test]
+    public void CameraStopsFollowingBeforeTheCarrierAndExhaustLeaveTheFrame()
+    {
+        var altitude=ViewMath("AscentCameraAltitude");
+        var tail=ViewMath("LaunchTailOnScreen");
+        float Sample(MethodInfo method,float t)=>(float)method.Invoke(null,new object[]{t});
+        Assert.That(Sample(altitude,1.15f),Is.LessThan(15f));
+        Assert.That(Sample(altitude,7f),Is.GreaterThan(Sample(altitude,4f)));
+        Assert.That(Sample(altitude,14f),Is.EqualTo(Sample(altitude,11f)).Within(.001f));
+        Assert.That(Sample(tail,13f),Is.LessThan(810f));
+        Assert.That(Sample(tail,15.3f),Is.GreaterThan(810f));
+    }
 }

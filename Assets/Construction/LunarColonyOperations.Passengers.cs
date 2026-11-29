@@ -18,13 +18,214 @@ internal sealed partial class LunarColonyOperations
         return true;
     }
 
-    static string ArrivalAssignment(Agent agent) =>
-        ((agent.Passenger.Seat-1)%3) switch
+    enum ArrivalTask { InspectPad, SurveyStorage, CheckGear, CheckEquipment, CollectSample, SurveyTerrain }
+
+    sealed class ArrivalDuty
+    {
+        internal readonly Queue<ArrivalTask> Tasks=new Queue<ArrivalTask>(6);
+        internal BuildingInstance Pad;
+        internal Vector3 Anchor, Target, LastPosition;
+        internal ArrivalTask Current;
+        internal float NextPlan, Until, ProgressAt, BestDistance, LastApproach;
+        internal bool Assigned, Working, OnApron, LeavingApron, HasVisitedTerrain;
+        internal int Visit, FailedPlans;
+    }
+
+    string ArrivalActivity(Agent agent)
+    {
+        if(agent.Disembarking) return "Спускается с борта";
+        foreach(var transfer in transfers)
         {
-            0=>"Проверяет грузовой люк",
-            1=>"Готовит зону разгрузки",
-            _=>"Осматривает оборудование корабля"
+            if(transfer.Worker!=agent) continue;
+            return transfer.Leg==2?"Переносит контейнер к месту хранения":
+                liftOwner==transfer?"Управляет грузовым подъёмником":"Идёт к грузовому люку";
+        }
+        if(agent.CarryingSample) return "Несёт образец в пункт приёма";
+        var duty=agent.Arrival;
+        if(duty==null || !duty.Assigned) return "Выбирает рабочий участок";
+        string label=duty.Current switch
+        {
+            ArrivalTask.InspectPad=>"Осматривает посадочную площадку",
+            ArrivalTask.SurveyStorage=>"Проверяет грунт в зоне разгрузки",
+            ArrivalTask.CheckGear=>"Проверяет посадочные опоры",
+            ArrivalTask.CheckEquipment=>"Осматривает оборудование",
+            ArrivalTask.CollectSample=>"Собирает лунный образец",
+            _=>"Исследует поверхность Луны"
         };
+        return duty.Working?label:"Идёт к рабочему участку";
+    }
+
+    void TickArrivalDuties()
+    {
+        foreach(var agent in arrivedCrew)
+        {
+            if(agent.Disembarking || WorkingCargo(agent)) continue;
+            var duty=agent.Arrival;
+            if(duty==null) continue;
+            float now=Time.time;
+            Vector3 position=agent.Model.Root.position;
+
+            if(agent.CarryingSample)
+            {
+                if(agent.Route.Count>0) Step(agent,.92f,true,false);
+                else if(now>=agent.Next && planFrame!=Time.frameCount)
+                {
+                    planFrame=Time.frameCount;
+                    RouteSampleDelivery(agent,agent.Passenger.Seat,false);
+                }
+                if(!agent.CarryingSample || now>duty.Until+45f)
+                {
+                    agent.CarryingSample=agent.HasDestination=false;
+                    FinishArrivalDuty(agent,duty,now);
+                }
+                continue;
+            }
+
+            if(!duty.Assigned)
+            {
+                if(now<duty.NextPlan) continue;
+                AssignArrivalDuty(agent,duty,now);
+            }
+            else if(duty.Working)
+            {
+                if(now>=duty.Until)
+                {
+                    if(duty.Current==ArrivalTask.CollectSample && agent.Sample!=null &&
+                        agent.Sample.gameObject.activeSelf)
+                    {
+                        agent.CarryingSample=true;
+                        agent.SampleSite=position;
+                        agent.HasDestination=false;
+                        agent.Next=now;
+                        agent.HasWork=false;
+                        continue;
+                    }
+                    FinishArrivalDuty(agent,duty,now);
+                    continue;
+                }
+                agent.HasWork=true;
+                if(duty.Current==ArrivalTask.CollectSample)
+                {
+                    if(agent.Sample==null) agent.Sample=models.Sample(agent.Model.Tool);
+                    agent.Sample.gameObject.SetActive(now>=duty.Until-1.15f);
+                }
+                Animate(agent,0,true,false);
+                continue;
+            }
+
+            if(!duty.OnApron)
+            {
+                float remaining=(duty.Target-position).magnitude;
+                if(remaining<duty.BestDistance-.6f)
+                {
+                    duty.BestDistance=remaining;
+                    duty.LastApproach=now;
+                }
+                else if(now-duty.LastApproach>17f)
+                {
+                    FinishArrivalDuty(agent,duty,now);
+                    continue;
+                }
+            }
+            if(agent.Route.Count>0)
+            {
+                agent.OnRamp=duty.OnApron;
+                Step(agent,.99f,true,false);
+                agent.OnRamp=false;
+                if(agent.Route.Count==0 && duty.LeavingApron)
+                {
+                    duty.OnApron=duty.LeavingApron=false;
+                    duty.HasVisitedTerrain=true;
+                    duty.LastApproach=now;
+                }
+                if((position-duty.LastPosition).sqrMagnitude>.09f)
+                {
+                    duty.LastPosition=position;
+                    duty.ProgressAt=now;
+                }
+                if(now-duty.ProgressAt>3f)
+                    FinishArrivalDuty(agent,duty,now);
+                continue;
+            }
+
+            if((duty.Target-position).sqrMagnitude<.40f)
+            {
+                duty.Working=true;
+                duty.Until=now+2.8f+(agent.Passenger.Seat%3)*.45f;
+                agent.Task=duty.Current==ArrivalTask.CollectSample || duty.Current==ArrivalTask.SurveyStorage?0:
+                    duty.Current==ArrivalTask.CheckGear?1:2;
+                continue;
+            }
+            if(now<duty.NextPlan || planFrame==Time.frameCount) continue;
+            planFrame=Time.frameCount;
+            duty.NextPlan=now+.55f;
+            if(!FindStep(agent,duty.Target,false) && ++duty.FailedPlans>=3)
+                FinishArrivalDuty(agent,duty,now);
+        }
+    }
+
+    void AssignArrivalDuty(Agent agent,ArrivalDuty duty,float now)
+    {
+        if(duty.Tasks.Count==0)
+        {
+            duty.Tasks.Enqueue(ArrivalTask.SurveyTerrain);
+            duty.Tasks.Enqueue(ArrivalTask.CollectSample);
+            duty.Tasks.Enqueue(ArrivalTask.CheckEquipment);
+        }
+        duty.Current=duty.Tasks.Dequeue();
+        if(duty.Current==ArrivalTask.CheckGear &&
+            (duty.HasVisitedTerrain || duty.Pad!=launchPad || delivery.State!=LunarDelivery.Stage.Unloading))
+            duty.Current=ArrivalTask.SurveyTerrain;
+        duty.Assigned=true;
+        duty.OnApron=duty.LeavingApron=false;
+        duty.Visit++;
+        duty.FailedPlans=0;
+        duty.LastPosition=agent.Model.Root.position;
+        duty.ProgressAt=duty.LastApproach=now;
+        duty.BestDistance=float.PositiveInfinity;
+        duty.NextPlan=now;
+        bool deckTask=duty.Current==ArrivalTask.InspectPad || duty.Current==ArrivalTask.CheckGear ||
+            duty.Current==ArrivalTask.CheckEquipment && !duty.HasVisitedTerrain;
+        if(duty.Pad!=null && !duty.HasVisitedTerrain)
+        {
+            int seat=agent.Passenger.Seat-1;
+            float angle=(.17f+seat*.11f+(duty.Visit%4)*.025f);
+            var ring=new Vector3(-Mathf.Cos(angle),0,Mathf.Sin(angle));
+            float radius=duty.Current==ArrivalTask.CheckGear?13.5f:16.7f;
+            Vector3 deck=Local(duty.Pad,ring.x*radius,.55f,-ring.z*radius);
+            Vector3 local=duty.Pad.transform.InverseTransformPoint(agent.Model.Root.position);
+            if(local.x>-15.4f)
+                agent.Route.Enqueue(Local(duty.Pad,-16.6f,.55f,local.z));
+            duty.OnApron=true;
+            if(deckTask)
+            {
+                duty.Target=deck;
+                agent.Route.Enqueue(deck);
+                return;
+            }
+            duty.LeavingApron=true;
+            agent.Route.Enqueue(Local(duty.Pad,ring.x*18.8f,.53f,-ring.z*18.8f));
+            agent.Route.Enqueue(Grounded(Local(duty.Pad,ring.x*21.1f,0,-ring.z*21.1f)));
+        }
+
+        float heading=(agent.Passenger.Seat*57f+duty.Visit*137.5f)*Mathf.Deg2Rad;
+        var direction=new Vector3(Mathf.Cos(heading),0,Mathf.Sin(heading));
+        float range=(duty.Current==ArrivalTask.SurveyStorage?35f:24f)+(duty.Visit%4)*6f;
+        duty.Target=Grounded(duty.Anchor+direction*range);
+        if(duty.Pad!=null && duty.Current==ArrivalTask.SurveyStorage)
+            duty.Target=Grounded(Local(duty.Pad,-15f-(agent.Passenger.Seat%3)*1.6f,0,40f+agent.Passenger.Seat*.8f));
+        if(duty.Pad!=null && duty.Current==ArrivalTask.CheckEquipment)
+            duty.Target=Grounded(Local(duty.Pad,-17f-(agent.Passenger.Seat%3)*1.6f,0,-13f-agent.Passenger.Seat*.8f));
+    }
+
+    static void FinishArrivalDuty(Agent agent,ArrivalDuty duty,float now)
+    {
+        agent.Route.Clear();
+        agent.HasWork=false;
+        if(agent.Sample!=null) agent.Sample.gameObject.SetActive(false);
+        duty.Assigned=duty.Working=duty.OnApron=false;
+        duty.NextPlan=now+.20f+(agent.Passenger.Seat%3)*.12f;
+    }
 
     bool PrepareArrivalCrew(bool unloading)
     {
@@ -56,12 +257,6 @@ internal sealed partial class LunarColonyOperations
                 if(agent.Passenger.Flight==delivery.Flight)
                 {
                     cargoCrewReady=true;
-                    if(!WorkingCargo(agent))
-                    {
-                        agent.HasWork=true;
-                        agent.Task=agent.Passenger.Seat%3==2?0:2;
-                        Animate(agent,0,true,false);
-                    }
                 }
                 continue;
             }
@@ -72,6 +267,7 @@ internal sealed partial class LunarColonyOperations
             {
                 agent.Disembarking=false;
                 agent.OnRamp=false;
+                agent.Arrival.NextPlan=Time.time+.08f;
                 cargoCrewReady=true;
             }
         }
@@ -82,7 +278,8 @@ internal sealed partial class LunarColonyOperations
             var agent=new Agent
             {
                 Model=models.Person(transform,true,(passenger.Seat-1)%3), Passenger=passenger,
-                Disembarking=true, OnRamp=true
+                Disembarking=true, OnRamp=true,
+                Arrival=new ArrivalDuty { Pad=launchPad, Anchor=launchPad.transform.position }
             };
             agent.Model.Root.SetPositionAndRotation(rocket.root.TransformPoint(new Vector3(-1.68f,5.74f,0)),
                 launchPad.transform.rotation*Quaternion.Euler(0,-90,0));
@@ -93,6 +290,11 @@ internal sealed partial class LunarColonyOperations
                 agent.Route.Enqueue(rocket.root.TransformPoint(new Vector3(-2.68f-t*PassengerStairRun,5.74f*(1-t),0)));
             }
             int slot=passenger.Seat-1;
+            agent.Arrival.Tasks.Enqueue(slot%3==1?ArrivalTask.SurveyStorage:
+                slot%3==2?ArrivalTask.CheckEquipment:ArrivalTask.InspectPad);
+            agent.Arrival.Tasks.Enqueue(ArrivalTask.CheckGear);
+            agent.Arrival.Tasks.Enqueue(ArrivalTask.CollectSample);
+            agent.Arrival.Tasks.Enqueue(ArrivalTask.SurveyTerrain);
             float x=-15.3f+(slot%3)*1.46f;
             float z=2.6f+(slot/3)*1.68f;
             agent.Route.Enqueue(Local(launchPad,-12.1f,.52f,z));
@@ -136,7 +338,7 @@ internal sealed partial class LunarColonyOperations
 
     bool ChooseArrivalWorker(Agent candidate)
     {
-        if(candidate==null || candidate.OnRamp || candidate.Disembarking || WorkingCargo(candidate)) return false;
+        if(candidate==null || candidate.OnRamp || candidate.Disembarking || candidate.CarryingSample || WorkingCargo(candidate)) return false;
         return delivery.CrewManifest.Count==0 || candidate.Passenger!=null &&
             candidate.Passenger.Flight==delivery.Flight;
     }
@@ -147,8 +349,15 @@ internal sealed partial class LunarColonyOperations
         foreach(var person in arrivedCrew)
         {
             if(!person.Disembarking) continue;
-            person.Model.Root.position=Grounded(person.Model.Root.position);
+            var at=person.Model.Root.position;
+            var ground=Grounded(at+person.Model.Root.forward*2.1f);
             person.Route.Clear();
+            person.Route.Enqueue(ground);
+            person.Arrival.Target=ground;
+            person.Arrival.Current=ArrivalTask.SurveyTerrain;
+            person.Arrival.Assigned=person.Arrival.OnApron=person.Arrival.LeavingApron=true;
+            person.Arrival.LastPosition=at;
+            person.Arrival.ProgressAt=Time.time;
             person.OnRamp=false;
             person.Disembarking=false;
         }

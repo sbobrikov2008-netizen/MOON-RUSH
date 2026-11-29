@@ -300,6 +300,7 @@ public sealed partial class MoonRushConstruction
             LunarDelivery.Stage.Planning=>"Выберите груз и специалистов",
             LunarDelivery.Stage.Loading=>$"Загрузка · {delivery.Elapsed/delivery.LoadingTime:P0}",
             LunarDelivery.Stage.Ready=>"Груз на борту. Ракета готова к запуску",
+            LunarDelivery.Stage.Countdown when delivery.CountdownHeld=>"Отсчёт приостановлен · освобождение стартовой зоны",
             LunarDelivery.Stage.Countdown=>$"Старт через {Mathf.CeilToInt(LunarDelivery.CountdownDuration-delivery.Elapsed)} с",
             LunarDelivery.Stage.Launch=>"Старт с Земли",
             LunarDelivery.Stage.Transit=>$"Перелёт · {delivery.Progress:P0} · до Луны {Mathf.CeilToInt(delivery.Journey-delivery.Elapsed)} с",
@@ -337,6 +338,7 @@ public sealed partial class MoonRushConstruction
         {
             LunarDelivery.Stage.Planning=>"Ожидание подготовки",
             LunarDelivery.Stage.Ready=>"Готовность к запуску",
+            LunarDelivery.Stage.Countdown when delivery.CountdownHeld=>"Отсчёт приостановлен · освобождение стартовой зоны",
             LunarDelivery.Stage.Countdown=>$"Старт через {Mathf.CeilToInt(LunarDelivery.CountdownDuration-delivery.Elapsed)} с",
             LunarDelivery.Stage.Launch=>"Запуск ракеты",
             _=>"Запуск выполнен"

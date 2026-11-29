@@ -20,6 +20,7 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
         public Transform Sample;
         public LunarDelivery.Passenger Passenger;
         public bool Disembarking;
+        public ArrivalDuty Arrival;
         public bool CarryingSample;
         public Vector3 SampleSite;
         public int SampleApproach;
@@ -61,6 +62,7 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
     {
         if (terrain==null) return;
         TickRocket();
+        TickArrivalDuties();
         BuildingInstance habitat=Find(BuildingKind.Habitat);
         if (home!=habitat || TopologyChanged())
         {
@@ -770,6 +772,17 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
         if(!ClearGroup(rovers,true) || !ClearGroup(suited,false)) return false;
         foreach(var other in arrivedCrew)
             if(!ClearAgent(other,false)) return false;
+        foreach(var freight in deliveredCargo)
+        {
+            if(freight.Root==null) continue;
+            Vector3 basePoint=freight.Root.position;
+            if(Mathf.Abs(basePoint.y-to.y)>1.75f) continue;
+            float margin=(rover?RoverClearance:PersonClearance)+.73f;
+            Vector3 fromOffset=Vector3.ProjectOnPlane(from-basePoint,Vector3.up);
+            Vector3 toOffset=Vector3.ProjectOnPlane(to-basePoint,Vector3.up);
+            if(toOffset.sqrMagnitude<margin*margin && toOffset.sqrMagnitude<fromOffset.sqrMagnitude)
+                return false;
+        }
         return true;
 
         bool ClearGroup(Agent[] group,bool vehicles)
@@ -1138,9 +1151,7 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
         bool inside=card.Kind==ExpeditionObject.Crew;
         Agent actor=card.Kind==ExpeditionObject.Arrival?arrivedCrew[card.Index]:(rover?rovers:inside?people:suited)[card.Index];
         if(card.Kind==ExpeditionObject.Arrival)
-            return actor.Disembarking?"Спускается с борта":WorkingCargo(actor)?"Разгружает корабль":
-                delivery.State==LunarDelivery.Stage.Unloading && actor.Passenger.Flight==delivery.Flight?
-                ArrivalAssignment(actor):"Прибыл на лунную базу";
+            return ArrivalActivity(actor);
         if(actor==null) return string.Empty;
         string location;
         if(inside) location=InteriorLocation(actor);
