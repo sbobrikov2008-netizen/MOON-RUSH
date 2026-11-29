@@ -9,6 +9,7 @@ public sealed partial class MoonRushConstruction
     const int TransferSegments=96;
     static readonly Vector2 EarthCenter=new Vector2(720f,403f);
     static readonly Color PastTransfer=new Color(.28f,.53f,.61f,.58f);
+    readonly System.Collections.Generic.List<RectTransform> orbitLabels=new System.Collections.Generic.List<RectTransform>();
     readonly RectTransform[] routeSegments=new RectTransform[TransferSegments];
     readonly Image[] routeInk=new Image[TransferSegments];
     RectTransform orbitalWorld, moonObject, tracker, routeLayer;
@@ -24,9 +25,9 @@ public sealed partial class MoonRushConstruction
         Fill(orbitView,new Color32(3,7,15,255));
         FlightBackdrop(orbitView,"Distant stars","Stars");
         orbitalWorld=Stretch("Earth–Moon system",orbitView,0,0,0,0);
-        var orbit=Rect("Smooth lunar orbit",orbitalWorld,Vector2.zero,Middle,EarthCenter,
+        lunarOrbit=Rect("Smooth lunar orbit",orbitalWorld,Vector2.zero,Middle,EarthCenter,
             new Vector2((OrbitRadiusX+4f)*2f,(OrbitRadiusY+4f)*2f));
-        Picture(orbit,PortTexture("OrbitEllipse"));
+        Picture(lunarOrbit,PortTexture("OrbitEllipse"));
         routeLayer=Stretch("Rendezvous track",orbitalWorld,0,0,0,0);
         for(int i=0;i<TransferSegments;i++)
         {
@@ -35,27 +36,33 @@ public sealed partial class MoonRushConstruction
         }
 
         var shader=Resources.Load<Shader>("Sideport/OrbitalGlobe");
-        Globe("Земля","EarthAlbedo",EarthCenter,EarthDiameter,shader,()=>ShowTravel(2),out earthSurface);
-        moonObject=Globe("Луна","MoonAlbedo",MoonPosition(Time.time),MoonDiameter,shader,()=>ShowTravel(0),out moonSurface);
+        orbitalShader=shader;
+        Globe("Земля","EarthAlbedo",EarthCenter,EarthDiameter,shader,()=>SelectPlanet(planets[3]),out earthSurface);
+        moonObject=Globe("Луна","MoonAlbedo",MoonPosition(Time.time),MoonDiameter,shader,()=>SelectPlanet(moonCatalog),out moonSurface);
         tracker=Rect("Flight marker",orbitalWorld,Vector2.zero,Middle,Vector2.zero,new Vector2(51,51));
         MakeButton(tracker,Color.clear,ShowManifest);
         Thumbnail(Stretch("Transport icon",tracker,12,7,12,7),PortTexture("TransferVehicle"));
-        TravelButton(orbitView,"Вся система",31,92,170,39,()=>
+        TravelButton(orbitView,"Солнечная система",31,92,216,39,()=>SetSolarView(true));
+        TravelButton(orbitView,"Земля — Луна",258,92,186,39,()=>SetSolarView(false));
+        TravelButton(orbitView,"Следить за рейсом",455,92,198,39,()=>
         {
-            trackVehicle=false; orbitPanGoal=Vector2.zero; orbitZoomGoal=1;
+            if(!ShowsTransfer(delivery.State))
+            {
+                if(delivery.State>=LunarDelivery.Stage.Holding) ShowManifest();
+                return;
+            }
+            SetSolarView(false);
+            trackVehicle=true;
+            orbitZoomGoal=1.45f;
         });
-        TravelButton(orbitView,"Следить за рейсом",212,92,198,39,()=>
-        {
-            trackVehicle=ShowsTransfer(delivery.State);
-            if(trackVehicle) orbitZoomGoal=1.45f;
-        });
+        BuildPlanetCard();
         TravelLabel(orbitView,"Колесо — масштаб   ·   Стрелки или перетаскивание правой кнопкой — обзор",33,43,930,29,15,Muted);
     }
 
     RectTransform Globe(string title,string resource,Vector2 center,float diameter,Shader shader,
-        System.Action visit,out Material surface)
+        System.Action visit,out Material surface,RectTransform parent=null)
     {
-        var body=Rect(title,orbitalWorld,Vector2.zero,Middle,center,Vector2.one*diameter);
+        var body=Rect(title,parent!=null?parent:orbitalWorld,Vector2.zero,Middle,center,Vector2.one*diameter);
         var globe=Picture(Stretch(title+" sphere",body,0,0,0,0),PortTexture(resource));
         surface=null;
         if(shader!=null && shader.isSupported)
@@ -79,6 +86,7 @@ public sealed partial class MoonRushConstruction
         var label=Label(Rect(title+" label",body,Bottom,new Vector2(.5f,1f),new Vector2(0,-5),new Vector2(diameter,31)),
             title,21,Light,TMPro.FontStyles.Bold);
         label.alignment=TMPro.TextAlignmentOptions.Center;
+        orbitLabels.Add(label.rectTransform);
         return body;
     }
 
@@ -121,6 +129,9 @@ public sealed partial class MoonRushConstruction
         float time=Time.time;
         var moon=MoonPosition(time);
         moonObject.anchoredPosition=moon;
+        var earthLight=-planets[3].Position(time);
+        SetSunlight(earthSurface,earthLight);
+        SetSunlight(moonSurface,earthLight+EarthCenter-moon);
         if(earthSurface!=null) earthSurface.SetFloat("_Spin",Mathf.Repeat(time*EarthRotation,1f));
         if(moonSurface!=null) moonSurface.SetFloat("_Spin",Mathf.Repeat(time*LunarOrbitSpeed/(2f*Mathf.PI),1f));
         bool active=ShowsTransfer(delivery.State) && rendezvousFlight==delivery.Number;
@@ -151,6 +162,8 @@ public sealed partial class MoonRushConstruction
             for(int i=0;i<routeInk.Length;i++)
             {
                 Color tone=(i+.5f)/TransferSegments<=progress?PastTransfer:Accent;
+                bool flown=(i+.5f)/TransferSegments<=progress;
+                routeInk[i].enabled=flown || i%4<2;
                 if(routeInk[i].color!=tone) routeInk[i].color=tone;
             }
         }
@@ -159,15 +172,29 @@ public sealed partial class MoonRushConstruction
         {
             if(Input.GetMouseButton(1) || Input.GetMouseButton(2) || Input.GetKey(KeyCode.LeftArrow) ||
                 Input.GetKey(KeyCode.RightArrow) || Input.GetKey(KeyCode.UpArrow) || Input.GetKey(KeyCode.DownArrow))
+            {
                 trackVehicle=false;
-            NavigateTravel(ref orbitPanGoal,ref orbitZoomGoal,.68f,3.5f,new Vector2(1180f,650f),true);
+                solarOverview=false;
+                focusedPlanet=null;
+            }
+            float previous=orbitZoomGoal;
+            NavigateTravel(ref orbitPanGoal,ref orbitZoomGoal,.118f,3.5f,new Vector2(6600f,4050f),true);
+            if(previous>=.44f && orbitZoomGoal<.44f && focusedPlanet==null) solarOverview=true;
         }
+        if(solarOverview && orbitZoomGoal>.60f)
+        {
+            solarOverview=false;
+            orbitPanGoal=Vector2.zero;
+        }
+        AnimateSolarSystem(time);
         if(trackVehicle && active) orbitPanGoal=(new Vector2(720,405)-tracker.anchoredPosition)*orbitZoomGoal;
         if(!active) trackVehicle=false;
         float blend=1f-Mathf.Exp(-7f*Time.unscaledDeltaTime);
         orbitZoom=Mathf.Lerp(orbitZoom,orbitZoomGoal,blend);
         orbitPan=Vector2.Lerp(orbitPan,orbitPanGoal,blend);
         orbitalWorld.localScale=Vector3.one*orbitZoom;
+        float labelScale=Mathf.Max(1f,.45f/orbitZoom);
+        foreach(var label in orbitLabels) label.localScale=Vector3.one*labelScale;
         orbitalWorld.anchoredPosition=orbitPan;
     }
 }

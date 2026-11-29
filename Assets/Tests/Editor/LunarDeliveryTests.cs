@@ -40,8 +40,8 @@ public sealed class LunarDeliveryTests
         Call("Tick",duration-16f);
         Assert.That(Value("FuelFraction"),Is.EqualTo(1f));
         Call("Launch");
-        Call("Tick",4f);
-        Call("Tick",10f);
+        Call("Tick",8f);
+        Call("Tick",27f);
         Call("Tick",2f);
         Assert.That(Stage(),Is.EqualTo("Holding"));
         Assert.That(Call("Manifest").ToString(),Does.Contain("Полевое оборудование × 1"));
@@ -56,5 +56,30 @@ public sealed class LunarDeliveryTests
         Assert.That(Stage(),Is.EqualTo("Departure"));
         Call("Complete");
         Assert.That(Stage(),Is.EqualTo("Planning"));
+    }
+    [Test]
+    public void PassengerIdentitiesAreAssignedOncePerSeat()
+    {
+        const BindingFlags instance=BindingFlags.Instance|BindingFlags.NonPublic;
+        var missionType=Assembly.Load("Assembly-CSharp").GetType("LunarDelivery",true);
+        var payloadType=missionType.GetNestedType("Cargo",BindingFlags.NonPublic);
+        var categories=missionType.GetNestedType("Category",BindingFlags.NonPublic);
+        var mission=Activator.CreateInstance(missionType,true);
+        var slot=Activator.CreateInstance(payloadType,true);
+        payloadType.GetField("Name",instance).SetValue(slot,"Пилот");
+        payloadType.GetField("Kilograms",instance).SetValue(slot,160);
+        payloadType.GetField("Kind",instance).SetValue(slot,Enum.Parse(categories,"Crew"));
+        ((IList)missionType.GetField("Items",instance).GetValue(mission)).Add(slot);
+        var adjust=missionType.GetMethod("Adjust",instance);
+        Assert.That(adjust.Invoke(mission,new object[]{slot,1}),Is.True);
+        Assert.That(adjust.Invoke(mission,new object[]{slot,1}),Is.True);
+        Assert.That(missionType.GetMethod("Begin",instance).Invoke(mission,null),Is.True);
+        var manifest=(IList)missionType.GetField("CrewManifest",instance).GetValue(mission);
+        Assert.That(manifest.Count,Is.EqualTo(2));
+        var name=manifest[0].GetType().GetField("Name",instance);
+        Assert.That(name.GetValue(manifest[0]),Is.Not.EqualTo(name.GetValue(manifest[1])));
+        var first=manifest[0];
+        missionType.GetMethod("Tick",instance).Invoke(mission,new object[]{1f});
+        Assert.That(ReferenceEquals(manifest[0],first),Is.True);
     }
 }

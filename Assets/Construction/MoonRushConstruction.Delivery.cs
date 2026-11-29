@@ -11,7 +11,8 @@ public sealed partial class MoonRushConstruction
     [SerializeField, Min(1f)] float transitSeconds=26f;
     readonly LunarDelivery delivery=new LunarDelivery();
     RectTransform travelOverlay, travelFrame, orbitView, portView, manifestPanel, loadPanel;
-    TextMeshProUGUI banner, manifest, capacityLabel, launchLabel;
+    TextMeshProUGUI banner, manifest, capacityLabel, launchLabel, fuelGauge;
+    RectTransform fuelFill;
     RectTransform cargoMeter;
     Button launchControl, launchFromPad, followFlight;
     readonly List<(LunarDelivery.Cargo item,TextMeshProUGUI quantity,Button less,Button more)> cargoRows=
@@ -118,7 +119,7 @@ public sealed partial class MoonRushConstruction
             loadTabs[i]=TravelButton(loadPanel,tabs[i],22+i*169,505,160,39,()=>ShowLoadCategory(index));
             loadTabLabels[i]=loadTabs[i].GetComponentInChildren<TextMeshProUGUI>();
         }
-        var first=TravelScroll(loadPanel,16,124,16,138,out cargoScroll);
+        var first=TravelScroll(loadPanel,16,159,16,138,out cargoScroll);
         for(int tab=0;tab<loadPages.Length;tab++)
         {
             var panel=tab==0?first:Rect("Cargo page",cargoScroll.viewport,TopLeft,TopLeft,Vector2.zero,Vector2.zero);
@@ -145,6 +146,11 @@ public sealed partial class MoonRushConstruction
             }
             panel.sizeDelta=new Vector2(0f,y);
         }
+        fuelGauge=TravelLabel(loadPanel,"",20,153,516,28,15,Light);
+        var fuelTrack=Rect("Fuel readout",loadPanel,TopLeft,TopLeft,new Vector2(22,-462),new Vector2(506,5));
+        Fill(fuelTrack,HudTile).raycastTarget=false;
+        fuelFill=Rect("Fuel volume",fuelTrack,new Vector2(0,.5f),new Vector2(0,.5f),Vector2.zero,new Vector2(0,5));
+        Fill(fuelFill,Accent).raycastTarget=false;
         capacityLabel=TravelLabel(loadPanel,"",20,116,516,45,15,Light);
         var bar=Rect("Cargo capacity",loadPanel,TopLeft,TopLeft,new Vector2(22,-526),new Vector2(506,6));
         Fill(bar,HudTile);
@@ -233,6 +239,7 @@ public sealed partial class MoonRushConstruction
         portView.gameObject.SetActive(screen==2);
         loadPanel.gameObject.SetActive(false);
         manifestPanel.gameObject.SetActive(false);
+        planetCard.gameObject.SetActive(false);
         RefreshTravel();
         if(screen==1) AnimateOrbit();
         else AnimatePort();
@@ -268,6 +275,7 @@ public sealed partial class MoonRushConstruction
         if(Input.GetKeyDown(KeyCode.Escape))
         {
             if(manifestPanel.gameObject.activeSelf) manifestPanel.gameObject.SetActive(false);
+            else if(travelScreen==1 && planetCard.gameObject.activeSelf) planetCard.gameObject.SetActive(false);
             else if(travelScreen==2 && loadPanel.gameObject.activeSelf) loadPanel.gameObject.SetActive(false);
             else ShowTravel(travelScreen==2?1:0);
             return;
@@ -292,7 +300,7 @@ public sealed partial class MoonRushConstruction
             LunarDelivery.Stage.Planning=>"Выберите груз и специалистов",
             LunarDelivery.Stage.Loading=>$"Загрузка · {delivery.Elapsed/delivery.LoadingTime:P0}",
             LunarDelivery.Stage.Ready=>"Груз на борту. Ракета готова к запуску",
-            LunarDelivery.Stage.Countdown=>$"Старт через {Mathf.CeilToInt(4f-delivery.Elapsed)} с",
+            LunarDelivery.Stage.Countdown=>$"Старт через {Mathf.CeilToInt(LunarDelivery.CountdownDuration-delivery.Elapsed)} с",
             LunarDelivery.Stage.Launch=>"Старт с Земли",
             LunarDelivery.Stage.Transit=>$"Перелёт · {delivery.Progress:P0} · до Луны {Mathf.CeilToInt(delivery.Journey-delivery.Elapsed)} с",
             LunarDelivery.Stage.Holding=>"Ожидание свободной посадочной площадки",
@@ -329,7 +337,7 @@ public sealed partial class MoonRushConstruction
         {
             LunarDelivery.Stage.Planning=>"Ожидание подготовки",
             LunarDelivery.Stage.Ready=>"Готовность к запуску",
-            LunarDelivery.Stage.Countdown=>$"Старт через {Mathf.CeilToInt(4f-delivery.Elapsed)} с",
+            LunarDelivery.Stage.Countdown=>$"Старт через {Mathf.CeilToInt(LunarDelivery.CountdownDuration-delivery.Elapsed)} с",
             LunarDelivery.Stage.Launch=>"Запуск ракеты",
             _=>"Запуск выполнен"
         };
@@ -343,6 +351,8 @@ public sealed partial class MoonRushConstruction
         if(manifestPanel.gameObject.activeSelf) manifest.text=delivery.Manifest()+"\n\n"+DeliveryStatus();
         bool planning=delivery.State==LunarDelivery.Stage.Planning;
         int mass=delivery.Mass, passengers=delivery.Passengers;
+        fuelGauge.text=$"Топливо · {delivery.FuelFraction:P0}";
+        fuelFill.sizeDelta=new Vector2(506f*delivery.FuelFraction,5);
         capacityLabel.text=$"Груз {mass:N0} / {delivery.MassLimit:N0} кг · Осталось {delivery.MassLimit-mass:N0} кг\nПассажиры {passengers} / {delivery.SeatLimit}";
         cargoMeter.sizeDelta=new Vector2(506f*mass/delivery.MassLimit,6);
         foreach(var row in cargoRows)

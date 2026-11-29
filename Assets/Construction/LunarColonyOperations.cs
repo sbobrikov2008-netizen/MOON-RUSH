@@ -18,6 +18,8 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
         public readonly bool[] FootPlanted = new bool[2];
         public int Task, Attempts, StalledLegs;
         public Transform Sample;
+        public LunarDelivery.Passenger Passenger;
+        public bool Disembarking;
         public bool CarryingSample;
         public Vector3 SampleSite;
         public int SampleApproach;
@@ -33,7 +35,7 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
     readonly List<PressureCorridor> knownCorridors=new List<PressureCorridor>();
     BuildingInstance home, launchPad, openedAirlock;
     float closeAirlockAt;
-    (Transform root, Transform exhaust, Light glow, Transform[] legs) rocket;
+    (Transform root, Transform exhaust, Light glow, Transform[] legs, Transform cabinHatch) rocket;
     int planFrame=-1;
     const float RoverClearance=3.79f, PersonClearance=.39f, RoverParkingZ=6.1f;
     const float EvaCautiousSpeed=.57f, EvaTraverseSpeed=1.21f;
@@ -765,29 +767,36 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
     bool CanAdvance(Agent agent,Vector3 from,Vector3 to,bool rover,bool outside)
     {
         if(!outside) return ClearGroup(people,false);
-        return ClearGroup(rovers,true) && ClearGroup(suited,false);
+        if(!ClearGroup(rovers,true) || !ClearGroup(suited,false)) return false;
+        foreach(var other in arrivedCrew)
+            if(!ClearAgent(other,false)) return false;
+        return true;
 
         bool ClearGroup(Agent[] group,bool vehicles)
         {
             foreach(Agent other in group)
-            {
-                if(other==null || other==agent || !other.Model.Root.gameObject.activeSelf) continue;
-                Vector3 offset=other.Model.Root.position-from;
-                if(Mathf.Abs(offset.y)>2.20f) continue;
-                float margin=(rover?RoverClearance:PersonClearance)+(vehicles?RoverClearance:PersonClearance);
-                float reach=margin+(rover?1.97f:0f)+(vehicles?1.97f:0f)+(to-from).magnitude;
-                if(offset.x*offset.x+offset.z*offset.z>reach*reach) continue;
-                Vector3 heading=PressureCorridor.Horizontal(to-from);
-                if(heading==Vector3.zero) heading=PressureCorridor.Horizontal(agent.Model.Root.forward);
-                Vector3 lead=rover?heading*1.97f:Vector3.zero;
-                Vector3 otherLead=vehicles?PressureCorridor.Horizontal(other.Model.Root.forward)*1.97f:Vector3.zero;
-                Vector3 otherAt=other.Model.Root.position;
-                float initial=Apart(from-lead,from+lead,otherAt-otherLead,otherAt+otherLead);
-                float final=Apart(to-lead,to+lead,otherAt-otherLead,otherAt+otherLead);
-                float centerSweep=PressureCorridor.DistanceToSegment(otherAt,from,to);
-                if(Mathf.Min(final,centerSweep)<margin &&
-                    (initial>=margin || final<=initial+.0005f)) return false;
-            }
+                if(!ClearAgent(other,vehicles)) return false;
+            return true;
+        }
+
+        bool ClearAgent(Agent other,bool vehicles)
+        {
+            if(other==null || other==agent || !other.Model.Root.gameObject.activeSelf) return true;
+            Vector3 offset=other.Model.Root.position-from;
+            if(Mathf.Abs(offset.y)>2.20f) return true;
+            float margin=(rover?RoverClearance:PersonClearance)+(vehicles?RoverClearance:PersonClearance);
+            float reach=margin+(rover?1.97f:0f)+(vehicles?1.97f:0f)+(to-from).magnitude;
+            if(offset.x*offset.x+offset.z*offset.z>reach*reach) return true;
+            Vector3 heading=PressureCorridor.Horizontal(to-from);
+            if(heading==Vector3.zero) heading=PressureCorridor.Horizontal(agent.Model.Root.forward);
+            Vector3 lead=rover?heading*1.97f:Vector3.zero;
+            Vector3 otherLead=vehicles?PressureCorridor.Horizontal(other.Model.Root.forward)*1.97f:Vector3.zero;
+            Vector3 otherAt=other.Model.Root.position;
+            float initial=Apart(from-lead,from+lead,otherAt-otherLead,otherAt+otherLead);
+            float final=Apart(to-lead,to+lead,otherAt-otherLead,otherAt+otherLead);
+            float centerSweep=PressureCorridor.DistanceToSegment(otherAt,from,to);
+            if(Mathf.Min(final,centerSweep)<margin &&
+                (initial>=margin || final<=initial+.0005f)) return false;
             return true;
         }
     }
@@ -1066,6 +1075,8 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
         Test(suited,ExpeditionObject.Astronaut);
         Test(rovers,ExpeditionObject.Rover);
         Test(people,ExpeditionObject.Crew);
+        for(int i=0;i<arrivedCrew.Count;i++)
+            Consider(arrivedCrew[i].Model.Root,ExpeditionObject.Arrival,i,Vector3.up*.95f,new Vector3(.70f,1.9f,.64f),arrivedCrew[i].Passenger);
         Consider(rocket.root,ExpeditionObject.Rocket,0,new Vector3(0f,11f,0f),new Vector3(5f,22f,5f));
         return result;
 
@@ -1079,7 +1090,7 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
             }
         }
 
-        void Consider(Transform root, ExpeditionObject kind, int index, Vector3 center, Vector3 size)
+        void Consider(Transform root, ExpeditionObject kind, int index, Vector3 center, Vector3 size,LunarDelivery.Passenger passenger=null)
         {
             if(root==null || !root.gameObject.activeInHierarchy) return;
             Vector3 direction=root.InverseTransformVector(ray.direction);
@@ -1092,7 +1103,7 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
             if(distance>=limit && !insideForeground) return;
             if(result.Active && distance>=limit) return;
             limit=distance;
-            result=new ExpeditionSelection(kind,index,root);
+            result=new ExpeditionSelection(kind,index,root,passenger);
         }
     }
 
@@ -1102,6 +1113,7 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
         {
             case ExpeditionObject.Crew: return models.Person(parent,false,card.Index).Root;
             case ExpeditionObject.Astronaut: return models.Person(parent,true,card.Index).Root;
+            case ExpeditionObject.Arrival: return models.Person(parent,true,card.Index%3).Root;
             case ExpeditionObject.Rover: return models.Rover(parent).Root;
             default:
                 var flight=models.Rocket(parent);
@@ -1124,7 +1136,9 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
         }
         bool rover=card.Kind==ExpeditionObject.Rover;
         bool inside=card.Kind==ExpeditionObject.Crew;
-        Agent actor=(rover?rovers:inside?people:suited)[card.Index];
+        Agent actor=card.Kind==ExpeditionObject.Arrival?arrivedCrew[card.Index]:(rover?rovers:inside?people:suited)[card.Index];
+        if(card.Kind==ExpeditionObject.Arrival)
+            return actor.Disembarking?"Спускается с борта":WorkingCargo(actor)?"Разгружает корабль":"Прибыл на лунную базу";
         if(actor==null) return string.Empty;
         string location;
         if(inside) location=InteriorLocation(actor);

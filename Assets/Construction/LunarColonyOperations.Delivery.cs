@@ -23,7 +23,7 @@ internal sealed partial class LunarColonyOperations
     {
         internal Agent Worker;
         internal LunarDelivery.Cargo Cargo;
-        internal Transform Crate;
+        internal Transform Crate, Cart;
         internal int Leg;
         internal float Retry, DropSince;
         internal Vector3 DropFrom, DropScale;
@@ -92,15 +92,18 @@ internal sealed partial class LunarColonyOperations
             }
         }
         bool unloading=delivery.State==LunarDelivery.Stage.Unloading;
-        float open=unloading?Mathf.SmoothStep(0,1,delivery.Elapsed/.95f):
+        bool crewClear=PrepareArrivalCrew(unloading);
+        if(unloading && crewClear && freightStart<0f) freightStart=delivery.Elapsed;
+        float freight=freightStart>=0f?Mathf.Max(0f,delivery.Elapsed-freightStart):0f;
+        float open=unloading?Mathf.SmoothStep(0,1,freight/.95f):
             delivery.State==LunarDelivery.Stage.Departure?1f-Mathf.SmoothStep(0,1,(delivery.Elapsed-.45f)/.92f):0f;
         cargoDoor.localPosition=Vector3.up*(1.72f*open);
-        float extend=unloading?Mathf.SmoothStep(0,1,(delivery.Elapsed-.95f)/.70f):
+        float extend=unloading?Mathf.SmoothStep(0,1,(freight-.95f)/.70f):
             delivery.State==LunarDelivery.Stage.Departure?1f-Mathf.SmoothStep(0,1,delivery.Elapsed/.45f):0f;
         cargoRamp.localPosition=new Vector3(0,BayFloor,1.27f+extend*1.23f);
         cargoRamp.localScale=new Vector3(1,1,Mathf.Max(.01f,extend));
         cargoRamp.gameObject.SetActive(extend>.01f);
-        if(!unloading || extend<.999f) return;
+        if(!unloading || !crewClear || extend<.999f) return;
         AnimateFreightLift();
         for(int lane=0;lane<transfers.Length;lane++) TickCargoWorker(lane);
         if(delivery.Delivered>=delivery.Containers && transfers[0].Worker==null && transfers[1].Worker==null &&
@@ -122,12 +125,21 @@ internal sealed partial class LunarColonyOperations
             if(item==null) return;
             Agent nearest=null;
             float distance=float.PositiveInfinity;
-            foreach(var agent in suited)
+            if(delivery.CrewManifest.Count>0)
             {
-                if(agent==null || agent.OnRamp || WorkingCargo(agent)) continue;
+                foreach(var agent in arrivedCrew) CheckCandidate(agent);
+            }
+            else
+            {
+                foreach(var agent in suited) CheckCandidate(agent);
+            }
+            void CheckCandidate(Agent agent)
+            {
+                if(!ChooseArrivalWorker(agent)) return;
                 float score=(agent.Model.Root.position-apron).sqrMagnitude;
-                if(score>=distance) continue;
-                distance=score; nearest=agent;
+                if(score>=distance) return;
+                distance=score;
+                nearest=agent;
             }
             if(nearest==null) return;
             transfer.Worker=nearest;
@@ -136,6 +148,13 @@ internal sealed partial class LunarColonyOperations
             nearest.HasDestination=false;
             nearest.HasWork=false;
             nearest.Speed=0f;
+            if(nearest.Passenger!=null && nearest.Passenger.Flight==delivery.Flight)
+            {
+                transfer.Leg=1;
+                nearest.Route.Enqueue(Local(launchPad,-7.5f,.52f,6.8f+lane*1.55f));
+                nearest.Route.Enqueue(Local(launchPad,x,.52f,6.8f+lane*1.55f));
+                nearest.Route.Enqueue(Local(launchPad,x,.52f,5.55f));
+            }
         }
         Agent worker=transfer.Worker;
         Vector3 spot=ShippingPosition(lane);
@@ -206,6 +225,7 @@ internal sealed partial class LunarColonyOperations
                     Quantity=item.Count, Mass=item.Count*item.Kilograms, Image=item.Image
                 });
                 transfer.Crate=null;
+                if(transfer.Cart!=null) transfer.Cart.gameObject.SetActive(false);
                 delivery.Deposit(item);
                 transfer.Cargo=delivery.NextCargo(transfers[0].Cargo,transfers[1].Cargo);
                 if(transfer.Cargo!=null)
@@ -220,6 +240,11 @@ internal sealed partial class LunarColonyOperations
                     worker.Route.Enqueue(Local(launchPad,x,.63f,17.8f));
                     QueuePadRamp(worker,x,true);
                     worker.Route.Enqueue(apron);
+                    if(worker.Passenger!=null)
+                    {
+                        float clearSide=lane==0?-7.8f:7.8f;
+                        worker.Route.Enqueue(Grounded(Local(launchPad,clearSide,0,35.7f)));
+                    }
                 }
                 return;
             default:
@@ -241,7 +266,8 @@ internal sealed partial class LunarColonyOperations
         Vector3 onLift=new Vector3(0,height,Mathf.Lerp(1.70f,3.34f,extension));
         transfer.Crate.localPosition=onLift;
         float handoff=Mathf.SmoothStep(0,1,(liftClock-2.80f)/1.35f);
-        var hand=transfer.Worker.Model.Root.TransformPoint(new Vector3(0,.82f,.48f));
+        var hand=transfer.Worker.Model.Root.TransformPoint(HeavyContainer(transfer.Cargo)?
+            new Vector3(0,.21f,.74f):new Vector3(0,.82f,.48f));
         transfer.Crate.position=Vector3.Lerp(rocket.root.TransformPoint(onLift),hand,handoff);
         transfer.Crate.localScale=ShippingScale(transfer.Cargo)*Mathf.Lerp(1f,.88f,handoff);
         cargoRamp.localPosition=new Vector3(0,Mathf.Lerp(height,BayFloor,Mathf.SmoothStep(0,1,(liftClock-4.15f)/.4f)),2.5f);
@@ -252,6 +278,35 @@ internal sealed partial class LunarColonyOperations
         Vector3 handPosition=transfer.Crate.position;
         transfer.Crate.SetParent(transfer.Worker.Model.Root,true);
         transfer.Crate.position=handPosition;
+        if(!HeavyContainer(transfer.Cargo)) return;
+        if(transfer.Cart==null) transfer.Cart=BuildCargoCart();
+        transfer.Cart.SetParent(transfer.Worker.Model.Root,false);
+        transfer.Cart.localPosition=new Vector3(0,.10f,.74f);
+        transfer.Cart.localRotation=Quaternion.identity;
+        transfer.Cart.gameObject.SetActive(true);
+    }
+
+    static bool HeavyContainer(LunarDelivery.Cargo item)=>item.Count*(long)item.Kilograms>=700L;
+
+    Transform BuildCargoCart()
+    {
+        var cart=LunarVehicleModels.Root(transform,"Cargo transfer trolley");
+        AddShippingBox(cart,new Vector3(0,.06f,.05f),new Vector3(1.01f,.13f,.92f),1);
+        for(int side=-1;side<=1;side+=2)
+        for(int end=-1;end<=1;end+=2)
+        {
+            var wheel=GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            wheel.transform.SetParent(cart,false);
+            wheel.transform.localPosition=new Vector3(side*.45f,-.025f,end*.39f);
+            wheel.transform.localScale=new Vector3(.22f,.065f,.22f);
+            wheel.transform.localRotation=Quaternion.Euler(0,0,90);
+            var collider=wheel.GetComponent<Collider>();
+            collider.enabled=false;
+            Destroy(collider);
+            wheel.GetComponent<Renderer>().sharedMaterial=deliveryMaterials("Freight corner castings",new Color(.17f,.22f,.28f));
+        }
+        AddShippingBox(cart,new Vector3(0,.33f,-.49f),new Vector3(.83f,.075f,.07f),1);
+        return cart;
     }
 
     void QueuePadRamp(Agent worker,float x,bool leaving)
@@ -272,7 +327,7 @@ internal sealed partial class LunarColonyOperations
         Agent worker=transfer.Worker;
         if(worker.Route.Count==0) return false;
         worker.OnRamp=true;
-        Step(worker,transfer.Crate!=null?.74f:1.02f,true,false);
+        Step(worker,transfer.Crate!=null?(HeavyContainer(transfer.Cargo)?.62f:.74f):1.02f,true,false);
         worker.OnRamp=false;
         if(transfer.Crate!=null)
             for(int i=2;i<4;i++)
@@ -303,6 +358,7 @@ internal sealed partial class LunarColonyOperations
     {
         liftOwner=null;
         liftClock=0;
+        ResetPassengerAccess();
         foreach(var transfer in transfers)
         {
             if(transfer.Worker!=null)
@@ -311,6 +367,7 @@ internal sealed partial class LunarColonyOperations
                 transfer.Worker.OnRamp=false;
             }
             if(transfer.Crate!=null) Destroy(transfer.Crate.gameObject);
+            if(transfer.Cart!=null) transfer.Cart.gameObject.SetActive(false);
             transfer.Reset();
         }
     }

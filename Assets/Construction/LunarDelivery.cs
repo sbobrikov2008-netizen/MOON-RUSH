@@ -4,7 +4,8 @@ using System.Text;
 
 internal sealed class LunarDelivery
 {
-    internal const float LaunchDuration=10f;
+    internal const float CountdownDuration=8f, LaunchDuration=27f;
+    internal const float BoostersRelease=9f, CoreRelease=17f, UpperRelease=31f;
     internal enum Stage { Planning, Loading, Ready, Countdown, Launch, Transit, Holding, Landing, Unloading, Departure }
     internal const float CargoCycleSeconds=10f;
     internal enum GroundPhase { Cargo, Boarding, Connect, Fuel, Checks, Evacuate, Complete }
@@ -17,6 +18,36 @@ internal sealed class LunarDelivery
         internal Category Kind;
         internal int Kilograms, Count;
         internal UnityEngine.Texture Image;
+    }
+
+    internal sealed class Passenger
+    {
+        internal readonly string Name, Role, Flight;
+        internal readonly int Seat;
+        internal Passenger(string name,string role,string flight,int seat)
+        {
+            Name=name; Role=role; Flight=flight; Seat=seat;
+        }
+    }
+
+    internal readonly List<Passenger> CrewManifest=new List<Passenger>();
+    static readonly string[] GivenNames={"Ирина","Арман","Лина","София","Даниэль","Эми","Виктор","Мари","Надир","Алекс"};
+    static readonly string[] FamilyNames={"Коваль","Чен","Рейес","Патель","Морган","Браун","Танака","Диас","Исаев","Халиль"};
+
+    void AssignCrew()
+    {
+        CrewManifest.Clear();
+        foreach(var item in Items)
+        {
+            if(item.Kind!=Category.Crew) continue;
+            for(int i=0;i<item.Count;i++)
+            {
+                int seat=CrewManifest.Count;
+                string name=GivenNames[(Number*3+seat)%GivenNames.Length]+" "+
+                    FamilyNames[(Number+seat*3)%FamilyNames.Length];
+                CrewManifest.Add(new Passenger(name,item.Name,Flight,seat+1));
+            }
+        }
     }
 
     internal readonly List<Cargo> Items=new List<Cargo>();
@@ -92,6 +123,7 @@ internal sealed class LunarDelivery
         Number++;
         delivered.Clear();
         Enter(Stage.Loading);
+        AssignCrew();
         return true;
     }
     internal void Launch() { if(State==Stage.Ready && FuelFraction>=1f) Enter(Stage.Countdown); }
@@ -102,7 +134,7 @@ internal sealed class LunarDelivery
         switch(State)
         {
             case Stage.Loading: if(Elapsed>=LoadingTime && FuelFraction>=1f) Enter(Stage.Ready); break;
-            case Stage.Countdown: if(Elapsed>=4f) Enter(Stage.Launch); break;
+            case Stage.Countdown: if(Elapsed>=CountdownDuration) Enter(Stage.Launch); break;
             case Stage.Launch: if(Elapsed>=LaunchDuration) Enter(Stage.Transit); break;
             case Stage.Transit: if(Elapsed>=Journey) Enter(Stage.Holding); break;
         }
@@ -133,6 +165,7 @@ internal sealed class LunarDelivery
     internal void Complete()
     {
         foreach(var item in Items) item.Count=0;
+        CrewManifest.Clear();
         Enter(Stage.Planning);
     }
 
@@ -143,6 +176,11 @@ internal sealed class LunarDelivery
         var text=new StringBuilder($"Селена · транспортный аппарат\nРейс: {Flight}\nОтправление: Земля\nНазначение: Луна\nПассажиры: {Passengers}\nМасса: {Mass:N0} кг\n\nГруз");
         foreach(var item in Items)
             if(item.Count>0) text.Append($"\n{item.Name} × {item.Count}");
+        if(CrewManifest.Count>0)
+        {
+            text.Append("\n\nЭкипаж");
+            foreach(var passenger in CrewManifest) text.Append($"\n{passenger.Name} — {passenger.Role}");
+        }
         return text.ToString();
     }
 }

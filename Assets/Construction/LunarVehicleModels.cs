@@ -202,7 +202,7 @@ internal sealed class LunarVehicleModels
         }
     }
 
-    internal (Transform root, Transform exhaust, Light glow, Transform[] legs) Rocket(Transform parent)
+    internal (Transform root, Transform exhaust, Light glow, Transform[] legs, Transform cabinHatch) Rocket(Transform parent)
     {
         Transform root=Root(parent,"Лунная ракета вертикальной посадки");
         Material white=Mat("Rocket ceramic",new Color(.86f,.88f,.88f));
@@ -226,6 +226,7 @@ internal sealed class LunarVehicleModels
         for(int i=0;i<sides;i++)
         {
             if((j==3 || j==4) && i>=6 && i<10) continue;
+            if(j==6 && i>=14 && i<18) continue;
             bool window=j==13 && (i is 5 or 7 or 9 or 11);
             hull.Quad(window?3:rings[j].finish,R(j-1,i),R(j,i),R(j,i+1),R(j-1,i+1));
         }
@@ -250,6 +251,22 @@ internal sealed class LunarVehicleModels
             hull.Box(2,turn*new Vector3(0f,10.52f,2.508f),new Vector3(1.15f,.18f,.044f),turn);
         }
 
+        Transform cabinHatch=Root(root,"Passenger hatch");
+        var door=new ExpeditionMesh(3);
+        for(int sector=14;sector<18;sector++)
+        {
+            Vector3 Rim(int i,float y)
+            {
+                float angle=i*Mathf.PI/16f;
+                return new Vector3(Mathf.Cos(angle)*2.52f,y,Mathf.Sin(angle)*2.52f);
+            }
+            door.Quad(0,Rim(sector,5.70f),Rim(sector,8.86f),Rim(sector+1,8.86f),Rim(sector+1,5.70f));
+        }
+        door.Box(1,new Vector3(-2.534f,6.86f,.33f),new Vector3(.12f,.16f,.35f),Quaternion.identity);
+        MeshPart(cabinHatch,door.Build("Passenger hatch ceramic"),new[]{white,graphite,nickel});
+        // Dark recessed walls keep the opened cabin from exposing the reverse side of the hull.
+        hull.Box(1,new Vector3(-1.11f,7.28f,0),new Vector3(.12f,3.16f,1.96f),Quaternion.identity);
+        hull.Box(4,new Vector3(-1.76f,5.69f,0),new Vector3(1.44f,.12f,1.96f),Quaternion.identity);
         Transform exhaust=Root(root,"Engine flame core");
         var flame=Mat("Rocket flame amber",new Color(.91f,.36f,.10f));
         var core=Mat("Rocket flame core",new Color(.94f,.68f,.39f));
@@ -313,7 +330,7 @@ internal sealed class LunarVehicleModels
         glow.range=12f;
         glow.intensity=5.4f;
         glow.shadows=LightShadows.None;
-        return (root,exhaust,glow,legs);
+        return (root,exhaust,glow,legs,cabinHatch);
     }
 
     static void MeshPart(Transform root,Mesh data,Material[] palette,bool ownsMesh=true)

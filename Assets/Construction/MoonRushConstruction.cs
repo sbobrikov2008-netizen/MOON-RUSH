@@ -1556,6 +1556,8 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
             Destroy(cornerSprite.texture);
             Destroy(cornerSprite);
         }
+        DisposeSolarSystem();
+        DisposeCarrierEffects();
         if (earthSurface != null) Destroy(earthSurface);
         if (moonSurface != null) Destroy(moonSurface);
         if (tint != null) Destroy(tint);

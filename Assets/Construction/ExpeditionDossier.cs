@@ -1,18 +1,20 @@
 using UnityEngine;
 
-internal enum ExpeditionObject { Crew, Astronaut, Rover, Rocket }
+internal enum ExpeditionObject { Crew, Astronaut, Rover, Rocket, Arrival }
 
 internal readonly struct ExpeditionSelection
 {
     internal readonly ExpeditionObject Kind;
     internal readonly int Index;
     internal readonly Transform Root;
+    internal readonly LunarDelivery.Passenger Passenger;
 
-    internal ExpeditionSelection(ExpeditionObject kind, int index, Transform root)
+    internal ExpeditionSelection(ExpeditionObject kind, int index, Transform root,LunarDelivery.Passenger passenger=null)
     {
         Kind = kind;
         Index = index;
         Root = root;
+        Passenger = passenger;
     }
 
     internal bool Active => Root != null && Root.gameObject.activeInHierarchy;
@@ -56,6 +58,7 @@ internal static class ExpeditionDossier
     {
         switch (selection.Kind)
         {
+            case ExpeditionObject.Arrival: return selection.Passenger.Name;
             case ExpeditionObject.Crew: return Crew[selection.Index].Name;
             case ExpeditionObject.Astronaut: return Astronauts[selection.Index].Name;
             case ExpeditionObject.Rover: return selection.Index == 0 ? "Пионер-01" : "Горизонт-02";
@@ -67,6 +70,9 @@ internal static class ExpeditionDossier
     {
         switch (selection.Kind)
         {
+            case ExpeditionObject.Arrival:
+                var passenger=selection.Passenger;
+                return $"Специальность: {passenger.Role}\nРейс: {passenger.Flight}\nМесто на борту: {passenger.Seat}\nЗадача: развёртывание лунной базы";
             case ExpeditionObject.Crew: return Crew[selection.Index].Details;
             case ExpeditionObject.Astronaut: return Astronauts[selection.Index].Details;
             case ExpeditionObject.Rover:
