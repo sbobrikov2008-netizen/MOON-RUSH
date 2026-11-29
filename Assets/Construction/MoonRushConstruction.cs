@@ -86,6 +86,8 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
     int thumbnailStageIndex, lastThumbnailFrame=-1;
     TextMeshProUGUI feedback;
     TMP_FontAsset uiFont;
+    bool ownsUiFont;
+    GameObject hudRoot;
     readonly List<Material> ghostMaterials = new List<Material>();
     readonly List<RenderTexture> thumbnails = new List<RenderTexture>();
     Material tint;
@@ -110,10 +112,18 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
 
     void Awake()
     {
-        if (mapCamera == null || terrain == null || font == null || fontShader == null || previewMaterial == null ||
+        if (mapCamera == null || terrain == null || previewMaterial == null ||
             !terrain.TryGetComponent(out surface)) return;
-        uiFont = TMP_FontAsset.CreateFontAsset(font, 90, 9, GlyphRenderMode.SDFAA, 1024, 1024);
-        if (uiFont == null) return;
+        if(font!=null)
+            uiFont=TMP_FontAsset.CreateFontAsset(font,90,9,GlyphRenderMode.SDFAA,1024,1024);
+        ownsUiFont=uiFont!=null;
+        if(ownsUiFont && fontShader!=null) uiFont.material.shader=fontShader;
+        if(uiFont==null) uiFont=Resources.Load<TMP_FontAsset>("LiberationSans Fallback");
+        if(uiFont==null)
+        {
+            Debug.LogError("MOON RUSH: не удалось загрузить шрифт интерфейса.",this);
+            return;
+        }
         tint = new Material(previewMaterial);
         CreateInterface();
     }
@@ -137,6 +147,11 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
             RefreshInspectionPower();
         }
         if(travelScreen!=0) return;
+        if(colonyPanel!=null && colonyPanel.gameObject.activeSelf)
+        {
+            if(Input.GetKeyDown(KeyCode.Escape)) SetDashboardOpen(false);
+            return;
+        }
         if (pipeMode)
         {
             UpdatePipes();
@@ -818,7 +833,7 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
     {
         var balance=ColonyPowerNetwork.Recalculate(CommandPost(),placed,networkEdges,powerCables,
             LiveSolarPeers(),CachedSunlight,disabledSolar);
-        UpdatePowerMeter(balance);
+        UpdatePowerSnapshot(balance);
         SyncGridWarnings(balance);
         industry.SyncPower();
         RefreshInspectionPower();
@@ -1235,7 +1250,7 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
             events.transform.SetParent(transform, false);
         }
 
-        var canvas = new GameObject("Construction HUD", typeof(RectTransform), typeof(Canvas),
+        var canvas = hudRoot = new GameObject("Construction HUD", typeof(RectTransform), typeof(Canvas),
             typeof(CanvasScaler), typeof(GraphicRaycaster));
         canvas.transform.SetParent(transform, false);
         hudCanvas = canvas.GetComponent<Canvas>();
@@ -1567,6 +1582,7 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
 
     void OnDestroy()
     {
+        if(hudRoot!=null) hudRoot.SetActive(false);
         if(cornerSprite!=null)
         {
             Destroy(cornerSprite.texture);
@@ -1589,7 +1605,7 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
             thumbnail.Release();
             Destroy(thumbnail);
         }
-        if (uiFont == null) return;
+        if (!ownsUiFont || uiFont==null) return;
         foreach (Texture2D atlas in uiFont.atlasTextures)
             if (atlas != null) Destroy(atlas);
         Destroy(uiFont.material);

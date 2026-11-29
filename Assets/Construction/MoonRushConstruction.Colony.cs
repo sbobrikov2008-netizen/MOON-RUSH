@@ -1,5 +1,5 @@
 using System;
-using System.Text;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
@@ -16,7 +16,19 @@ public sealed partial class MoonRushConstruction
     double colonyDay;
     int roverSlots, workingSites, stoppedSites;
     RectTransform colonyPanel, countryPanel;
-    TextMeshProUGUI colonyReadout;
+    readonly DashboardCard[] resourceCards=new DashboardCard[3], professionCards=new DashboardCard[3];
+    readonly List<DashboardCard> siteCards=new List<DashboardCard>();
+    DashboardCard powerCard,populationCard,roverCard,infrastructureCard;
+    TextMeshProUGUI dayReadout;
+    RectTransform dashboardContent;
+    float dashboardHeight;
+
+    sealed class DashboardCard
+    {
+        internal RectTransform Root;
+        internal TextMeshProUGUI Caption;
+        internal TextMeshProUGUI[] Values;
+    }
     sealed class Nation
     {
         internal readonly string Name, Spaceport, ArtPrefix, Flag;
@@ -32,22 +44,83 @@ public sealed partial class MoonRushConstruction
         reserves[0]=colonyBalance.foodReserve;
         reserves[1]=colonyBalance.waterReserve;
         reserves[2]=colonyBalance.oxygenReserve;
-        var button=Rect("Colony statistics",canvas,TopLeft,TopLeft,new Vector2(300,-17),new Vector2(190,43));
-        HudButton(button,()=>{colonyPanel.gameObject.SetActive(!colonyPanel.gameObject.activeSelf); RefreshColonyDashboard();});
-        Centered(button,"Статистика колонии",15,Light);
-        colonyPanel=Rect("Colony dashboard",canvas,Middle,Middle,Vector2.zero,new Vector2(714,480));
-        Fill(colonyPanel,HudSurface);
-        var close=Rect("Close statistics",colonyPanel,Vector2.one,Vector2.one,new Vector2(-12,-10),new Vector2(38,35));
-        HudButton(close,()=>colonyPanel.gameObject.SetActive(false));
-        Centered(close,"×",22,Light);
-        var scrollBody=TravelScroll(colonyPanel,24,56,24,20,out _);
-        scrollBody.anchorMax=new Vector2(1,1);
-        scrollBody.sizeDelta=Vector2.zero;
-        scrollBody.gameObject.AddComponent<ContentSizeFitter>().verticalFit=ContentSizeFitter.FitMode.PreferredSize;
-        colonyReadout=Label(scrollBody,"",17,Light);
-        colonyReadout.alignment=TextAlignmentOptions.TopLeft;
-        WrapText(colonyReadout);
+        var button=Rect("Colony statistics",canvas,TopLeft,TopLeft,new Vector2(18,-18),new Vector2(224,43));
+        HudButton(button,()=>SetDashboardOpen(!colonyPanel.gameObject.activeSelf));
+        Centered(button,"Статистика колонии",16,Light);
+        colonyPanel=Rect("Colony dashboard",canvas,Middle,Middle,Vector2.zero,new Vector2(1010,720));
+        Round(Fill(colonyPanel,HudSurface));
+        Label(Rect("Statistics title",colonyPanel,TopLeft,TopLeft,new Vector2(26,-13),new Vector2(410,43)),
+            "Статистика колонии",26,Light,FontStyles.Bold);
+        dayReadout=Label(Rect("Colony day",colonyPanel,TopLeft,TopLeft,new Vector2(780,-20),new Vector2(145,32)),"",15,Muted);
+
+        dashboardContent=TravelScroll(colonyPanel,22,20,22,70,out _);
+        const float width=966, gap=12;
+        const float third=(width-gap*2)/3f;
+        float y=10;
+        Section("Ресурсы");
+        var resources=new[]{("Еда · кг","Food"),("Вода · л","Water"),("Кислород · кг","Oxygen")};
+        for(int i=0;i<3;i++)
+            resourceCards[i]=DashboardTile(resources[i].Item1,resources[i].Item2,i*(third+gap),y,third,105,
+                "Запас","Выпуск/сут.","Расход/сут.","Баланс/сут.","Дней");
+        y+=119;
+        Section("Электроэнергия");
+        powerCard=DashboardTile("Электросеть","Power",0,y,width,99,"Выработка · кВт","Потребность · кВт","Баланс · кВт","Зданий без питания");
+        y+=113;
+        Section("Персонал");
+        populationCard=DashboardTile("Население","Population",0,y,width,91,"Всего","Заняты","Свободны","Требуется","Дефицит");
+        y+=103;
+        for(int i=0;i<3;i++)
+            professionCards[i]=DashboardTile(ColonyPersonnel.RoleName((CrewProfession)i),"Personnel",i*(third+gap),y,third,105,
+                "Всего","Заняты","Свободны","Нужно","Дефицит");
+        y+=119;
+        Section("Инфраструктура");
+        roverCard=DashboardTile("Луноходы","Rover",0,y,third,99,"Активны","Лимит управления");
+        infrastructureCard=DashboardTile("Здания",null,third+gap,y,width-third-gap,99,"Работают","Простаивают","Неполный штат");
+        dashboardHeight=y+111;
+        dashboardContent.sizeDelta=new Vector2(0,dashboardHeight);
+
+        // The viewport ends below the header. The close button is also the last header sibling.
+        var close=Rect("Close statistics",colonyPanel,Vector2.one,Vector2.one,new Vector2(-18,-13),new Vector2(42,42));
+        HudButton(close,()=>SetDashboardOpen(false));
+        Centered(close,"×",24,Light);
         colonyPanel.gameObject.SetActive(false);
+
+        void Section(string title)
+        {
+            Label(Rect(title,dashboardContent,TopLeft,TopLeft,new Vector2(2,-y),new Vector2(450,28)),
+                title,16,Muted,FontStyles.Bold);
+            y+=32;
+        }
+    }
+
+    void SetDashboardOpen(bool open)
+    {
+        colonyPanel.gameObject.SetActive(open);
+        if(open) RefreshColonyDashboard();
+    }
+
+    DashboardCard DashboardTile(string title,string icon,float x,float y,float width,float height,params string[] labels)
+    {
+        var root=Rect(title,dashboardContent,TopLeft,TopLeft,new Vector2(x,-y),new Vector2(width,height));
+        var surface=Fill(root,HudTile);
+        Round(surface);
+        surface.raycastTarget=false;
+        if(icon!=null)
+            Picture(Rect(icon,root,TopLeft,TopLeft,new Vector2(13,-9),new Vector2(23,23)),
+                Resources.Load<Texture2D>("Dashboard/"+icon)).color=Accent;
+        var caption=Label(Rect("Caption",root,TopLeft,TopLeft,new Vector2(icon==null?14:44,-8),new Vector2(width-52,28)),
+            title,15,Light,FontStyles.Bold);
+        var values=new TextMeshProUGUI[labels.Length];
+        float cell=(width-24)/labels.Length;
+        for(int i=0;i<labels.Length;i++)
+        {
+            float at=12+i*cell;
+            var label=Label(Rect("Metric",root,TopLeft,TopLeft,new Vector2(at,-37),new Vector2(cell-3,17)),labels[i],11,Muted);
+            FitHudText(label,9,11);
+            values[i]=Label(Rect("Value",root,TopLeft,TopLeft,new Vector2(at,-55),new Vector2(cell-3,32)),"—",24,Light,FontStyles.Bold);
+            FitHudText(values[i],15,24);
+        }
+        return new DashboardCard{Root=root,Caption=caption,Values=values};
     }
 
     void CreateCountrySelection(Transform canvas)
@@ -190,39 +263,72 @@ public sealed partial class MoonRushConstruction
     void RefreshColonyDashboard()
     {
         if(colonyPanel==null || !colonyPanel.gameObject.activeSelf) return;
-        var text=new StringBuilder("<b>Статистика колонии</b>\n");
-        text.AppendLine($"Сутки {colonyDay:F1} · Работают {workingSites} · Простой {stoppedSites}");
-        string[] labels={"Еда, кг","Вода, л","Кислород, кг"};
-        text.AppendLine("\nРесурс · запас / выпуск / расход / баланс за сутки");
-        for(int i=0;i<3;i++)
+        dayReadout.text=$"Сутки {colonyDay:F1}";
+        for(int i=0;i<resourceCards.Length;i++)
         {
             double net=dailyOutput[i]-dailyDemand[i];
-            string tint=net<-.001?"#FF7D89":net>.001?"#79DCA8":"#E3EAF2";
-            text.AppendLine($"{labels[i]} · {reserves[i]:F1} / {dailyOutput[i]:F1} / {dailyDemand[i]:F1} / <color={tint}>{net:+0.0;-0.0;0.0}</color>"+
-                (net<-.001?$" · запас на {reserves[i]/-net:F1} сут.":""));
+            var card=resourceCards[i];
+            Display(card,0,reserves[i].ToString("F1"));
+            Display(card,1,dailyOutput[i].ToString("F1"));
+            Display(card,2,dailyDemand[i].ToString("F1"));
+            Display(card,3,Signed(net),BalanceTint(net));
+            Display(card,4,net<-.001?(reserves[i]/-net).ToString("F1"):"—",net<-.001?NoticeRed:Muted);
         }
-        text.AppendLine($"\nЭлектропитание · {gridStatus.text} · баланс {colonyPowerDelta:+0.0;-0.0;0.0} кВт");
-        text.AppendLine($"\nНаселение: {staffingTotal[0]+staffingTotal[1]+staffingTotal[2]} · луноходы: {operations?.ActiveRovers??0} · лимит: {roverSlots}");
-        for(int i=0;i<3;i++)
-            text.AppendLine($"{ColonyPersonnel.RoleName((CrewProfession)i)} · {staffingTotal[i]} всего, {staffingUsed[i]} занято, "+
-                $"{staffingTotal[i]-staffingUsed[i]} свободно, {staffingNeed[i]} нужно, дефицит {Math.Max(0,staffingNeed[i]-staffingTotal[i])}");
-        int understaffed=0, unpowered=0;
+        int understaffed=0,unpowered=0,siteIndex=0;
         foreach(var site in placed)
         {
             if(site==null) continue;
             if(site.AssignedWorkers<site.RequiredWorkers) understaffed++;
             if(!site.HasPower) unpowered++;
+            if(siteIndex>=siteCards.Count)
+                siteCards.Add(DashboardTile("",null,0,dashboardHeight+siteIndex*94,966,86,"Эффективность","Состояние"));
+            var row=siteCards[siteIndex++];
+            row.Root.gameObject.SetActive(true);
+            row.Caption.text=site.Definition.title;
+            Display(row,0,site.EffectiveWork.ToString("P0"));
+            Display(row,1,!site.HasPower?"Без электропитания":
+                site.AssignedWorkers<site.RequiredWorkers?$"Штат {site.AssignedWorkers}/{site.RequiredWorkers}":"В работе",
+                !site.HasPower || site.AssignedWorkers<site.RequiredWorkers?NoticeRed:Light);
         }
-        text.AppendLine($"\nНехватка персонала: {understaffed} · без питания: {unpowered}");
-        foreach(var site in placed)
+        for(int i=siteIndex;i<siteCards.Count;i++) siteCards[i].Root.gameObject.SetActive(false);
+        dashboardContent.sizeDelta=new Vector2(0,dashboardHeight+siteIndex*94);
+
+        Display(powerCard,0,colonyPowerGeneration.ToString("F1"));
+        Display(powerCard,1,colonyPowerDemand.ToString("F1"));
+        double powerNet=colonyPowerGeneration-colonyPowerDemand;
+        Display(powerCard,2,Signed(powerNet),BalanceTint(powerNet));
+        Display(powerCard,3,unpowered.ToString(),unpowered>0?NoticeRed:Light);
+        int total=0,used=0,need=0,deficit=0;
+        for(int i=0;i<3;i++)
         {
-            if(site==null) continue;
-            string state=!site.HasPower?"нет питания":site.AssignedWorkers<site.RequiredWorkers?
-                $"штат {site.AssignedWorkers}/{site.RequiredWorkers}":"в работе";
-            text.AppendLine($"{site.Definition.title} · {site.EffectiveWork:P0} · {state}");
+            Personnel(professionCards[i],staffingTotal[i],staffingUsed[i],staffingNeed[i],Math.Max(0,staffingNeed[i]-staffingTotal[i]));
+            total+=staffingTotal[i]; used+=staffingUsed[i]; need+=staffingNeed[i];
+            deficit+=Math.Max(0,staffingNeed[i]-staffingTotal[i]);
         }
-        colonyReadout.text=text.ToString();
+        Personnel(populationCard,total,used,need,deficit);
+        Display(roverCard,0,(operations?.ActiveRovers??0).ToString());
+        Display(roverCard,1,roverSlots.ToString());
+        Display(infrastructureCard,0,workingSites.ToString());
+        Display(infrastructureCard,1,stoppedSites.ToString(),stoppedSites>0?NoticeRed:Light);
+        Display(infrastructureCard,2,understaffed.ToString(),understaffed>0?NoticeRed:Light);
     }
 
-    float colonyPowerDelta;
+    static void Personnel(DashboardCard card,int total,int used,int need,int deficit)
+    {
+        Display(card,0,total.ToString());
+        Display(card,1,used.ToString());
+        Display(card,2,(total-used).ToString());
+        Display(card,3,need.ToString());
+        Display(card,4,deficit.ToString(),deficit>0?NoticeRed:Light);
+    }
+
+    static void Display(DashboardCard card,int index,string text,Color? tint=null)
+    {
+        card.Values[index].text=text;
+        card.Values[index].color=tint??Light;
+    }
+
+    static string Signed(double value)=>value.ToString("+0.0;-0.0;0.0");
+    static Color BalanceTint(double value)=>value<-.001?NoticeRed:value>.001?new Color32(121,220,168,255):Light;
+    float colonyPowerGeneration,colonyPowerDemand;
 }

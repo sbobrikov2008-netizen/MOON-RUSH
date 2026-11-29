@@ -91,7 +91,7 @@ public sealed partial class MoonRushConstruction
         CreatePortView();
 
         TravelButton(travelFrame,"На лунную базу",1194,748,216,44,()=>ShowTravel(0));
-        banner=TravelLabel(travelFrame,"",30,785,940,60,21,Light);
+        banner=TravelLabel(orbitView,"",30,785,940,60,21,Light);
         manifestPanel=TravelPanel(travelFrame,"Flight dossier",988,677,410,574);
         var dossierContent=TravelScroll(manifestPanel,18,55,18,45,out _);
         manifest=TravelLabel(dossierContent,"",0,0,350,400,18,Light);
@@ -110,7 +110,6 @@ public sealed partial class MoonRushConstruction
     {
         BuildSideport();
         TravelButton(portView,"К карте",30,90,174,44,()=>ShowTravel(1));
-        TravelLabel(portView,"Колесо — масштаб   ·   Стрелки или перетаскивание правой кнопкой — обзор",33,35,910,29,15,Light);
         loadPanel=TravelPanel(portView,"Mission preparation",850,685,552,590);
         smallRocketButton=TravelButton(loadPanel,"Малая",22,553,105,33,()=>ChooseRocket(true));
         largeRocketButton=TravelButton(loadPanel,"Большая",135,553,112,33,()=>ChooseRocket(false));
@@ -266,6 +265,7 @@ public sealed partial class MoonRushConstruction
     {
         if(travelScreen==0 && screen!=0)
         {
+            SetDashboardOpen(false);
             lunarCullingMask=mapCamera.cullingMask;
             lunarClearFlags=mapCamera.clearFlags;
             lunarBackground=mapCamera.backgroundColor;
@@ -301,7 +301,7 @@ public sealed partial class MoonRushConstruction
     void ShowManifest()
     {
         manifestPanel.gameObject.SetActive(true);
-        manifest.text=delivery.Manifest()+"\n\n"+DeliveryStatus();
+        manifest.text=delivery.Manifest()+"\n\n"+(travelScreen==2?SpaceportStatus():DeliveryStatus());
     }
 
     void ShowLoadCategory(int index)
@@ -402,10 +402,9 @@ public sealed partial class MoonRushConstruction
 
     void RefreshTravel()
     {
-        var status=travelScreen==1?
-            (delivery.State<LunarDelivery.Stage.Launch?string.Empty:DeliveryStatus()):SpaceportStatus();
-        banner.text=(travelScreen==1?"Земля — Луна":"Земной космодром")+(status.Length==0?"":"\n"+status);
-        if(manifestPanel.gameObject.activeSelf) manifest.text=delivery.Manifest()+"\n\n"+DeliveryStatus();
+        if(travelScreen==1)
+            banner.text=delivery.State<LunarDelivery.Stage.Launch?"Земля — Луна":"Земля — Луна\n"+DeliveryStatus();
+        if(manifestPanel.gameObject.activeSelf) manifest.text=delivery.Manifest()+"\n\n"+(travelScreen==2?SpaceportStatus():DeliveryStatus());
         bool planning=delivery.State==LunarDelivery.Stage.Planning;
         smallRocketButton.interactable=planning && !delivery.Small;
         largeRocketButton.interactable=planning && delivery.Small && LandingPad()!=null;

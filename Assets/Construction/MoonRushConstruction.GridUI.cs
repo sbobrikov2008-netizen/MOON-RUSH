@@ -25,33 +25,8 @@ public sealed partial class MoonRushConstruction
     readonly Dictionary<BuildingInstance,BuildingPowerStatus> observedPower=new Dictionary<BuildingInstance,BuildingPowerStatus>();
     readonly List<BuildingInstance> removedPowerSites=new List<BuildingInstance>();
     readonly List<string> newlyShed=new List<string>(), brokenGrid=new List<string>();
-    TextMeshProUGUI gridStatus;
-    Image powerBackground;
-    readonly List<Image> powerIcon=new List<Image>();
-
     void CreateColonyHud(Transform canvas)
     {
-        var meter=Rect("Power production and demand",canvas,TopLeft,TopLeft,new Vector2(18f,-18f),new Vector2(272f,42f));
-        powerBackground=Fill(meter,HudSurface);
-        Round(powerBackground);
-        powerBackground.raycastTarget=false;
-        var meterCaption=Label(Stretch("Power heading",meter,41f,22f,8f,4f),"Выработка / потребность",11,Muted);
-        meterCaption.alignment=TextAlignmentOptions.MidlineLeft;
-        gridStatus=Label(Stretch("Power reading",meter,41f,4f,8f,20f),"0,0 / 0,0 кВт",16,Light,FontStyles.Bold);
-        gridStatus.alignment=TextAlignmentOptions.MidlineLeft;
-        FitHudText(gridStatus,13f,16f);
-        Vector2[] bolt={new Vector2(13f,17f),new Vector2(3f,8f),new Vector2(10f,8f),
-            new Vector2(7f,1f),new Vector2(18f,11f),new Vector2(11f,11f),new Vector2(13f,17f)};
-        for(int i=1;i<bolt.Length;i++)
-        {
-            Vector2 vector=bolt[i]-bolt[i-1];
-            var stroke=Rect("Power glyph",meter,new Vector2(0f,.5f),Middle,
-                new Vector2(13f,-9f)+(bolt[i]+bolt[i-1])*.5f,new Vector2(vector.magnitude,1.9f));
-            stroke.localRotation=Quaternion.Euler(0f,0f,Mathf.Atan2(vector.y,vector.x)*Mathf.Rad2Deg);
-            Image fill=Fill(stroke,Accent);
-            fill.raycastTarget=false;
-            powerIcon.Add(fill);
-        }
         Vector2 topCenter=new Vector2(.5f,1f);
         for(int i=0;i<noticeRows.Length;i++)
         {
@@ -77,14 +52,10 @@ public sealed partial class MoonRushConstruction
         CreateMessageHistory(canvas);
     }
 
-    void UpdatePowerMeter(ColonyPowerNetwork.Balance balance)
+    void UpdatePowerSnapshot(ColonyPowerNetwork.Balance balance)
     {
-        bool shortage=balance.Demand-balance.Served>.005f;
-        colonyPowerDelta=balance.Generation-balance.Demand;
-        gridStatus.text=$"{balance.Generation:F1} / {balance.Demand:F1} кВт";
-        gridStatus.color=shortage?NoticeRed:Light;
-        powerBackground.color=shortage?(Color)new Color32(57,24,37,245):HudSurface;
-        foreach(Image stroke in powerIcon) stroke.color=shortage?NoticeRed:Accent;
+        colonyPowerGeneration=balance.Generation;
+        colonyPowerDemand=balance.Demand;
     }
 
     static string PowerStatusText(BuildingInstance building)
