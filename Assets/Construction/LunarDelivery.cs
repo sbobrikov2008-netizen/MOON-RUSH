@@ -4,8 +4,8 @@ using System.Text;
 
 internal sealed class LunarDelivery
 {
-    internal const float CountdownDuration=8f, LaunchDuration=27f;
-    internal const float BoostersRelease=9f, CoreRelease=17f, UpperRelease=31f;
+    internal const float CountdownDuration=8f, LaunchDuration=14f;
+    internal const float BoostersRelease=11.7f;
     internal enum Stage { Planning, Loading, Ready, Countdown, Launch, Transit, Holding, Landing, Unloading, Departure }
     internal const float CargoCycleSeconds=10f;
     internal enum GroundPhase { Cargo, Boarding, Connect, Fuel, Checks, Evacuate, Complete }

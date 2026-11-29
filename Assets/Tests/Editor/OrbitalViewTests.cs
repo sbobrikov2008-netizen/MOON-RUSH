@@ -8,7 +8,7 @@ public sealed class OrbitalViewTests
         .GetType("MoonRushConstruction",true).GetMethod(name,BindingFlags.Static|BindingFlags.NonPublic);
 
     [Test]
-    public void RendezvousCurveEndsAtTheMovingMoonsFuturePosition()
+    public void RendezvousCurveTouchesBothVisibleLimbs()
     {
         var orbit=ViewMath("MoonPosition");
         var route=ViewMath("TransferPoint");
@@ -18,7 +18,9 @@ public sealed class OrbitalViewTests
         var start=(Vector2)route.Invoke(null,new object[]{0f,future});
         var middle=(Vector2)route.Invoke(null,new object[]{.5f,future});
         var finish=(Vector2)route.Invoke(null,new object[]{1f,future});
-        Assert.That(Vector2.Distance(finish,future),Is.LessThan(.001f));
+        Assert.That(Vector2.Distance(finish,future),Is.EqualTo(42f).Within(.001f));
+        var earth=(Vector2)route.DeclaringType.GetField("EarthCenter",BindingFlags.Static|BindingFlags.NonPublic).GetValue(null);
+        Assert.That(Vector2.Distance(start,earth),Is.EqualTo(80.85f).Within(.001f));
         Assert.That(Vector2.Distance(middle,Vector2.Lerp(start,finish,.5f)),Is.GreaterThan(23f));
     }
 

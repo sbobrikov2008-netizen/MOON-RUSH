@@ -1138,7 +1138,9 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
         bool inside=card.Kind==ExpeditionObject.Crew;
         Agent actor=card.Kind==ExpeditionObject.Arrival?arrivedCrew[card.Index]:(rover?rovers:inside?people:suited)[card.Index];
         if(card.Kind==ExpeditionObject.Arrival)
-            return actor.Disembarking?"Спускается с борта":WorkingCargo(actor)?"Разгружает корабль":"Прибыл на лунную базу";
+            return actor.Disembarking?"Спускается с борта":WorkingCargo(actor)?"Разгружает корабль":
+                delivery.State==LunarDelivery.Stage.Unloading && actor.Passenger.Flight==delivery.Flight?
+                ArrivalAssignment(actor):"Прибыл на лунную базу";
         if(actor==null) return string.Empty;
         string location;
         if(inside) location=InteriorLocation(actor);

@@ -41,7 +41,11 @@ public sealed class LunarDeliveryTests
         Assert.That(Value("FuelFraction"),Is.EqualTo(1f));
         Call("Launch");
         Call("Tick",8f);
-        Call("Tick",27f);
+        Assert.That(Stage(),Is.EqualTo("Launch"));
+        Call("Tick",13f);
+        Assert.That(Stage(),Is.EqualTo("Launch"));
+        Call("Tick",1f);
+        Assert.That(Stage(),Is.EqualTo("Transit"));
         Call("Tick",2f);
         Assert.That(Stage(),Is.EqualTo("Holding"));
         Assert.That(Call("Manifest").ToString(),Does.Contain("Полевое оборудование × 1"));

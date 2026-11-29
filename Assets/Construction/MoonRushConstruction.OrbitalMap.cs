@@ -35,13 +35,13 @@ public sealed partial class MoonRushConstruction
             routeSegments[i]=routeInk[i].rectTransform;
         }
 
+        tracker=Rect("Flight marker",orbitalWorld,Vector2.zero,Middle,Vector2.zero,new Vector2(51,51));
+        MakeButton(tracker,Color.clear,ShowManifest);
+        Thumbnail(Stretch("Transport icon",tracker,12,7,12,7),PortTexture("TransferVehicle"));
         var shader=Resources.Load<Shader>("Sideport/OrbitalGlobe");
         orbitalShader=shader;
         Globe("Земля","EarthAlbedo",EarthCenter,EarthDiameter,shader,()=>SelectPlanet(planets[3]),out earthSurface);
         moonObject=Globe("Луна","MoonAlbedo",MoonPosition(Time.time),MoonDiameter,shader,()=>SelectPlanet(moonCatalog),out moonSurface);
-        tracker=Rect("Flight marker",orbitalWorld,Vector2.zero,Middle,Vector2.zero,new Vector2(51,51));
-        MakeButton(tracker,Color.clear,ShowManifest);
-        Thumbnail(Stretch("Transport icon",tracker,12,7,12,7),PortTexture("TransferVehicle"));
         TravelButton(orbitView,"Солнечная система",31,92,216,39,()=>SetSolarView(true));
         TravelButton(orbitView,"Земля — Луна",258,92,186,39,()=>SetSolarView(false));
         TravelButton(orbitView,"Следить за рейсом",455,92,198,39,()=>
@@ -101,12 +101,13 @@ public sealed partial class MoonRushConstruction
         // A shallow, continuously curving transfer with a tangent departure and a direct approach.
         Vector2 direction=(destination-EarthCenter).normalized;
         Vector2 normal=new Vector2(-direction.y,direction.x);
-        Vector2 start=EarthCenter+direction*(EarthDiameter*.36f)-normal*(EarthDiameter*.28f);
+        Vector2 start=EarthCenter+(direction-normal*.30f).normalized*(EarthDiameter*.375f);
         float range=(destination-start).magnitude;
         Vector2 first=start+direction*(range*.26f)+normal*(range*.30f);
         Vector2 second=destination-direction*(range*.27f)+normal*(range*.13f);
+        Vector2 end=destination+(second-destination).normalized*(MoonDiameter*.375f);
         Vector2 a=Vector2.Lerp(start,first,progress), b=Vector2.Lerp(first,second,progress);
-        Vector2 c=Vector2.Lerp(second,destination,progress);
+        Vector2 c=Vector2.Lerp(second,end,progress);
         return Vector2.Lerp(Vector2.Lerp(a,b,progress),Vector2.Lerp(b,c,progress),progress);
     }
 

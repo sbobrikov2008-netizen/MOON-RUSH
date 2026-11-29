@@ -202,9 +202,12 @@ internal sealed class LunarVehicleModels
         }
     }
 
+    internal const float RocketBeamScale=2.2f;
+
     internal (Transform root, Transform exhaust, Light glow, Transform[] legs, Transform cabinHatch) Rocket(Transform parent)
     {
         Transform root=Root(parent,"Лунная ракета вертикальной посадки");
+        root.localScale=new Vector3(RocketBeamScale,1,RocketBeamScale);
         Material white=Mat("Rocket ceramic",new Color(.86f,.88f,.88f));
         Material graphite=Mat("Rocket bands",new Color(.072f,.084f,.105f));
         Material marking=Mat("Rocket identification",new Color(.32f,.43f,.52f));
