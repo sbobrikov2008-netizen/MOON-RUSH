@@ -144,8 +144,8 @@ public sealed partial class MoonRushConstruction
         payloadCard=TravelPanel(portView,"Payload specifications",471,654,347,496);
         payloadTitle=TravelLabel(payloadCard,"",18,476,266,62,19,Light);
         WrapText(payloadTitle);
-        payloadPhoto=Thumbnail(Rect("Item image",payloadCard,TopLeft,TopLeft,new Vector2(18,-79),new Vector2(310,159)),null);
-        payloadDetails=TravelLabel(payloadCard,"",18,241,310,219,15,Muted);
+        payloadPhoto=Thumbnail(Rect("Item image",payloadCard,TopLeft,TopLeft,new Vector2(18,-79),new Vector2(310,131)),null);
+        payloadDetails=TravelLabel(payloadCard,"",18,270,310,248,15,Muted);
         FitHudText(payloadDetails,12,15);
         TravelButton(payloadCard,"×",299,479,34,32,ClosePayloadCard);
         payloadCard.gameObject.SetActive(false);
@@ -177,11 +177,13 @@ public sealed partial class MoonRushConstruction
             foreach(var item in delivery.Items)
             {
                 if((int)item.Kind!=tab) continue;
-                float height=item.Person==null?83f:112f;
+                const float height=83f;
                 var row=Rect(item.Name,panel,TopLeft,TopLeft,new Vector2(0,-y),new Vector2(509,height));
                 Round(Fill(row,HudTile));
                 var photoFrame=Rect("Cargo photo",row,TopLeft,TopLeft,new Vector2(8,-8),new Vector2(90,65));
                 var cargoPhoto=Thumbnail(photoFrame,item.Image);
+                if(item.Person!=null)
+                    Picture(Rect("Country flag",row,TopLeft,TopLeft,new Vector2(336,-43),new Vector2(27,15)),PortTexture(nation.Flag));
                 {
                     MakeButton(photoFrame,Color.clear,()=>ShowPayloadCard(item));
                     var titleHit=Rect("Payload details",row,TopLeft,TopLeft,new Vector2(103,0),new Vector2(271,79));
@@ -250,9 +252,9 @@ public sealed partial class MoonRushConstruction
             if(kind!=BuildingKind.PressureCorridor && definitions.TryGetValue(kind,out var item)) Module(item);
         foreach(var kind in new[]{BuildingKind.ScienceLab,BuildingKind.MaterialsStation,BuildingKind.Refinery,BuildingKind.FuelWorks,BuildingKind.FuelStorage})
             if(definitions.TryGetValue(kind,out var item)) Module(item);
-        Add("Продовольствие","Рационы длительного хранения",350,14*colonyBalance.foodPerPerson,"Food",0);
-        Add("Кислород","Баллоны для системы жизнеобеспечения",300,14*colonyBalance.oxygenPerPerson,"LifeSupport",2);
-        Add("Вода","Герметичные ёмкости",800,14*colonyBalance.waterPerPerson,"Water",1);
+        Add("Продовольствие","Запас продуктов для экипажа лунной колонии.",4,14*colonyBalance.foodPerPerson,"Food",0);
+        Add("Кислород","Запас кислорода для дыхания в жилых модулях.",20,14*colonyBalance.oxygenPerPerson,"LifeSupport",2);
+        Add("Вода","Запас питьевой воды для экипажа.",4,14*colonyBalance.waterPerPerson,"Water",1);
 
         void Module(BuildingDefinition item)
         {
@@ -260,8 +262,8 @@ public sealed partial class MoonRushConstruction
             delivery.Items.Add(new LunarDelivery.Cargo{Name=item.title,Description="Комплект в транспортном контейнере",
                 Kilograms=Mathf.RoundToInt(item.footprintRadius*340f),Kind=LunarDelivery.Category.Modules,Module=item.kind,Image=item.thumbnail});
         }
-        void Add(string name,string detail,int mass,double quantity,string image,int supply) =>
-            delivery.Items.Add(new LunarDelivery.Cargo{Name=name,Description=detail,Kilograms=mass,ResourceQuantity=quantity,Kind=LunarDelivery.Category.Supplies,Supply=supply,Image=FlightPicture(image) ?? FlightPicture("Crate")});
+        void Add(string name,string detail,int tare,double quantity,string image,int supply) =>
+            delivery.Items.Add(new LunarDelivery.Cargo{Name=name,Description=detail,Kilograms=SupplyPackageMass(quantity,tare),ResourceQuantity=quantity,Kind=LunarDelivery.Category.Supplies,Supply=supply,Image=FlightPicture(image) ?? FlightPicture("Crate")});
     }
 
     readonly Dictionary<ColonyPersonnel.Member,TextMeshProUGUI> personnelLabels=new Dictionary<ColonyPersonnel.Member,TextMeshProUGUI>();
@@ -309,12 +311,10 @@ public sealed partial class MoonRushConstruction
         return true;
     }
 
-    string RosterStatus(ColonyPersonnel.Member member)
-    {
-        string place=member.Lost?"Погиб в экспедиции":member.InFlight?"В составе рейса":
-            member.Arrival<0?"Земля · доступен":$"Луна · {colonyDay-member.Arrival:F1}/{colonyBalance.expeditionDays:F0} сут.";
-        return $"{member.Role} · {member.Age} лет\n{member.Home}\n{place}";
-    }
+    static string RosterStatus(ColonyPersonnel.Member member) => $"{member.Role} · {member.Age} лет";
+
+    // Water is billed at one kilogram per litre. The oxygen tare includes its pressure vessel.
+    internal static int SupplyPackageMass(double contents,int tare) => (int)System.Math.Ceiling(contents+tare);
 
     void OpenRocketPicker()
     {
@@ -373,14 +373,22 @@ public sealed partial class MoonRushConstruction
         if(item==null) return;
         payloadTitle.text=item.Name;
         ShowThumbnail(payloadPhoto,item.Image);
-        if(item.Person!=null) payloadDetails.text=item.Person.Profile;
+        if(item.Person!=null)
+            payloadDetails.text=$"{item.Person.Profile}\nСрок экспедиции: {colonyBalance.expeditionDays:F0} суток.";
         else if(item.Module is BuildingKind kind && catalogBuildings.TryGetValue(kind,out var definition))
         {
             var rule=CrewRequirement(kind);
-            string crew=rule.count==0?"не требуется":$"инженеры — {rule.engineers}, учёные — {rule.scientists}";
-            payloadDetails.text=$"{definition.description}\n\nЗона монтажа: Ø {definition.footprintRadius*2:F1} м\nШтат: {crew}\n"+
-                $"Мощность: {definition.powerDemandKw:F1} кВт"+(definition.capacity>0?$"\nВместимость: {definition.capacity}":"")+
-                PayloadProduction(kind,definition)+(industry.CanOrder(kind)?"":"\n"+ColonyIndustry.OrderRequirement(kind));
+            string crew=rule.count==0?"не требуется":
+                (rule.engineers>0?$"{rule.engineers} {(rule.engineers==1?"инженер":"инженера")}":"")+
+                (rule.scientists>0?(rule.engineers>0?", ":"")+$"{rule.scientists} учёных":"");
+            string energy=kind==BuildingKind.SolarStation?
+                $"\nВыработка электроэнергии: до {definition.solarCapacityKw:0.#} кВт":
+                definition.powerDemandKw>0?$"\nПотребление электроэнергии: {definition.powerDemandKw:0.#} кВт":"";
+            string dispatch=kind==BuildingKind.CommandPost?
+                $"\n\nДиспетчеры: 1 на каждые 3 работающих здания с персоналом и 1 на каждые {colonyBalance.roversPerDispatcher} работающих лунохода. Обе группы округляются вверх.":"";
+            payloadDetails.text=CatalogText(definition.description)+"\n"+energy+
+                $"\nНеобходимый персонал: {crew}"+(definition.capacity>0?$"\nВместимость: {definition.capacity}":"")+
+                PayloadProduction(kind,definition)+dispatch+(industry.CanOrder(kind)?"":"\n"+ColonyIndustry.OrderRequirement(kind));
         }
         else if(item.Robot)
             payloadDetails.text=$"Разгружает контейнеры и строит без диспетчера, пока заряжен монтажный аккумулятор.\n\nМест в ракете: 2\nМасса: {item.Kilograms:N0} кг"+
@@ -388,11 +396,15 @@ public sealed partial class MoonRushConstruction
         else
         {
             double rate=item.Supply==0?colonyBalance.foodPerPerson:item.Supply==1?colonyBalance.waterPerPerson:colonyBalance.oxygenPerPerson;
-            string unit=item.Supply==1?"л":"кг";
             int crew=delivery.Passengers;
-            payloadDetails.text=$"Масса одной упаковки: {item.Kilograms:N0} кг\nРесурс: {item.ResourceQuantity:F1} {unit}\nНа человека в сутки: {rate:F2} {unit}"+
-                $"\nОдна упаковка на человека: {ResourceDays(item.ResourceQuantity,rate,1):F1} сут.\n\nУпаковок выбрано: {item.Count}"+
-                $"\nДля экипажа ({crew}): "+(crew==0?"—":$"{ResourceDays(item.Count*item.ResourceQuantity,rate,crew):F1} сут.");
+            int population=staffingTotal[0]+staffingTotal[1]+staffingTotal[2];
+            double stock=item.Count*item.ResourceQuantity;
+            string Days(double amount,int people)=>ResourceDays(amount,rate,people).ToString("0.#");
+            payloadDetails.text=item.Description+
+                $"\n\nОдной упаковки хватает:\n1 человеку на {Days(item.ResourceQuantity,1)} сут.\n2 людям на {Days(item.ResourceQuantity,2)} сут."+
+                $"\n\nВыбрано упаковок: {item.Count}\nОбщая масса груза: {item.Count*item.Kilograms:N0} кг";
+            if(crew>0) payloadDetails.text+=$"\nДля экипажа ({crew} чел.): запас на {Days(stock,crew)} сут.";
+            if(population>0) payloadDetails.text+=$"\nДля колонии ({population} чел.): запас на {Days(stock,population)} сут.";
         }
     }
 
@@ -401,13 +413,9 @@ public sealed partial class MoonRushConstruction
         BuildingKind.Greenhouse=>$"\nОбеспечивает продовольствием до {colonyBalance.greenhouseCapacity:F0} человек.",
         BuildingKind.WaterStation=>$"\nОбеспечивает водой до {colonyBalance.waterCapacity:F0} человек.",
         BuildingKind.OxygenStation=>$"\nОбеспечивает кислородом до {colonyBalance.oxygenCapacity:F0} человек.",
-        BuildingKind.SolarStation=>$"\nДо {definition.solarCapacityKw:F1} кВт при прямом освещении.",
         BuildingKind.MaterialsStation=>$"\nДо {definition.productionPerMinute*colonyBalance.secondsPerDay/60f:F1} ед. лунита/сут.",
         BuildingKind.Refinery=>$"\nДо {colonyBalance.refineryPerMinute*colonyBalance.secondsPerDay/60f:F1} ед. концентрата/сут.",
         BuildingKind.FuelWorks=>$"\nДо {colonyBalance.fuelPerMinute*colonyBalance.secondsPerDay/60f:F1} ед. топлива/сут.",
-        BuildingKind.LandingPad=>"\nПринимает большие транспортные ракеты.",
-        BuildingKind.CommandPost=>"\nУправляет энергосетью, полётами и луноходами.",
-        BuildingKind.ScienceLab or BuildingKind.ResearchModule=>"\nИсследует образцы и открывает месторождения.",
         _=>""
     };
 

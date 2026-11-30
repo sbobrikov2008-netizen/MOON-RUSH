@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 internal sealed class LunarVehicleModels
@@ -388,12 +389,48 @@ internal sealed class LunarVehicleModels
         }
         Part(root,PrimitiveType.Cube,new Vector3(0,12.2f,compact?2.484f:2.495f),new Vector3(compact?.84f:.55f,compact?.39f:.28f,.023f),FlagMaterial());
         MeshPart(root,hull.Build("Rocket body and engine assembly"),new[]{white,graphite,marking,glazing,nickel});
+        // Match the tapered shell at both edges of the lettering, above the cargo and passenger doors.
+        RocketNameplate(root,compact,compact?2.467f:2.477f,compact?2.463f:2.465f,compact?13.48f:15.70f);
         Light glow=exhaust.gameObject.AddComponent<Light>();
         glow.color=new Color(1f,.58f,.26f);
         glow.range=12f;
         glow.intensity=5.4f;
         glow.shadows=LightShadows.None;
         return (root,exhaust,glow,legs,cabinHatch);
+    }
+
+    void RocketNameplate(Transform root,bool compact,float bottomRadius,float topRadius,float level)
+    {
+        string label=compact?"FalconName":"StarshipName";
+        var material=Mat(label,Color.white);
+        material.SetTexture("_BaseMap",Resources.Load<Texture2D>("Sideport/"+label));
+        material.SetFloat("_AlphaClip",1f);
+        material.SetFloat("_Cutoff",.45f);
+        material.EnableKeyword("_ALPHATEST_ON");
+
+        const int sections=24;
+        var vertices=new List<Vector3>();
+        var uv=new List<Vector2>();
+        var triangles=new List<int>();
+        for(int i=0;i<=sections;i++)
+        {
+            float t=i/(float)sections, angle=(t-.5f)*1.18f;
+            float x=Mathf.Sin(angle), z=Mathf.Cos(angle);
+            vertices.Add(new Vector3(x*bottomRadius,level,z*bottomRadius));
+            vertices.Add(new Vector3(x*topRadius,level+.68f,z*topRadius));
+            uv.Add(new Vector2(t,0)); uv.Add(new Vector2(t,1));
+            if(i==sections) continue;
+            int j=2*i;
+            triangles.Add(j); triangles.Add(j+2); triangles.Add(j+1);
+            triangles.Add(j+1); triangles.Add(j+2); triangles.Add(j+3);
+        }
+        var mesh=new Mesh{name=compact?"Falcon 9 hull lettering":"Starship hull lettering"};
+        mesh.SetVertices(vertices);
+        mesh.SetUVs(0,uv);
+        mesh.SetTriangles(triangles,0);
+        mesh.RecalculateNormals();
+        mesh.RecalculateBounds();
+        MeshPart(root,mesh,new[]{material});
     }
 
     static void MeshPart(Transform root,Mesh data,Material[] palette,bool ownsMesh=true)

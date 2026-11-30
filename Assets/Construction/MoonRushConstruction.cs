@@ -865,8 +865,10 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
         if(inspectedBuilding.Kind==BuildingKind.LandingPad) details+=" · автономное питание";
         inspectionDescription.text=description;
         string generation=inspectedBuilding.Kind==BuildingKind.SolarStation?
-            $"Выработка {(disabledSolar.Contains(inspectedBuilding)?0f:inspectedBuilding.Definition.solarCapacityKw*CachedSunlight(inspectedBuilding)):F1} кВт\n":"";
-        inspectionPower.text=generation+$"Потребление {inspectedBuilding.RequiredKw:F2} кВт · Получает {inspectedBuilding.ReceivedKw:F2} кВт\n"+details;
+            $"Выработка электроэнергии: {(disabledSolar.Contains(inspectedBuilding)?0f:inspectedBuilding.Definition.solarCapacityKw*CachedSunlight(inspectedBuilding)):F1} кВт\n":"";
+        string consumption=inspectedBuilding.RequiredKw>0?
+            $"Потребление электроэнергии: {inspectedBuilding.RequiredKw:0.##} кВт\nПолучает: {inspectedBuilding.ReceivedKw:0.##} кВт\n":"";
+        inspectionPower.text=generation+consumption+details;
         inspectionPower.text+=BuildingWorkDetail(inspectedBuilding);
         inspectionStock.text=stock;
         inspectionStock.gameObject.SetActive(stock.Length>0);

@@ -127,7 +127,7 @@ internal sealed partial class LunarColonyOperations
             float a=(float)(rng.NextDouble()*Math.PI*2), radius=2.4f+i*1.76f;
             var position=Grounded(impactPoint+new Vector3(Mathf.Cos(a)*radius,0,Mathf.Sin(a)*radius));
             var piece=nextWreck[i];
-            piece.gameObject.name="Selena wreck · "+delivery.Flight;
+            piece.gameObject.name="Starship wreck · "+delivery.Flight;
             piece.SetPositionAndRotation(position+Vector3.up*.58f,Quaternion.Euler(71+i*4,36*i,15+i*13));
             piece.localScale=new Vector3(1.15f+(i%3)*.55f,i<3?3.45f:1.14f,1.3f+(i%2)*.68f);
             piece.gameObject.SetActive(true);

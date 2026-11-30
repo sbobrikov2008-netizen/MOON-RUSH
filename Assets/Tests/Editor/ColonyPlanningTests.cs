@@ -94,6 +94,19 @@ public sealed class ColonyPlanningTests
         Assert.That(At(60,6,2),Is.EqualTo(72));
     }
 
+    [TestCase(.8,4,16)]
+    [TestCase(2,4,32)]
+    [TestCase(.85,20,32)]
+    public void SupplyMassIncludesPackagingAndPreservesFourteenPersonDays(double dailyRate,int tare,int expected)
+    {
+        var game=Game.GetType("MoonRushConstruction",true);
+        var mass=game.GetMethod("SupplyPackageMass",BindingFlags.Static|BindingFlags.NonPublic);
+        var duration=game.GetMethod("ResourceDays",BindingFlags.Static|BindingFlags.NonPublic);
+        double stock=dailyRate*14;
+        Assert.That(mass.Invoke(null,new object[]{stock,tare}),Is.EqualTo(expected));
+        Assert.That(duration.Invoke(null,new object[]{stock*4,dailyRate,2}),Is.EqualTo(28d).Within(.001d));
+    }
+
     [Test]
     public void PayloadDurationUsesSelectedContainersAndCrewSize()
     {

@@ -69,11 +69,6 @@ public sealed partial class MoonRushConstruction
         Facility("Warehouse","Cargo depot",45,128,345,132);
         Facility("Tanks","Cryogenic service tanks",526,137,190,94);
         Facility("Control","Mission control",335,129,296,128);
-        PortObject(sideportWorld,nation.Flag,"US launch control insignia",new Vector2(419,197),new Vector2(27,14));
-        var kennedySign=Rect("Kennedy Space Center building sign",sideportWorld,Vector2.zero,Bottom,
-            new Vector2(334,184),new Vector2(142,27));
-        Fill(kennedySign,new Color(.055f,.16f,.29f,.96f)).raycastTarget=false;
-        Centered(kennedySign,"NASA · KENNEDY SPACE CENTER",10,Light);
 
         Facility("Hangar","Assembly hangar",1200,129,355,183);
         PortObject(sideportWorld,"Yard","Paved hangar approach",new Vector2(1200,RoadSurface),new Vector2(249,44));
@@ -135,7 +130,7 @@ public sealed partial class MoonRushConstruction
         leftBooster=PortObject(sideportWorld,"SideBooster","Port booster",Vector2.zero,new Vector2(29,205));
         rightBooster=PortObject(sideportWorld,"SideBooster","Starboard booster",Vector2.zero,new Vector2(29,205));
         orbitalStage=RocketPart("OrbitalStage","Orbital insertion stage",OrbitalLength);
-        transferVehicle=RocketPart("TransferVehicle","Selena transport",180*StageScale);
+        transferVehicle=RocketPart("TransferVehicle","Transfer vehicle",180*StageScale);
         largeShipSprite=PortTexture("TransferVehicle");
         smallShipSprite=PortTexture("ExpeditionVehicle");
         payloadAdapter=PortObject(sideportWorld,"PayloadAdapter","Payload separation adapter",Vector2.zero,new Vector2(61,46));

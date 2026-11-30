@@ -277,8 +277,9 @@ public sealed partial class MoonRushConstruction
             BuildingKind.ResearchModule=>(colonyBalance.secondsPerDay/Mathf.Max(1f,colonyBalance.lunariteDiscoverySeconds)*1f,"исследований/сут."),
             _=>(0f,"")
         };
-        string detail=rule.count==0?"\nПерсонал не требуется":
-            $"\nИнженеры: {site.AssignedEngineers} из {rule.engineers} · Учёные: {site.AssignedScientists} из {rule.scientists}";
+        string detail=rule.count==0?"\nПерсонал не требуется":"\nНеобходимый персонал"+
+            (rule.engineers>0?$"\nИнженеры: {site.AssignedEngineers} из {rule.engineers}":"")+
+            (rule.scientists>0?$"\nУчёные: {site.AssignedScientists} из {rule.scientists}":"");
         if(!site.HasPower) detail+="\nНет электропитания.";
         else if(site.DispatcherMissing) detail+="\nНет доступного диспетчера или работающего командного пункта.";
         else if(site.AssignedWorkers<rule.count)
@@ -324,7 +325,7 @@ public sealed partial class MoonRushConstruction
             row.Caption.text=site.Definition.title;
             Display(row,0,site.EffectiveWork>0?"Работает":"Остановлено");
             Display(row,1,!site.HasPower?"Без электропитания":
-                site.AssignedWorkers<site.RequiredWorkers?$"Штат {site.AssignedWorkers}/{site.RequiredWorkers}":
+                site.AssignedWorkers<site.RequiredWorkers?$"Персонал {site.AssignedWorkers}/{site.RequiredWorkers}":
                 site.DispatcherMissing?"Нет диспетчера":"В работе",
                 !site.HasPower || site.AssignedWorkers<site.RequiredWorkers || site.DispatcherMissing?NoticeRed:Light);
         }
