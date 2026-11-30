@@ -22,6 +22,9 @@ public sealed partial class MoonRushConstruction
     TextMeshProUGUI dayReadout;
     RectTransform dashboardContent;
     ScrollRect dashboardScroll;
+    RectTransform buildingDetailsButton;
+    TextMeshProUGUI buildingDetailsLabel;
+    bool showBuildingDetails;
     float dashboardHeight;
 
     sealed class DashboardCard
@@ -61,9 +64,8 @@ public sealed partial class MoonRushConstruction
         var resources=new[]{("Продовольствие · кг","Food"),("Вода · л","Water"),("Кислород · кг","Oxygen")};
         for(int i=0;i<3;i++)
             resourceCards[i]=DashboardTile(resources[i].Item1,resources[i].Item2,0,y+i*94,width,84,
-                "Запас","Выпуск/сут.","Расход/сут.","Обеспечивает","Дней");
+                "Запас","Выпуск/сут.","Расход/сут.","На сколько человек","Дней запаса");
         y+=282;
-        Section("Электроэнергия");
         powerCard=DashboardTile("Электросеть","Power",0,y,width,99,"Выработка · кВт","Потребность · кВт","Баланс · кВт","Зданий без питания");
         y+=113;
         Section("Персонал");
@@ -77,7 +79,16 @@ public sealed partial class MoonRushConstruction
         Section("Инфраструктура");
         roverCard=DashboardTile("Луноходы","Rover",0,y,third,99,"Активны","Лимит управления");
         infrastructureCard=DashboardTile("Здания",null,third+gap,y,width-third-gap,99,"Работают","Простаивают","Неполный штат");
-        dashboardHeight=y+111;
+        buildingDetailsButton=Rect("Building details toggle",dashboardContent,TopLeft,TopLeft,
+            new Vector2(0,-(y+111)),new Vector2(242,36));
+        HudButton(buildingDetailsButton,()=>
+        {
+            showBuildingDetails=!showBuildingDetails;
+            RefreshColonyDashboard();
+        });
+        buildingDetailsLabel=Label(Stretch("Building details label",buildingDetailsButton,12,0,12,0),
+            "Состояние зданий",15,Light);
+        dashboardHeight=y+158;
         dashboardContent.sizeDelta=new Vector2(0,dashboardHeight);
 
         // The viewport ends below the header. The close button is also the last header sibling.
@@ -320,24 +331,29 @@ public sealed partial class MoonRushConstruction
             Display(card,4,net<-.001?(reserves[i]/-net).ToString("F1"):"—",net<-.001?NoticeRed:Muted);
         }
         int understaffed=0,unpowered=0,siteIndex=0;
+        bool hasBuildings=false;
         foreach(var site in placed)
         {
             if(site==null || site.Kind==BuildingKind.UnitedStatesFlag) continue;
-            if(site.AssignedWorkers<site.RequiredWorkers || site.DispatcherMissing) understaffed++;
+            hasBuildings=true;
+            bool shortStaff=site.AssignedWorkers<site.RequiredWorkers;
+            if(shortStaff || site.DispatcherMissing) understaffed++;
             if(!site.HasPower) unpowered++;
+            if(!showBuildingDetails) continue;
             if(siteIndex>=siteCards.Count)
-                siteCards.Add(DashboardTile("",null,0,dashboardHeight+siteIndex*94,966,86,"Статус","Состояние"));
+                siteCards.Add(DashboardTile("",null,0,dashboardHeight+siteIndex*94,966,86,"Состояние"));
             var row=siteCards[siteIndex++];
             row.Root.gameObject.SetActive(true);
             row.Caption.text=site.Definition.title;
-            Display(row,0,site.EffectiveWork>0?"Работает":"Остановлено");
-            Display(row,1,!site.HasPower?"Без электропитания":
-                site.AssignedWorkers<site.RequiredWorkers?$"Персонал {site.AssignedWorkers}/{site.RequiredWorkers}":
-                site.DispatcherMissing?"Нет диспетчера":"В работе",
-                !site.HasPower || site.AssignedWorkers<site.RequiredWorkers || site.DispatcherMissing?NoticeRed:Light);
+            Display(row,0,!site.HasPower?"Без электропитания":
+                shortStaff?$"Персонал {site.AssignedWorkers}/{site.RequiredWorkers}":
+                site.DispatcherMissing?"Нет диспетчера":"Работает",
+                !site.HasPower || shortStaff || site.DispatcherMissing?NoticeRed:Light);
         }
         for(int i=siteIndex;i<siteCards.Count;i++) siteCards[i].Root.gameObject.SetActive(false);
-        dashboardContent.sizeDelta=new Vector2(0,dashboardHeight+siteIndex*94);
+        buildingDetailsButton.gameObject.SetActive(hasBuildings);
+        buildingDetailsLabel.text=showBuildingDetails?"Скрыть состояние зданий":"Состояние зданий";
+        dashboardContent.sizeDelta=new Vector2(0,dashboardHeight+(siteIndex*94)-(hasBuildings?0:47));
 
         Display(powerCard,0,colonyPowerGeneration.ToString("F1"));
         Display(powerCard,1,colonyPowerDemand.ToString("F1"));
