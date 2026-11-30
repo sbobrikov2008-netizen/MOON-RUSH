@@ -10,6 +10,9 @@ public sealed partial class MoonRushConstruction
     readonly LunarDelivery delivery=new LunarDelivery();
     RectTransform travelOverlay, travelFrame, orbitView, portView, manifestPanel, loadPanel, launchRisk;
     RectTransform rocketPicker,payloadCard;
+    Button rocketTypeControl, portRocketTypeControl;
+    TextMeshProUGUI rocketWarning;
+    bool returnToLoadPanel;
     TextMeshProUGUI payloadTitle,payloadDetails;
     RawImage payloadPhoto;
     LunarDelivery.Cargo inspectedPayload;
@@ -75,7 +78,7 @@ public sealed partial class MoonRushConstruction
         delivery.AvailableGroundCrew=()=>staffingTotal[0]+staffingTotal[1]+staffingTotal[2];
         delivery.CargoUnloaded+=item=>
         {
-            if(item.Supply>=0) reserves[item.Supply]+=item.Kilograms;
+            if(item.Supply>=0) reserves[item.Supply]+=item.ResourceQuantity;
         };
         delivery.Journey=Mathf.Max(1f,transitSeconds);
         AddManifests();
@@ -119,14 +122,14 @@ public sealed partial class MoonRushConstruction
         BuildSideport();
         TravelButton(portView,"К карте",30,90,174,44,()=>ShowTravel(1));
         loadPanel=TravelPanel(portView,"Mission preparation",850,685,552,590);
-        TravelButton(loadPanel,"Тип ракеты",22,553,152,33,OpenRocketPicker);
-        rocketPicker=TravelPanel(portView,"Rocket selection",395,630,650,270);
-        TravelLabel(rocketPicker,"Тип ракеты",24,244,570,44,26,Light);
-        smallRocketButton=TravelButton(rocketPicker,"Малая экспедиционная",24,184,287,48,()=>ChooseForLoading(true));
-        largeRocketButton=TravelButton(rocketPicker,"Большая транспортная",339,184,287,48,()=>ChooseForLoading(false));
-        TravelLabel(rocketPicker,$"{colonyBalance.smallModules} сооружения · {colonyBalance.smallSeats} места\nПосадка на грунт",24,119,285,65,16,Muted);
-        TravelLabel(rocketPicker,$"{colonyBalance.largeModules} сооружения · {colonyBalance.largeSeats} мест\nПосадка только на станции",339,119,285,65,16,Muted);
-        TravelButton(rocketPicker,"Закрыть",24,41,136,32,()=>rocketPicker.gameObject.SetActive(false));
+        rocketTypeControl=TravelButton(loadPanel,"Тип ракеты",22,553,152,33,OpenRocketPicker);
+        rocketPicker=TravelPanel(portView,"Rocket selection",302,668,836,510);
+        TravelLabel(rocketPicker,"Тип ракеты",24,486,690,42,27,Light);
+        smallRocketButton=RocketOption(true,24);
+        largeRocketButton=RocketOption(false,428);
+        rocketWarning=TravelLabel(rocketPicker,"",24,80,788,62,17,Muted);
+        WrapText(rocketWarning);
+        TravelButton(rocketPicker,"×",768,485,44,38,CloseRocketPicker);
         rocketPicker.gameObject.SetActive(false);
         payloadCard=TravelPanel(portView,"Payload specifications",471,654,347,496);
         payloadTitle=TravelLabel(payloadCard,"",18,476,266,62,19,Light);
@@ -136,7 +139,7 @@ public sealed partial class MoonRushConstruction
         FitHudText(payloadDetails,12,15);
         TravelButton(payloadCard,"×",299,479,34,32,ClosePayloadCard);
         payloadCard.gameObject.SetActive(false);
-        TravelButton(loadPanel,"×",488,560,42,38,()=>{loadPanel.gameObject.SetActive(false); ClosePayloadCard();});
+        TravelButton(loadPanel,"×",488,560,42,38,()=>{loadPanel.gameObject.SetActive(false); ClosePayloadCard(); RefreshTravel();});
         TravelButton(loadPanel,"Рейс",391,560,86,38,ShowManifest);
         string[] tabs={"Персонал","Сооружения","Груз"};
         for(int i=0;i<tabs.Length;i++)
@@ -145,7 +148,16 @@ public sealed partial class MoonRushConstruction
             loadTabs[i]=TravelButton(loadPanel,tabs[i],22+i*169,505,160,39,()=>ShowLoadCategory(index));
             loadTabLabels[i]=loadTabs[i].GetComponentInChildren<TextMeshProUGUI>();
         }
-        var first=TravelScroll(loadPanel,16,159,16,138,out cargoScroll);
+        var first=TravelScroll(loadPanel,16,159,27,138,out cargoScroll);
+        var scrollTrack=Stretch("Cargo scrollbar",loadPanel,530,159,14,138);
+        Fill(scrollTrack,HudTile);
+        var slidingArea=Stretch("Handle track",scrollTrack,0,2,0,2);
+        var thumb=Stretch("Cargo scroll thumb",slidingArea,0,0,0,0);
+        var scrollbar=scrollTrack.gameObject.AddComponent<Scrollbar>();
+        scrollbar.direction=Scrollbar.Direction.BottomToTop;
+        scrollbar.handleRect=thumb;
+        scrollbar.targetGraphic=Fill(thumb,Accent);
+        cargoScroll.verticalScrollbar=scrollbar;
         for(int tab=0;tab<loadPages.Length;tab++)
         {
             var panel=tab==0?first:Rect("Cargo page",cargoScroll.viewport,TopLeft,TopLeft,Vector2.zero,Vector2.zero);
@@ -156,7 +168,7 @@ public sealed partial class MoonRushConstruction
             {
                 if((int)item.Kind!=tab) continue;
                 float height=item.Person==null?83f:112f;
-                var row=Rect(item.Name,panel,TopLeft,TopLeft,new Vector2(0,-y),new Vector2(505,height));
+                var row=Rect(item.Name,panel,TopLeft,TopLeft,new Vector2(0,-y),new Vector2(509,height));
                 Round(Fill(row,HudTile));
                 var photoFrame=Rect("Cargo photo",row,TopLeft,TopLeft,new Vector2(8,-8),new Vector2(90,65));
                 var cargoPhoto=Thumbnail(photoFrame,item.Image);
@@ -183,7 +195,7 @@ public sealed partial class MoonRushConstruction
                 if(item.Person!=null) personnelLabels[item.Person]=details;
                 y+=height+8f;
             }
-            panel.sizeDelta=new Vector2(0f,y);
+            panel.sizeDelta=new Vector2(0f,y+14f);
         }
         fuelGauge=TravelLabel(loadPanel,"",20,153,516,28,15,Light);
         var fuelTrack=Rect("Fuel readout",loadPanel,TopLeft,TopLeft,new Vector2(22,-462),new Vector2(506,5));
@@ -198,6 +210,7 @@ public sealed partial class MoonRushConstruction
         launchControl=TravelButton(loadPanel,"",22,50,506,39,FlightAction);
         launchLabel=launchControl.GetComponentInChildren<TextMeshProUGUI>();
         TravelButton(portView,"Подготовка / рейс",1040,94,362,45,OpenLaunchVehicle);
+        portRocketTypeControl=TravelButton(portView,"Тип ракеты",1040,150,362,45,OpenRocketPicker);
         launchFromPad=TravelButton(portView,"Запустить ракету",1040,150,362,45,FlightAction);
         followFlight=TravelButton(portView,"Следить за полётом",1040,150,362,45,()=>ShowTravel(1));
         launchRisk=TravelPanel(portView,"Launch risk",495,530,450,208);
@@ -227,35 +240,63 @@ public sealed partial class MoonRushConstruction
             if(kind!=BuildingKind.PressureCorridor && definitions.TryGetValue(kind,out var item)) Module(item);
         foreach(var kind in new[]{BuildingKind.ScienceLab,BuildingKind.ResearchModule,BuildingKind.MaterialsStation,BuildingKind.Refinery,BuildingKind.FuelWorks,BuildingKind.FuelStorage})
             if(definitions.TryGetValue(kind,out var item)) Module(item);
-        Add("Продовольствие","Рационы длительного хранения",350,LunarDelivery.Category.Supplies,"Food",0);
-        Add("Кислород","Баллоны для системы жизнеобеспечения",300,LunarDelivery.Category.Supplies,"LifeSupport",2);
-        Add("Вода","Герметичные ёмкости",800,LunarDelivery.Category.Supplies,"Water",1);
+        Add("Продовольствие","Рационы длительного хранения",350,320,"Food",0);
+        Add("Кислород","Баллоны для системы жизнеобеспечения",300,180,"LifeSupport",2);
+        Add("Вода","Герметичные ёмкости",800,750,"Water",1);
 
         void Module(BuildingDefinition item)
         {
             delivery.Items.Add(new LunarDelivery.Cargo{Name=item.title,Description="Комплект в транспортном контейнере",
                 Kilograms=Mathf.RoundToInt(item.footprintRadius*340f),Kind=LunarDelivery.Category.Modules,Module=item.kind,Image=item.thumbnail});
         }
-        void Add(string name,string detail,int mass,LunarDelivery.Category kind,string image,int supply=-1) =>
-            delivery.Items.Add(new LunarDelivery.Cargo{Name=name,Description=detail,Kilograms=mass,Kind=kind,Supply=supply,Image=FlightPicture(image) ?? FlightPicture(kind==LunarDelivery.Category.Crew?"Crew":"Crate")});
+        void Add(string name,string detail,int mass,double quantity,string image,int supply) =>
+            delivery.Items.Add(new LunarDelivery.Cargo{Name=name,Description=detail,Kilograms=mass,ResourceQuantity=quantity,Kind=LunarDelivery.Category.Supplies,Supply=supply,Image=FlightPicture(image) ?? FlightPicture("Crate")});
     }
 
     readonly Dictionary<ColonyPersonnel.Member,TextMeshProUGUI> personnelLabels=new Dictionary<ColonyPersonnel.Member,TextMeshProUGUI>();
-    void ChooseRocket(bool small)
+    Button RocketOption(bool small,int x)
     {
-        if(delivery.State!=LunarDelivery.Stage.Planning || !small && LandingPad()==null) return;
+        var card=Rect("Rocket option",rocketPicker,TopLeft,TopLeft,new Vector2(x,-72),new Vector2(384,345));
+        var button=MakeButton(card,HudTile,()=>ChooseForLoading(small));
+        Round((Image)button.targetGraphic);
+        var title=small?"Малая экспедиционная ракета":"Большая транспортная ракета";
+        TravelLabel(card,title,16,337,352,33,20,Light);
+        var photo=Thumbnail(Rect("Vehicle render",card,TopLeft,TopLeft,new Vector2(16,-43),new Vector2(352,166)),
+            PortTexture(small?"ExpeditionVehicle":"TransferVehicle"));
+        StartCoroutine(RenderStudio(title,parent=>
+        {
+            var model=new LunarVehicleModels(OperationsMaterial).Rocket(parent,small);
+            model.exhaust.gameObject.SetActive(false);
+            return model.root;
+        },shot=>ShowThumbnail(photo,shot)));
         int seats=small?colonyBalance.smallSeats:colonyBalance.largeSeats;
         int modules=small?colonyBalance.smallModules:colonyBalance.largeModules;
         int mass=small?colonyBalance.smallMass:colonyBalance.largeMass;
-        int packed=0;
-        foreach(var item in delivery.Items)
-            if(item.Kind==LunarDelivery.Category.Modules) packed+=item.Count;
-        if(delivery.Mass>mass || delivery.Passengers+delivery.Robots*2>seats || packed>modules) return;
+        string landing=small?"Посадка на грунт. После разгрузки можно убрать вручную.":"Посадка на готовую станцию.";
+        var stats=TravelLabel(card,$"Сооружения: {modules} · Экипаж: до {seats}\nЛуноходы: до {seats/2} вместо экипажа\nГруз: до {mass:N0} кг\n{landing}",16,123,352,110,16,Light);
+        WrapText(stats);
+        return button;
+    }
+
+    string RocketSelectionIssue(bool small)
+    {
+        if(!small && LandingPad()==null) return "Для большой ракеты нужна готовая посадочная станция.";
+        int seats=small?colonyBalance.smallSeats:colonyBalance.largeSeats;
+        int modules=small?colonyBalance.smallModules:colonyBalance.largeModules;
+        int mass=small?colonyBalance.smallMass:colonyBalance.largeMass;
+        if(delivery.Mass>mass || delivery.Passengers+delivery.Robots*2>seats || delivery.ModuleCount>modules)
+            return $"Груз не помещается. Измените состав в меню рейса: до {modules} сооружений, {seats} мест и {mass:N0} кг.";
+        return null;
+    }
+
+    bool ChooseRocket(bool small)
+    {
+        if(delivery.State!=LunarDelivery.Stage.Planning || RocketSelectionIssue(small)!=null) return false;
         delivery.Small=small;
-        delivery.SeatLimit=seats;
-        delivery.ModuleLimit=modules;
-        delivery.MassLimit=mass;
-        if(loadPanel!=null) RefreshTravel();
+        delivery.SeatLimit=small?colonyBalance.smallSeats:colonyBalance.largeSeats;
+        delivery.ModuleLimit=small?colonyBalance.smallModules:colonyBalance.largeModules;
+        delivery.MassLimit=small?colonyBalance.smallMass:colonyBalance.largeMass;
+        return true;
     }
 
     string RosterStatus(ColonyPersonnel.Member member)
@@ -268,21 +309,36 @@ public sealed partial class MoonRushConstruction
     void OpenRocketPicker()
     {
         if(delivery.State!=LunarDelivery.Stage.Planning) return;
+        if(rocketPicker.gameObject.activeSelf) return;
+        returnToLoadPanel=loadPanel.gameObject.activeSelf;
         ClosePayloadCard();
         loadPanel.gameObject.SetActive(false);
+        manifestPanel.gameObject.SetActive(false);
+        rocketWarning.text=LandingPad()==null?RocketSelectionIssue(false):"";
+        rocketPicker.SetAsLastSibling();
         rocketPicker.gameObject.SetActive(true);
+        RefreshTravel();
+    }
+
+    void CloseRocketPicker()
+    {
+        rocketPicker.gameObject.SetActive(false);
+        loadPanel.gameObject.SetActive(returnToLoadPanel);
         RefreshTravel();
     }
 
     void ChooseForLoading(bool small)
     {
-        ChooseRocket(small);
-        if(delivery.Small!=small) return;
+        if(!ChooseRocket(small))
+        {
+            rocketWarning.text=RocketSelectionIssue(small) ?? "Тип ракеты доступен для выбора до начала загрузки.";
+            return;
+        }
         rocketSelected=true;
         selectedForFlight=delivery.Number;
-        rocketPicker.gameObject.SetActive(false);
-        loadPanel.gameObject.SetActive(true);
-        RefreshTravel();
+        returnToLoadPanel=true;
+        CloseRocketPicker();
+        AnimatePort();
     }
 
     void ClosePayloadCard()
@@ -316,16 +372,16 @@ public sealed partial class MoonRushConstruction
                 PayloadProduction(kind,definition);
         }
         else if(item.Robot)
-            payloadDetails.text=$"Автономная разгрузка и монтаж сооружений.\n\nМест в ракете: 2\nМасса: {item.Kilograms:N0} кг"+
-                $"\nМонтажный аккумулятор: {colonyBalance.roverBatteryKwh:F0} кВт·ч";
+            payloadDetails.text=$"Разгружает контейнеры и строит без оператора, пока заряжен монтажный аккумулятор.\n\nМест в ракете: 2\nМасса: {item.Kilograms:N0} кг"+
+                $"\nМонтажный аккумулятор: {colonyBalance.roverBatteryKwh:F0} кВт·ч\nДля исследований: 1 оператор на {colonyBalance.roversPerOperator} лунохода";
         else
         {
             double rate=item.Supply==0?colonyBalance.foodPerPerson:item.Supply==1?colonyBalance.waterPerPerson:colonyBalance.oxygenPerPerson;
             string unit=item.Supply==1?"л":"кг";
             int crew=delivery.Passengers;
-            payloadDetails.text=$"В контейнере: {item.Kilograms:N0} {unit}\nНа человека в сутки: {rate:F2} {unit}"+
-                $"\nОдин контейнер на человека: {ResourceDays(item.Kilograms,rate,1):F1} сут.\n\nКонтейнеров выбрано: {item.Count}"+
-                $"\nДля экипажа ({crew}): "+(crew==0?"—":$"{ResourceDays((double)item.Count*item.Kilograms,rate,crew):F1} сут.");
+            payloadDetails.text=$"Масса полного контейнера: {item.Kilograms:N0} кг\nРесурс: {item.ResourceQuantity:N0} {unit}\nНа человека в сутки: {rate:F2} {unit}"+
+                $"\nОдин контейнер на человека: {ResourceDays(item.ResourceQuantity,rate,1):F1} сут.\n\nКонтейнеров выбрано: {item.Count}"+
+                $"\nДля экипажа ({crew}): "+(crew==0?"—":$"{ResourceDays(item.Count*item.ResourceQuantity,rate,crew):F1} сут.");
         }
     }
 
@@ -346,6 +402,7 @@ public sealed partial class MoonRushConstruction
 
     void OpenLaunchVehicle()
     {
+        if(rocketPicker.gameObject.activeSelf) return;
         if(delivery.State==LunarDelivery.Stage.Planning && !rocketSelected) OpenRocketPicker();
         else if(delivery.State<=LunarDelivery.Stage.Ready) loadPanel.gameObject.SetActive(true);
         else ShowManifest();
@@ -400,6 +457,7 @@ public sealed partial class MoonRushConstruction
         launchRisk.gameObject.SetActive(false);
         rocketPicker.gameObject.SetActive(false);
         ClosePayloadCard();
+        if(screen==2 && travelScreen!=2) ResetPortFraming();
         travelScreen=screen;
         travelOverlay.gameObject.SetActive(screen!=0);
         if(screen==0) return;
@@ -449,7 +507,7 @@ public sealed partial class MoonRushConstruction
         if(Input.GetKeyDown(KeyCode.Escape))
         {
             if(launchRisk.gameObject.activeSelf) launchRisk.gameObject.SetActive(false);
-            else if(rocketPicker.gameObject.activeSelf) rocketPicker.gameObject.SetActive(false);
+            else if(rocketPicker.gameObject.activeSelf) CloseRocketPicker();
             else if(payloadCard.gameObject.activeSelf) ClosePayloadCard();
             else if(manifestPanel.gameObject.activeSelf) manifestPanel.gameObject.SetActive(false);
             else if(travelScreen==1 && planetCard.gameObject.activeSelf) planetCard.gameObject.SetActive(false);
@@ -530,7 +588,11 @@ public sealed partial class MoonRushConstruction
         if(manifestPanel.gameObject.activeSelf) manifest.text=delivery.Manifest()+"\n\n"+(travelScreen==2?SpaceportStatus():DeliveryStatus());
         bool planning=delivery.State==LunarDelivery.Stage.Planning;
         smallRocketButton.interactable=planning;
-        largeRocketButton.interactable=planning && LandingPad()!=null;
+        largeRocketButton.interactable=planning;
+        rocketTypeControl.gameObject.SetActive(planning);
+        portRocketTypeControl.gameObject.SetActive(planning && !loadPanel.gameObject.activeSelf && !rocketPicker.gameObject.activeSelf);
+        smallRocketButton.targetGraphic.color=delivery.Small?new Color(.15f,.47f,.5f):HudTile;
+        largeRocketButton.targetGraphic.color=delivery.Small?HudTile:new Color(.15f,.47f,.5f);
         int mass=delivery.Mass, passengers=delivery.Passengers;
         fuelGauge.text=$"Топливо · {delivery.FuelFraction:P0}";
         fuelFill.sizeDelta=new Vector2(506f*delivery.FuelFraction,5);

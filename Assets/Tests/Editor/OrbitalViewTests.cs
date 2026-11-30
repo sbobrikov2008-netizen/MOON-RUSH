@@ -24,6 +24,23 @@ public sealed class OrbitalViewTests
         Assert.That(Vector2.Distance(middle,Vector2.Lerp(start,finish,.5f)),Is.GreaterThan(23f));
     }
 
+    [TestCase(.92f)]
+    [TestCase(1f)]
+    [TestCase(2.25f)]
+    public void GroundCameraKeepsTerrainBeyondBothScreenEdges(float zoom)
+    {
+        var clamp=ViewMath("ClampPortPan");
+        float halfGround=(float)clamp.DeclaringType
+            .GetField("GroundHalfWidth",BindingFlags.Static|BindingFlags.NonPublic).GetRawConstantValue();
+        float halfFrame=720f;
+        foreach(float direction in new[]{-1f,1f})
+        {
+            var pan=(Vector2)clamp.Invoke(null,new object[]{new Vector2(direction*10000f,direction*10000f),zoom});
+            Assert.That(halfGround*zoom-Mathf.Abs(pan.x),Is.GreaterThan(halfFrame));
+            Assert.That(Mathf.Abs(pan.y),Is.LessThanOrEqualTo(125f*zoom));
+        }
+    }
+
     [Test]
     public void AscentWaitsForIgnitionAndThenAccelerates()
     {

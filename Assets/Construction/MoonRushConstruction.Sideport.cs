@@ -21,7 +21,7 @@ public sealed partial class MoonRushConstruction
     readonly RawImage[] towerRestraints=new RawImage[2];
     readonly List<RawImage> cryoVapor=new List<RawImage>();
     RectTransform sideportWorld;
-    const float PortWidth=1440f, PortHeight=810f, GroundHalfWidth=1330f;
+    const float PortWidth=1440f, PortHeight=810f, GroundHalfWidth=1440f;
     RawImage leftBooster,rightBooster, upperFuelLine, waterWest, waterEast;
     readonly RawImage[] engineJets=new RawImage[6];
     readonly Material[] jetSurfaces=new Material[6];
@@ -48,17 +48,19 @@ public sealed partial class MoonRushConstruction
         for(int i=0;i<6;i++)
             cloudBank.Add(PlacePortImage(portView,"Drifting clouds",PortTexture("Cloud"+i%3),Vector2.zero,
                 new Vector2(415+i%3*88,84+i%3*14)));
-        ridgeFar=PortObject(portView,nation.ArtPrefix+"Ridge0","Florida coastal horizon",new Vector2(720,66),new Vector2(2100,147));
-        ridgeNear=PortObject(portView,nation.ArtPrefix+"Ridge1","Near foothills",new Vector2(720,78),new Vector2(2140,105));
+        ridgeFar=PortObject(portView,"KennedyPines","Coastal pine horizon",new Vector2(720,99),new Vector2(3400,150));
+        ridgeNear=PortObject(portView,"KennedyScrub","Palmetto and coastal scrub",new Vector2(720,112),new Vector2(3320,110));
 
         sideportWorld=Stretch("Side-on spaceport",portView,0,0,0,0);
-        var solidGround=PortObject(sideportWorld,nation.ArtPrefix+"GroundFill","Florida coastal subgrade",
-            new Vector2(720,-1430),new Vector2(GroundHalfWidth*2f,1390f));
-        solidGround.uvRect=new Rect(0,0,7,7);
-        PortObject(sideportWorld,nation.ArtPrefix+"Ground","Florida coastal grade",new Vector2(720,-75),new Vector2(2660,253));
-        PortObject(sideportWorld,"Road","Local service road",new Vector2(824,91),new Vector2(2740,36));
+        PortObject(sideportWorld,"KennedyTerrain","Continuous Florida coastal grade",
+            new Vector2(720,-1110),new Vector2(GroundHalfWidth*2f,1252));
+        PortObject(sideportWorld,"KennedyRoad","Marked service road",new Vector2(720,89),new Vector2(2880,35));
         Facility("Yard","Container handling apron",470,113,565,54);
         Facility("Yard","Technical parking apron",1231,114,341,41);
+        Facility("Tanks","Utility cooling equipment",82,141,121,58);
+        Facility("Barrier","Service boundary west",37,137,180,19);
+        Facility("Barrier","Service boundary east",1376,137,163,19);
+        Facility("Lamp","Service road lighting",30,125,45,111);
         Facility("Barrier","Clear zone fence west",590,137,104,19);
         Facility("Barrier","Clear zone fence east",1008,137,104,19);
         Facility("Warehouse","Cargo depot",45,128,345,132);
@@ -212,7 +214,7 @@ public sealed partial class MoonRushConstruction
         float dt=Time.unscaledDeltaTime;
         bool free=!rocketPicker.gameObject.activeSelf && !payloadCard.gameObject.activeSelf && !loadPanel.gameObject.activeSelf && !manifestPanel.gameObject.activeSelf && !launchRisk.gameObject.activeSelf;
         if(free)
-            NavigateTravel(ref portPanGoal,ref portZoomGoal,.92f,2.25f,new Vector2(620f,245f),!launching && !countdown);
+            NavigateTravel(ref portPanGoal,ref portZoomGoal,.92f,2.25f,new Vector2(480f,125f),!launching && !countdown);
         bool framing=countdown || launching;
         float returnBlend=stage>=LunarDelivery.Stage.Transit?1f-Ease(0,1,.45f,8.5f,delivery.GroundRecoveryClock):0f;
         float cameraFlight=launching?seconds:LunarDelivery.LaunchDuration;
@@ -235,8 +237,8 @@ public sealed partial class MoonRushConstruction
         float altitudeBlend=Mathf.SmoothStep(0,1,Mathf.InverseLerp(200f,1150f,portAltitude));
         sideStars.color=new Color(1,1,1,altitudeBlend);
         sideSky.enabled=altitudeBlend<.999f;
-        ridgeFar.rectTransform.anchoredPosition=new Vector2(720+portPan.x*.18f,66-portAltitude*.27f+portPan.y*.18f);
-        ridgeNear.rectTransform.anchoredPosition=new Vector2(720+portPan.x*.33f,78-portAltitude*.46f+portPan.y*.33f);
+        ridgeFar.rectTransform.anchoredPosition=new Vector2(720+portPan.x*.18f,99-portAltitude*.27f+portPan.y+(1f-portZoom)*284f);
+        ridgeNear.rectTransform.anchoredPosition=new Vector2(720+portPan.x*.33f,112-portAltitude*.46f+portPan.y+(1f-portZoom)*284f);
         for(int i=0;i<cloudBank.Count;i++)
         {
             var cloud=cloudBank[i];
@@ -609,11 +611,17 @@ public sealed partial class MoonRushConstruction
         boarder.uvRect=CrewFrame(phase<.28f || phase>.66f?now:0,true);
     }
 
+    void ResetPortFraming()
+    {
+        portPan=portPanGoal=Vector2.zero;
+        portZoom=portZoomGoal=1f;
+    }
+
     internal static Vector2 ClampPortPan(Vector2 offset,float zoom)
     {
-        float horizontal=Mathf.Min(620f*zoom,Mathf.Max(0f,GroundHalfWidth*zoom-PortWidth*.5f));
+        float horizontal=Mathf.Min(480f*zoom,Mathf.Max(0f,GroundHalfWidth*zoom-PortWidth*.5f-32f));
         return new Vector2(Mathf.Clamp(offset.x,-horizontal,horizontal),
-            Mathf.Clamp(offset.y,-245f*zoom,Mathf.Min(245f*zoom,1430f*zoom-PortHeight*.5f)));
+            Mathf.Clamp(offset.y,-125f*zoom,125f*zoom));
     }
 
     static float Ease(float from,float to,float start,float end,float t) =>

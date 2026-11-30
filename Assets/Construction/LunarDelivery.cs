@@ -23,6 +23,7 @@ internal sealed class LunarDelivery
         internal string Name, Description;
         internal Category Kind;
         internal int Kilograms, Count;
+        internal double ResourceQuantity;
         internal UnityEngine.Texture Image;
         internal BuildingKind? Module;
         internal ColonyPersonnel.Member Person;
