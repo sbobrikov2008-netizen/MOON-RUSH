@@ -16,7 +16,7 @@ public sealed partial class MoonRushConstruction
         CloseInspection();
         SetCatalogOpen(false);
         expeditionSelection=selection;
-        inspectionTitle.text=selection.Kind==ExpeditionObject.Rocket && selection.Index==1?"Селена-М":ExpeditionDossier.Title(selection);
+        inspectionTitle.text=selection.Kind==ExpeditionObject.Rocket && selection.Index==1?"Falcon 9":ExpeditionDossier.Title(selection);
         inspectionDescription.text=selection.Kind==ExpeditionObject.Rocket?(operations.ParkedExpeditionManifest(selection.Root)??delivery.Manifest()):
             ExpeditionDossier.Description(selection);
         inspectionPower.text="";
@@ -72,7 +72,7 @@ public sealed partial class MoonRushConstruction
         if(expeditionSelection.Passenger?.Person is ColonyPersonnel.Member member && member.Arrival>=0)
         {
             double spent=System.Math.Max(0,colonyDay-member.Arrival);
-            activity+=$"\nЛуна · США · {member.Age} лет\nНа Луне {spent:F1} сут. · срок {colonyBalance.expeditionDays:F0} сут."+
+            activity=$"{member.Profile}\nНа Луне {spent:F1} сут. · срок {colonyBalance.expeditionDays:F0} сут."+
                 $" · осталось {System.Math.Max(0,colonyBalance.expeditionDays-spent):F1} сут.";
             if(member.Assignment!=null) activity+="\nНазначение: "+member.Assignment;
         }

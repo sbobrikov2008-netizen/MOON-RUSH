@@ -30,11 +30,26 @@ public sealed partial class MoonRushConstruction
         float elapsed = lastIndustryTick > 0f ? Mathf.Min(now-lastIndustryTick,1f) : 0f;
         lastIndustryTick = now;
         int before = industry.Surveys;
-        industry.ResearchModuleRate=colonyBalance.researchModuleRate;
+        int previousStage=industry.LunariteStage;
+        industry.RequireLunariteResearch=true;
+        industry.DiscoverySeconds=colonyBalance.lunariteDiscoverySeconds;
+        industry.RawAnalysisSeconds=colonyBalance.rawAnalysisSeconds;
+        industry.ConcentrateAnalysisSeconds=colonyBalance.concentrateAnalysisSeconds;
+
         industry.RefineryRate=colonyBalance.refineryPerMinute;
         industry.FuelRate=colonyBalance.fuelPerMinute;
         TickColony(elapsed);
         industry.Tick(elapsed,placed);
+        if(industry.LunariteStage!=previousStage)
+        {
+            Notify(NoticeKind.Positive,industry.LunariteStage switch
+            {
+                1=>"Научная группа\nВ образцах обнаружен лунит. Можно заказать добывающую станцию.",
+                2=>"Научная группа\nСостав лунита определён. Можно заказать станцию очистки.",
+                _=>"Научная группа\nСвойства концентрата изучены. Можно заказать производственный цех."
+            });
+            RefreshButtons();
+        }
         if(industry.Surveys>before)
         {
             if(industry.LastDeposit is Vector3 sampledSite) RevealDeposit(sampledSite);

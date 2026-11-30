@@ -93,6 +93,18 @@ public sealed partial class MoonRushConstruction
 
         catalogBuildings=CatalogDefinitions(buildings);
         foreach(BuildingKind kind in ColonyCatalog) Add(kind,0);
+        var flag=ScriptableObject.CreateInstance<BuildingDefinition>();
+        flag.kind=BuildingKind.UnitedStatesFlag;
+        flag.title="Флаг США";
+        flag.description=flag.inspectionDescription="Со времён программы «Аполлон» установка флага на Луне стала символом научных достижений и освоения космоса. Продолжите эту традицию, оставив свой след в истории лунных экспедиций.";
+        flag.characteristics="Неподвижное полотнище на горизонтальной перекладине.";
+        flag.footprintRadius=1.4f;
+        flag.maximumSlope=9f;
+        flag.maximumRelief=.35f;
+        flag.thumbnail=Resources.Load<Texture2D>("Sideport/UsFlag");
+        flag.prefab=new LunarVehicleModels(OperationsMaterial).GroundFlagTemplate(transform);
+        catalogBuildings.Add(flag.kind,flag);
+        Add(flag.kind,0);
         Add(BuildingKind.ScienceLab,1);
         Add(BuildingKind.MaterialsStation,1);
         Add(BuildingKind.Refinery,1);
@@ -180,7 +192,7 @@ public sealed partial class MoonRushConstruction
         var definitions=new Dictionary<BuildingKind,BuildingDefinition>();
         if(sceneDefinitions!=null)
             foreach(var definition in sceneDefinitions)
-                if(definition!=null && definition.prefab!=null && definition.kind!=BuildingKind.ResearchModule && !definitions.ContainsKey(definition.kind))
+                if(definition!=null && definition.prefab!=null && definition.kind is not (BuildingKind.ResearchModule or BuildingKind.UnitedStatesFlag) && !definitions.ContainsKey(definition.kind))
                     definitions.Add(definition.kind,definition);
 
         foreach(var entry in RequiredIndustry)
@@ -208,7 +220,7 @@ public sealed partial class MoonRushConstruction
     {
         var item=ScriptableObject.CreateInstance<BuildingDefinition>();
         item.kind=kind;
-        item.maximumCount=0;
+        item.maximumCount=kind==BuildingKind.ScienceLab?1:0;
         item.maximumSlope=11f;
         item.maximumRelief=2.4f;
         (item.title,item.description,item.footprintRadius,item.powerDemandKw,item.powerPriority)=kind switch

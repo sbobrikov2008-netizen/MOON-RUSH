@@ -82,7 +82,7 @@ public sealed partial class MoonRushConstruction
         foreach(var site in removedPowerSites) observedPower.Remove(site);
         foreach(var site in placed)
         {
-            if(site==null || !site.isActiveAndEnabled || site.Kind==BuildingKind.LandingPad) continue;
+            if(site==null || !site.isActiveAndEnabled || site.Kind is BuildingKind.LandingPad or BuildingKind.UnitedStatesFlag) continue;
             bool wasWorking=observedPower.TryGetValue(site,out var old) && old==BuildingPowerStatus.Powered;
             var state=site.PowerStatus;
             observedPower[site]=state;

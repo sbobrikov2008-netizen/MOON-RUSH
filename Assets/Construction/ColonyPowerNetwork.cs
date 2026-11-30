@@ -59,7 +59,7 @@ internal static class ColonyPowerNetwork
         foreach (BuildingInstance building in buildings)
         {
             if (building == null || !building.isActiveAndEnabled) continue;
-            if (building.Kind == BuildingKind.LandingPad)
+            if (building.Kind is BuildingKind.LandingPad or BuildingKind.UnitedStatesFlag)
             {
                 building.SetPower(BuildingPowerStatus.Powered);
                 continue;

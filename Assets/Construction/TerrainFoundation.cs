@@ -35,6 +35,7 @@ public sealed class TerrainFoundation : MonoBehaviour
         }
     }
 
+    static readonly Footprint[] Flag={new Footprint(.35f,0,1.7f,.45f)};
     static readonly Footprint[] Landing = { new Footprint(0, 0, 41.2f, 41.2f, 8) };
     static readonly Footprint[] Command =
     {
@@ -67,6 +68,7 @@ public sealed class TerrainFoundation : MonoBehaviour
         switch (kind)
         {
             case BuildingKind.LandingPad: return Landing;
+            case BuildingKind.UnitedStatesFlag: return Flag;
             case BuildingKind.CommandPost: return Command;
             case BuildingKind.Habitat: return Living;
             case BuildingKind.Greenhouse: return Greenhouse;

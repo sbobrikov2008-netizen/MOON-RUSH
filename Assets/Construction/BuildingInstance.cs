@@ -22,6 +22,8 @@ public sealed class BuildingInstance : MonoBehaviour
     public BuildingPowerStatus PowerStatus { get; private set; }
     public bool HasPower => PowerStatus == BuildingPowerStatus.Powered;
     internal int AssignedWorkers, RequiredWorkers;
+    internal int AssignedEngineers, AssignedScientists;
+    internal bool DispatcherMissing;
     internal float StaffEfficiency=1f;
     internal float EffectiveWork=>HasPower?StaffEfficiency:0f;
     public bool IsProducing => EffectiveWork>0f && definition.productionPerMinute > 0f;
@@ -42,7 +44,7 @@ public sealed class BuildingInstance : MonoBehaviour
     {
         definition = building;
         status = state;
-        if (state == BuildingStatus.Built) SetPower(building.kind==BuildingKind.LandingPad ?
+        if (state == BuildingStatus.Built) SetPower(building.kind is BuildingKind.LandingPad or BuildingKind.UnitedStatesFlag ?
             BuildingPowerStatus.Powered : BuildingPowerStatus.Disconnected);
     }
 

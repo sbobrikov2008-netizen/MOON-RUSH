@@ -97,6 +97,7 @@ internal sealed class LunarDelivery
     readonly HashSet<Container> delivered=new HashSet<Container>();
     readonly Dictionary<BuildingKind,int> unloadedModules=new Dictionary<BuildingKind,int>();
     internal event Action StockChanged;
+    internal event Action CargoDelivered;
     internal event Action<BuildingKind> ModuleUsed;
     internal int Delivered => delivered.Count;
     internal int MassLimit=48000, SeatLimit=8, ModuleLimit=int.MaxValue;
@@ -315,7 +316,7 @@ internal sealed class LunarDelivery
                 netResources[name]=(previous.amount+box.ResourceQuantity,box.Contents.Supply==1?"л":"кг");
             }
         }
-        var lossesText=new StringBuilder($"Рейс {Flight}\nРакета: «Селена»\nПогибших членов экипажа: {CrewManifest.Count}");
+        var lossesText=new StringBuilder($"Рейс {Flight}\nРакета: «Starship»\nПогибших членов экипажа: {CrewManifest.Count}");
         foreach(var passenger in CrewManifest)
             lossesText.Append($"\n• {passenger.Name} — {passenger.Role}");
         lossesText.Append($"\nУничтожено контейнеров: {destroyed}\nПотерянные здания: {Format(modules)}\nПотерянные ресурсы: {Format(supplies,netResources)}");
@@ -343,7 +344,12 @@ internal sealed class LunarDelivery
         }
     }
 
-    internal void Depart() { if(State==Stage.Unloading && Delivered>=Containers) Enter(Stage.Departure); }
+    internal void Depart()
+    {
+        if(State!=Stage.Unloading || Delivered<Containers) return;
+        Enter(Stage.Departure);
+        if(Containers>0) CargoDelivered?.Invoke();
+    }
     internal void Complete()
     {
         RequestedLanding=null;
@@ -363,7 +369,7 @@ internal sealed class LunarDelivery
 
     internal string Manifest()
     {
-        var text=new StringBuilder( $"{(Small?"Селена-М":"Селена")} · {(Small?"лёгкий":"тяжёлый")} транспортный аппарат\nРейс: {Flight}\nОтправление: Земля\nНазначение: Луна\nПассажиры: {Passengers}\nМасса: {Mass:N0} кг\n\nГруз");
+        var text=new StringBuilder( $"{(Small?"Falcon 9":"Starship")} · {(Small?"лёгкий":"тяжёлый")} транспортный аппарат\nРейс: {Flight}\nОтправление: Земля\nНазначение: Луна\nПассажиры: {Passengers}\nМасса: {Mass:N0} кг\n\nГруз");
         foreach(var item in Items)
             if(item.Count>0) text.Append($"\n{item.Name} × {item.Count}");
         if(CrewManifest.Count>0)

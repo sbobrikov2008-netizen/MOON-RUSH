@@ -118,6 +118,10 @@ public sealed partial class MoonRushConstruction
             operations.CrashRecorded=ReportLunarImpact;
             operations.StaffingEnabled=true;
             operations.RoverLimit=0;
+            operations.SurveyStopSeconds=Mathf.Max(1f,colonyBalance.surveyStopSeconds);
+            operations.FindRoverFreight=()=>industry.RoverFreight(placed);
+            operations.LoadRoverFreight=industry.LoadRover;
+            operations.UnloadRoverFreight=industry.UnloadRover;
         }
     }
 

@@ -121,19 +121,19 @@ internal sealed class LunarVehicleModels
             Part(root,PrimitiveType.Cube,new Vector3(side*.98f,1.08f,-.93f),new Vector3(.34f,.45f,.7f),orange);
             Part(root,PrimitiveType.Cylinder,new Vector3(side*.91f,1.27f,.39f),new Vector3(.17f,.44f,.17f),alloy,Quaternion.Euler(90,0,0));
         }
-        var wheels=new Transform[8];
+        var wheels=new Transform[4];
         var wheelMesh=new Mesh[2];
         var wheelPalette=new[]{tread,chassis,alloy};
-        var steering=new Transform[8];
+        var steering=new Transform[4];
         for(int i=0;i<wheels.Length;i++)
         {
-            float side=i<4?-1f:1f, z=(i%4-1.5f)*.88f;
+            float side=i<2?-1f:1f, z=(i%2-.5f)*2.10f;
             var axle=steering[i]=Root(root,"Suspension and steering");
             axle.localPosition=new Vector3(side*1.16f,.45f,z);
             var joint=wheels[i]=Root(axle,"Wheel rotation");
-            bool first=i%4==0;
-            if(first) wheelMesh[i/4]=BuildWheel(side);
-            MeshPart(joint,wheelMesh[i/4],wheelPalette,first);
+            bool first=i%2==0;
+            if(first) wheelMesh[i/2]=BuildWheel(side);
+            MeshPart(joint,wheelMesh[i/2],wheelPalette,first);
             Part(root,PrimitiveType.Cube,new Vector3(side*.91f,.59f,z),new Vector3(.65f,.124f,.16f),orange,
                 Quaternion.Euler(0,0,side*-22f));
             Part(root,PrimitiveType.Cylinder,new Vector3(side*1.01f,.64f,z),new Vector3(.087f,.196f,.087f),alloy,
@@ -209,7 +209,7 @@ internal sealed class LunarVehicleModels
 
     internal (Transform root, Transform exhaust, Light glow, Transform[] legs, Transform cabinHatch) Rocket(Transform parent,bool compact=false)
     {
-        Transform root=Root(parent,compact?"Селена-М · экспедиционный корабль":"Лунная ракета вертикальной посадки");
+        Transform root=Root(parent,compact?"Falcon 9 · экспедиционный корабль":"Лунная ракета вертикальной посадки");
         root.localScale=compact?new Vector3(1.48f,.58f,1.48f):new Vector3(RocketBeamScale,1,RocketBeamScale);
         Material white=Mat("Rocket ceramic",new Color(.86f,.88f,.88f));
         Material graphite=Mat("Rocket bands",new Color(.072f,.084f,.105f));
@@ -411,6 +411,27 @@ internal sealed class LunarVehicleModels
             new Vector3(.243f,.168f,.213f),Mat("Survey basalt",new Color(.33f,.29f,.25f)),Quaternion.Euler(21,36,12));
         sample.gameObject.SetActive(false);
         return sample;
+    }
+
+    internal GameObject GroundFlagTemplate(Transform parent)
+    {
+        var flag=Root(parent,"National flag template");
+        var metal=Mat("Flagpole alloy",new Color(.68f,.72f,.75f));
+        var fabric=FlagMaterial();
+        var support=new ExpeditionMesh(1);
+        support.Tube(0,Vector3.zero,Vector3.up*.19f,.27f,.19f,12);
+        support.Tube(0,Vector3.up*.12f,Vector3.up*2.62f,.033f,.023f,10);
+        support.Tube(0,Vector3.up*2.49f,new Vector3(1.62f,2.49f,0),.023f,.022f,10);
+        var mesh=flag.gameObject.AddComponent<MeshFilter>();
+        mesh.sharedMesh=support.Build("Stationary flagpole with horizontal bar");
+        flag.gameObject.AddComponent<MeshRenderer>().sharedMaterials=new[]{metal};
+
+        Part(flag,PrimitiveType.Cube,new Vector3(.84f,2.04f,0),new Vector3(1.56f,.86f,.029f),fabric);
+        var select=flag.gameObject.AddComponent<BoxCollider>();
+        select.center=new Vector3(.65f,1.32f,0);
+        select.size=new Vector3(1.78f,2.62f,.35f);
+        flag.gameObject.SetActive(false);
+        return flag.gameObject;
     }
 
     Material FlagMaterial()

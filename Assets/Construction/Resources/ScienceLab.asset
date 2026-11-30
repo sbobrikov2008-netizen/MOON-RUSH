@@ -25,4 +25,4 @@ MonoBehaviour:
   capacity: 0
   powerDemandKw: 7
   powerPriority: 6
-  maximumCount: 0
+  maximumCount: 1

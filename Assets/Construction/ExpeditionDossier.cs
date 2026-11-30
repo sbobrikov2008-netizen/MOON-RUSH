@@ -26,32 +26,25 @@ internal static class ExpeditionDossier
     {
         internal readonly string Name, Details;
 
-        internal Person(string name, int age, string country, string profession, string specialty, string role,
-            int experience, string biography, string duties, string goal)
+        internal Person(string name,int age,string home,string university,CrewProfession profession)
         {
-            Name = name;
-            Details = $"Возраст: {age}\nСтрана: {country}\nПрофессия: {profession}\nСпециализация: {specialty}\n" +
-                $"Должность: {role}\nОпыт работы: {experience} лет\n\n{biography}\n\nОбязанности: {duties}\nЦель экспедиции: {goal}";
+            Name=name;
+            Details=$"{age} лет · США\nРодной город: {home}\nОбразование: {university}\n"+
+                $"{ColonyPersonnel.RoleName(profession)}\n{ColonyPersonnel.Duties(profession)}";
         }
     }
 
     internal static readonly Person[] Crew =
     {
-        new Person("Амина Халиль", 37, "Египет", "Геохимик", "Анализ минералов", "Руководитель лаборатории", 13,
-            "Разрабатывала методы анализа пород в полевых лабораториях.", "Проверка проб и картирование месторождений.", "Определить состав реголита вокруг базы."),
-        new Person("Наоми Сато", 32, "Япония", "Биолог", "Гидропоника", "Оператор теплицы", 9,
-            "Выращивала пищевые культуры на изолированных исследовательских станциях.", "Контроль растений и питательных растворов.", "Подобрать устойчивые культуры для колонии."),
-        new Person("Лукас Вебер", 41, "Германия", "Инженер", "Герметичные системы", "Техник модуля", 16,
-            "Обслуживал установки жизнеобеспечения во время длительных полевых экспедиций.", "Осмотр переходов и жилых помещений.", "Составить регламент обслуживания базы.")
+        new Person("Роуэн Хьюз",37,"Дейтон, Огайо","Ohio State University",CrewProfession.Scientist),
+        new Person("Хелен Прайс",32,"Портленд, Орегон","Oregon State University",CrewProfession.Engineer),
+        new Person("Тейлор Уолш",41,"Сан-Диего, Калифорния","University of California San Diego",CrewProfession.Dispatcher)
     };
     internal static readonly Person[] Astronauts =
     {
-        new Person("София Рейес", 35, "Чили", "Геолог", "Полевое пробоотборное оборудование", "Начальник разведки", 12,
-            "Проводила съёмку вулканических районов и руководила отбором пород.", "Сбор проб и обследование кратеров.", "Сравнить образцы из долины и кратеров."),
-        new Person("Александр Ким", 39, "Казахстан", "Инженер", "Дистанционная диагностика", "Инженер внешних работ", 14,
-            "Занимался диагностикой автономного промышленного оборудования.", "Осмотр внешних установок и полевые замеры.", "Оценить износ оборудования от лунной пыли."),
-        new Person("Майя Оконкво", 33, "Нигерия", "Планетолог", "Лунная геоморфология", "Специалист по съёмке поверхности", 10,
-            "Сопоставляла спутниковые карты с результатами наземных обследований.", "Разведка маршрутов и сбор контрольных образцов.", "Уточнить карту районов вокруг базы.")
+        new Person("Джордан Рейес",35,"Санта-Фе, Нью-Мексико","University of New Mexico",CrewProfession.Scientist),
+        new Person("Джессика Ли",39,"Даллас, Техас","University of Texas at Austin",CrewProfession.Engineer),
+        new Person("Фрэнсис Кинг",33,"Рино, Невада","University of Nevada, Reno",CrewProfession.Scientist)
     };
 
     internal static string Title(ExpeditionSelection selection)
@@ -61,8 +54,8 @@ internal static class ExpeditionDossier
             case ExpeditionObject.Arrival: return selection.Passenger.Name;
             case ExpeditionObject.Crew: return Crew[selection.Index].Name;
             case ExpeditionObject.Astronaut: return Astronauts[selection.Index].Name;
-            case ExpeditionObject.Rover: return selection.Index == 0 ? "Пионер-01" : "Горизонт-02";
-            default: return "Селена";
+            case ExpeditionObject.Rover: return $"VIPER-{selection.Index+1:00}";
+            default: return "Starship";
         }
     }
 
@@ -72,13 +65,11 @@ internal static class ExpeditionDossier
         {
             case ExpeditionObject.Arrival:
                 var passenger=selection.Passenger;
-                return $"Специальность: {passenger.Role}\nРейс: {passenger.Flight}\nМесто на борту: {passenger.Seat}\nЗадача: развёртывание лунной базы";
+                return $"Профессия: {passenger.Role}\nРейс: {passenger.Flight}\nМесто на борту: {passenger.Seat}\nЗадача: развёртывание лунной базы";
             case ExpeditionObject.Crew: return Crew[selection.Index].Details;
             case ExpeditionObject.Astronaut: return Astronauts[selection.Index].Details;
             case ExpeditionObject.Rover:
-                return $"Модель: ЛР-8\nСерийный номер: ЛР8-{selection.Index + 1:000}\nТип: автономный исследовательский луноход\n\n" +
-                    "Исследует поверхность, отбирает образцы и осматривает оборудование. Независимая подвеска сохраняет контакт колёс с неровным грунтом. " +
-                    "Передний гидравлический манипулятор с двухпальцевым захватом поднимает камни, а камеры контролируют рабочую зону.\n\nХодовая часть: 8 колёс";
+                return "Исследовательский луноход VIPER · 4 колеса";
             default:
                 return "Модель: СЛ-3\nРейс: ЗЛ-001\nТип: многоразовый грузовой космический аппарат\n" +
                     "Отправление: Земля\nНазначение: Луна\n\nМиссия: снабжение лунной базы. Корабль выполняет управляемое торможение " +

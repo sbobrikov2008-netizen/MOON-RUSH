@@ -283,10 +283,11 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
                 pad.FitRamp(terrain, origin, placementFacing, true);
             if (instance.GetComponentInChildren<CargoHangarRamp>() is CargoHangarRamp builtRamp)
                 builtRamp.Fit(terrain, origin, placementFacing, true);
-            if (selection.kind != BuildingKind.LandingPad)
+            if (selection.kind is not (BuildingKind.LandingPad or BuildingKind.UnitedStatesFlag))
                 TerrainFoundation.Add(instance, instance.GetComponent<MeshRenderer>().sharedMaterials[2])
                     .Fit(terrain, selection.kind);
             instance.name = selection.title;
+            if(selection.kind==BuildingKind.UnitedStatesFlag) instance.SetActive(true);
             var state = instance.AddComponent<BuildingInstance>();
             state.Initialize(selection, BuildingStatus.Built);
             state.RequiredWorkers=CrewRequirement(selection.kind).count;
@@ -1110,11 +1111,11 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
         preview.name = "Превью строительства";
         preview.AddComponent<BuildingInstance>().Initialize(definition, BuildingStatus.Preview);
         if (HasPhysicalDock(definition.kind)) AddDisplayCaps(preview);
-        foreach (Collider collider in preview.GetComponentsInChildren<Collider>())
+        foreach (Collider collider in preview.GetComponentsInChildren<Collider>(true))
             collider.enabled = false;
         foreach (Light light in preview.GetComponentsInChildren<Light>())
             light.enabled = false;
-        foreach (Renderer renderer in preview.GetComponentsInChildren<Renderer>())
+        foreach (Renderer renderer in preview.GetComponentsInChildren<Renderer>(true))
         {
             Material[] materials = renderer.sharedMaterials;
             for (int i = 0; i < materials.Length; i++)
@@ -1140,7 +1141,7 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
             renderer.sharedMaterials = materials;
             renderer.shadowCastingMode = ShadowCastingMode.Off;
         }
-        if (definition.kind != BuildingKind.LandingPad)
+        if (definition.kind is not (BuildingKind.LandingPad or BuildingKind.UnitedStatesFlag))
         {
             previewFooting = TerrainFoundation.Add(preview, preview.GetComponent<MeshRenderer>().sharedMaterials[2]);
             lastFootingPosition = Vector3.one * float.PositiveInfinity;
@@ -1229,7 +1230,7 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
     }
 
     bool RequiresDelivery(BuildingKind kind) =>
-        kind!=BuildingKind.PressureCorridor;
+        kind is not (BuildingKind.PressureCorridor or BuildingKind.UnitedStatesFlag);
 
     bool HasBuildRoom(BuildingDefinition definition)
     {
@@ -1248,6 +1249,7 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
     }
 
     bool Available(BuildingDefinition definition) => HasBuildRoom(definition) &&
+        (definition.kind!=BuildingKind.UnitedStatesFlag || flagUnlocked) &&
         (!RequiresDelivery(definition.kind) || delivery.ModuleStock(definition.kind)>0 && delivery.BootstrapBattery>=AssemblyEnergy(definition.kind));
 
     void RefreshButtons()
@@ -1258,6 +1260,13 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
             bool room=HasBuildRoom(definition);
             bool needsCargo=RequiresDelivery(definition.kind);
             int stock=delivery.ModuleStock(definition.kind);
+            if(definition.kind==BuildingKind.UnitedStatesFlag)
+            {
+                entry.Value.button.gameObject.SetActive(flagUnlocked);
+                var row=(RectTransform)entry.Value.button.transform.parent;
+                int count=flagUnlocked?row.childCount:row.childCount-1;
+                row.sizeDelta=new Vector2(count*CatalogCardWidth+Mathf.Max(0,count-1)*CatalogSpacing,CatalogCardHeight);
+            }
             entry.Value.button.interactable=Available(definition);
             entry.Value.status.text=!room?"Установлено":!needsCargo?"Доступно":
                 stock>0?(delivery.BootstrapBattery<AssemblyEnergy(definition.kind)?"Нет энергии для монтажа":$"Доставлено: {stock}"):"Ожидает доставки";
@@ -1611,6 +1620,11 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
             Destroy(cornerSprite);
         }
         ReleaseLandingPicker();
+        if(catalogBuildings!=null && catalogBuildings.TryGetValue(BuildingKind.UnitedStatesFlag,out var flag))
+        {
+            if(flag.prefab!=null) Destroy(flag.prefab.GetComponent<MeshFilter>().sharedMesh);
+            Destroy(flag);
+        }
         DisposeSolarSystem();
         DisposeCarrierEffects();
         if (earthSurface != null) Destroy(earthSurface);

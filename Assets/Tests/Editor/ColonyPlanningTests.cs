@@ -10,7 +10,7 @@ public sealed class ColonyPlanningTests
     static Assembly Game=>Assembly.Load("Assembly-CSharp");
 
     [Test]
-    public void RosterHasTwentyUniquePeopleInTheThreeRequiredProfessions()
+    public void RosterHasEnoughUniquePeopleForTheFullIndustrialExpedition()
     {
         Type roster=Game.GetType("ColonyPersonnel",true);
         var instance=Activator.CreateInstance(roster,true);
@@ -22,8 +22,30 @@ public sealed class ColonyPlanningTests
             Type type=member.GetType();
             Assert.That(names.Add((string)type.GetField("Name",Instance).GetValue(member)),Is.True);
             counts[Convert.ToInt32(type.GetField("Profession",Instance).GetValue(member))]++;
+            Assert.That(type.GetField("Home",Instance).GetValue(member),Is.Not.Empty);
+            Assert.That(type.GetField("University",Instance).GetValue(member),Is.Not.Empty);
         }
-        Assert.That(counts,Is.EqualTo(new[]{6,8,6}));
+        Assert.That(counts[0],Is.GreaterThanOrEqualTo(6));
+        Assert.That(counts[1],Is.GreaterThanOrEqualTo(18));
+        Assert.That(counts[2],Is.GreaterThanOrEqualTo(10));
+    }
+
+    [TestCase("CommandPost",1,0)]
+    [TestCase("Greenhouse",1,0)]
+    [TestCase("WaterStation",1,0)]
+    [TestCase("OxygenStation",1,0)]
+    [TestCase("MaterialsStation",2,2)]
+    [TestCase("Refinery",2,2)]
+    [TestCase("FuelWorks",2,2)]
+    [TestCase("ScienceLab",2,4)]
+    [TestCase("Habitat",0,0)]
+    [TestCase("SolarStation",0,0)]
+    [TestCase("LandingPad",0,0)]
+    public void StaffRequirementIsDefinedPerProfession(string name,int engineers,int scientists)
+    {
+        var kind=Enum.Parse(Game.GetType("BuildingKind",true),name);
+        var method=Game.GetType("MoonRushConstruction",true).GetMethod("CrewRequirement",BindingFlags.Static|BindingFlags.NonPublic);
+        Assert.That(method.Invoke(null,new[]{kind}),Is.EqualTo((engineers,scientists,engineers+scientists)));
     }
 
     [Test]

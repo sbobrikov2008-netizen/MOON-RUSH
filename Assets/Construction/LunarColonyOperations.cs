@@ -7,6 +7,12 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
     sealed class Agent
     {
         public LunarVehicleModels.Model Model;
+        public BuildingInstance FreightSource, FreightTarget;
+        public float NextAirlockCheck;
+        public bool IndoorArrival, EnteringBase, LeavingBase, ExteriorDuty, RoverWorking;
+        public ColonyIndustry.Resource FreightKind;
+        public double FreightAmount;
+        public int FreightRetries;
         public BuildingInstance Room, Hangar, Airlock;
         public readonly Queue<Vector3> Route = new Queue<Vector3>();
         public float Next, Cycle, NextClearanceCheck;
@@ -39,6 +45,10 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
     Transform transportDoor,transportRamp,transportStairs;
     Agent constructionBot;
     internal bool StaffingEnabled;
+    internal float SurveyStopSeconds=6f;
+    internal Func<(BuildingInstance source,BuildingInstance target,ColonyIndustry.Resource cargo)> FindRoverFreight;
+    internal Func<BuildingInstance,ColonyIndustry.Resource,double> LoadRoverFreight;
+    internal Action<BuildingInstance,ColonyIndustry.Resource,double> UnloadRoverFreight;
     float closeAirlockAt;
     (Transform root, Transform exhaust, Light glow, Transform[] legs, Transform cabinHatch) rocket;
     internal int RoverLimit=2;
@@ -123,10 +133,15 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
                 if(ActiveRovers<RoverLimit && (!StaffingEnabled || garage.HasPower))
                 {
                     TickSurface(rovers,index,garage,true);
-                    if(rovers[index]!=null) ActiveRovers++;
+                    if(rovers[index]!=null)
+                    {
+                        rovers[index].RoverWorking=true;
+                        ActiveRovers++;
+                    }
                 }
                 else if(rovers[index]!=null)
                 {
+                    rovers[index].RoverWorking=false;
                     rovers[index].Speed=0f;
                     Animate(rovers[index],0f,true,true);
                 }
@@ -161,6 +176,7 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
 
     void RemoveRover(int index)
     {
+        CancelRoverFreight(rovers[index]);
         rovers[index].Model.Root.gameObject.SetActive(false);
         Destroy(rovers[index].Model.Root.gameObject);
         rovers[index]=null;
@@ -208,6 +224,14 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
             agent.Next=Time.time+3.5f;
             return;
         }
+        FollowInteriorRoute(agent,path,index);
+        agent.HasWork=agent.Room.Kind==BuildingKind.ScienceLab || agent.Room.Kind==BuildingKind.Greenhouse;
+        agent.Task=agent.Room.Kind==BuildingKind.Greenhouse?2:1;
+        agent.Next=Time.time+agent.Route.Count*.35f+15f;
+    }
+
+    void FollowInteriorRoute(Agent agent,List<(PressureCorridor corridor,bool forward)> path,int index)
+    {
         foreach(var leg in path)
         {
             Transform start=leg.forward?leg.corridor.StartPort:leg.corridor.EndPort;
@@ -223,9 +247,7 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
             AddInterior(agent,target,end,false,index);
             agent.Room=target;
         }
-        agent.HasWork=agent.Room.Kind==BuildingKind.ScienceLab || agent.Room.Kind==BuildingKind.Greenhouse;
-        agent.Task=agent.Room.Kind==BuildingKind.Greenhouse?2:1;
-        agent.Next=Time.time+agent.Route.Count*.35f+15f;
+
     }
 
     bool PatrolConnectedCorridor(Agent agent, int index)
@@ -301,7 +323,13 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
         {
             case BuildingKind.DockingNode:
             case BuildingKind.AirlockCapsule:
-            case BuildingKind.ScienceLab: return true;
+            case BuildingKind.ScienceLab:
+            case BuildingKind.CommandPost:
+            case BuildingKind.WaterStation:
+            case BuildingKind.OxygenStation:
+            case BuildingKind.MaterialsStation:
+            case BuildingKind.Refinery:
+            case BuildingKind.FuelWorks: return true;
             case BuildingKind.Habitat:
             case BuildingKind.Greenhouse: return true;
             default: return false;
@@ -457,6 +485,7 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
 
         Vector3 current=agent.Model.Root.position;
         if(agent.CarryingSample && RouteSampleDelivery(agent,index,rover)) return;
+        if(rover && RouteRoverFreight(agent)) return;
         if(!rover && agent.Trips>=2 && !agent.CarryingSample)
         {
             BuildingInstance airlock=Find(BuildingKind.AirlockCapsule);
@@ -502,7 +531,7 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
             agent.Trips++;
             agent.HasWork=true;
             agent.WorkTime=Time.time;
-            agent.Next=Time.time+(rover?6f:4.1f);
+            agent.Next=Time.time+(rover?SurveyStopSeconds:4.1f);
             return;
         }
         if(!agent.HasDestination)
@@ -666,6 +695,81 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
         return true;
     }
 
+    bool RouteRoverFreight(Agent agent)
+    {
+        if(agent.FreightTarget==null && agent.FreightSource==null && !agent.HasDestination && agent.Trips%3==2)
+        {
+            if(FindRoverFreight==null) return false;
+            var job=FindRoverFreight();
+            if(job.target==null) return false;
+            (agent.FreightSource,agent.FreightTarget,agent.FreightKind)=job;
+        }
+        if(agent.FreightTarget==null || agent.FreightSource==null)
+        {
+            CancelRoverFreight(agent);
+            return false;
+        }
+
+        var stop=agent.FreightAmount>0?agent.FreightTarget:agent.FreightSource;
+        Vector3 point=agent.Model.Root.position;
+        if(!agent.HasDestination)
+        {
+            Vector3 entry=PressureCorridor.Horizontal(point-stop.transform.position);
+            if(entry==Vector3.zero) entry=stop.transform.forward;
+            for(int side=0;side<8;side++)
+            {
+                Vector3 axis=Quaternion.Euler(0,side*45f,0)*entry;
+                Vector3 position=Grounded(stop.transform.position+axis*(stop.Definition.footprintRadius+5f));
+                if(!IsOutsideClear(position,-axis,true,null)) continue;
+                agent.Destination=position;
+                agent.HasDestination=true;
+                break;
+            }
+        }
+        if(agent.HasDestination && Vector3.Distance(point,agent.Destination)<2.2f)
+        {
+            agent.HasDestination=false;
+            agent.FreightRetries=0;
+            if(agent.FreightAmount>0)
+            {
+                UnloadRoverFreight?.Invoke(agent.FreightTarget,agent.FreightKind,agent.FreightAmount);
+                agent.FreightAmount=0;
+                CancelRoverFreight(agent);
+                agent.Trips++;
+            }
+            else if((agent.FreightAmount=LoadRoverFreight?.Invoke(agent.FreightSource,agent.FreightKind)??0)<=0)
+            {
+                CancelRoverFreight(agent);
+                agent.Trips++;
+            }
+            agent.Next=Time.time+1.4f;
+            return true;
+        }
+        planFrame=Time.frameCount;
+        if(++agent.FreightRetries>32 || !agent.HasDestination)
+        {
+            CancelRoverFreight(agent);
+            agent.Trips++;
+            return false;
+        }
+        if(!FindStep(agent,agent.Destination,true)) agent.Next=Time.time+.55f;
+        return true;
+    }
+
+    void CancelRoverFreight(Agent agent)
+    {
+        if(agent.FreightSource==null && agent.FreightTarget==null && agent.FreightAmount<=0) return;
+        if(agent.FreightAmount>0)
+        {
+            var terminal=agent.FreightSource!=null?agent.FreightSource:agent.FreightTarget;
+            if(terminal!=null) UnloadRoverFreight?.Invoke(terminal,agent.FreightKind,agent.FreightAmount);
+        }
+        agent.FreightAmount=0;
+        agent.FreightSource=agent.FreightTarget=null;
+        agent.FreightRetries=0;
+        agent.HasDestination=false;
+    }
+
     Vector3 AirlockStep(BuildingInstance airlock,int index,int step)
     {
         float z=4.1f+step*.53f;
@@ -818,7 +922,13 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
 
     bool CanAdvance(Agent agent,Vector3 from,Vector3 to,bool rover,bool outside)
     {
-        if(!outside) return ClearGroup(people,false);
+        if(!outside)
+        {
+            if(!ClearGroup(people,false)) return false;
+            foreach(var other in arrivedCrew)
+                if((other.IndoorArrival || other.EnteringBase || other.LeavingBase) && !ClearAgent(other,false)) return false;
+            return true;
+        }
         if(!ClearGroup(rovers,true) || !ClearGroup(suited,false)) return false;
         foreach(var other in arrivedCrew)
             if(!ClearAgent(other,false)) return false;
@@ -944,13 +1054,13 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
         agent.Cycle=Mathf.Repeat(agent.Cycle+travel*(rover?50.6f:(outside?4.05f:5.7f)),rover?360f:2f*Mathf.PI);
         if(rover)
         {
-            for(int i=0;i<8;i++)
+            for(int i=0;i<agent.Model.Joints.Length;i++)
             {
                 agent.Model.Joints[i].localRotation=Quaternion.Euler(agent.Cycle,0,0);
-                float steering=(i%4==3?1f:i%4==0?-.55f:.08f)*agent.Turn;
+                float steering=(i%2==1?1f:-.55f)*agent.Turn;
                 agent.Model.TurnPivots[i].localRotation=Quaternion.Euler(0f,steering,0f);
             }
-            float phase=agent.HasWork?Mathf.Clamp01((Time.time-agent.WorkTime)/6f):0f;
+            float phase=agent.HasWork?Mathf.Clamp01((Time.time-agent.WorkTime)/Mathf.Max(1f,SurveyStopSeconds)):0f;
             float reach=agent.HasWork?Mathf.Sin(phase*Mathf.PI):0f;
             float lift=agent.HasWork?Mathf.Clamp01((phase-.51f)/.22f)*(1f-Mathf.Clamp01((phase-.83f)/.17f)):0f;
             float variant=agent.Task==0?1f:agent.Task==1?.54f:.76f;
@@ -1325,6 +1435,10 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
         if(card.Kind==ExpeditionObject.Arrival)
             return ArrivalActivity(actor);
         if(actor==null) return string.Empty;
+        if(rover)
+        {
+            return $"Задача: {(actor.FreightTarget!=null?"перевозка лунита":"разведка и доставка образцов")}\nСтатус: {(actor.RoverWorking?"Работает":"Ожидает")}";
+        }
         string location;
         if(inside) location=InteriorLocation(actor);
         else if(rover && actor.Hangar!=null &&

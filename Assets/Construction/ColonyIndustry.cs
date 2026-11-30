@@ -37,7 +37,27 @@ internal sealed class ColonyIndustry
     public bool EarthResearch { get; private set; }
     internal bool TestingLunarite { get; private set; }
     internal int LunariteExperiments { get; private set; }
-    double sampleProgress;
+    internal int LunariteStage { get; private set; }
+    internal float DiscoverySeconds=26f, RawAnalysisSeconds=45f, ConcentrateAnalysisSeconds=60f;
+    internal bool RequireLunariteResearch;
+    bool rawAvailable, concentrateAvailable;
+    int materialAnalysis;
+
+    internal bool CanOrder(BuildingKind kind) => !RequireLunariteResearch || kind switch
+    {
+        BuildingKind.MaterialsStation => LunariteStage>=1,
+        BuildingKind.Refinery => LunariteStage>=2,
+        BuildingKind.FuelWorks => LunariteStage>=3,
+        _ => true
+    };
+
+    internal static string OrderRequirement(BuildingKind kind) => kind switch
+    {
+        BuildingKind.MaterialsStation => "Сначала откройте лунит в лаборатории.",
+        BuildingKind.Refinery => "Сначала исследуйте добытый лунит.",
+        BuildingKind.FuelWorks => "Сначала исследуйте очищенный лунит.",
+        _ => ""
+    };
     internal float ResearchModuleRate=1.4f, RefineryRate=2f, FuelRate=1.25f;
     internal double FactoryRate(BuildingInstance site) => stores.TryGetValue(site,out var state)?state.Rate:0;
 
@@ -46,7 +66,7 @@ internal sealed class ColonyIndustry
         if (Samples == 0 || ResearchRemaining > 0f || (labExists ? !labPowered : !hasLandingPad)) return false;
         analyzingSample=samples.Dequeue();
         EarthResearch = !labExists;
-        ResearchRemaining = EarthResearch ? 95f : 26f;
+        ResearchRemaining = EarthResearch ? 95f : Math.Max(1f,DiscoverySeconds);
         return true;
     }
 
@@ -79,10 +99,7 @@ internal sealed class ColonyIndustry
                     if (building.Kind == BuildingKind.MaterialsStation)
                     {
                         input.Ore += delta;
-                        sampleProgress += delta;
-                        int found = (int)sampleProgress;
-                        for(int i=0;i<found;i++) CollectSample(building.transform.position);
-                        sampleProgress -= found;
+                        if(delta>0) rawAvailable=true;
                     }
                     else input.Water += delta;
                     break;
@@ -93,9 +110,14 @@ internal sealed class ColonyIndustry
                 case BuildingKind.FuelWorks:
                     int required=building.Kind==BuildingKind.Refinery ? 1<<(int)Resource.Ore :
                         (1<<(int)Resource.Refined) | (1<<(int)Resource.Water);
-                    bool connected=building.EffectiveWork>0f && connectedInputs.TryGetValue(building,out int available) &&
-                        (available & required)==required;
                     Store process = Get(building);
+                    connectedInputs.TryGetValue(building,out int available);
+                    if(RequireLunariteResearch)
+                    {
+                        if(process.Ore>.0001) available|=1<<(int)Resource.Ore;
+                        if(process.Refined>.0001) available|=1<<(int)Resource.Refined;
+                    }
+                    bool connected=building.EffectiveWork>0f && (available & required)==required;
                     process.Rate=0;
                     bool hasFeed=building.Kind==BuildingKind.Refinery ? process.Ore>.0001 :
                         process.Refined>.0001 && process.Water>.0001 && process.Fuel<FactoryFuelCapacity;
@@ -112,6 +134,7 @@ internal sealed class ColonyIndustry
                         process.Rate=seconds>0?amount/seconds:0;
                         process.Ore -= amount;
                         process.Refined += amount;
+                        if(amount>0) concentrateAvailable=true;
                     }
                     else
                     {
@@ -152,13 +175,30 @@ internal sealed class ColonyIndustry
                 case Resource.Fuel: Transfer(ref a.Fuel,ref b.Fuel,Math.Min(flow,Math.Max(0d,FuelCapacity-b.Fuel))); break;
             }
         }
-        if(researchRate>0f && ResearchRemaining<=0f) BeginResearch(true,true,false);
+        if(researchRate>0f && ResearchRemaining<=0f)
+        {
+            if(RequireLunariteResearch && (LunariteStage==1 && rawAvailable || LunariteStage==2 && concentrateAvailable))
+            {
+                materialAnalysis=LunariteStage+1;
+                EarthResearch=false;
+                ResearchRemaining=Math.Max(1f,materialAnalysis==2?RawAnalysisSeconds:ConcentrateAnalysisSeconds);
+            }
+            else BeginResearch(true,true,false);
+        }
         if (ResearchRemaining > 0f && (EarthResearch || researchRate>0f))
         {
             ResearchRemaining = Mathf.Max(0f, ResearchRemaining - seconds*(EarthResearch?1f:researchRate));
             if(ResearchRemaining==0f)
             {
                 LastDeposit=null;
+                if(materialAnalysis>0)
+                {
+                    LunariteStage=materialAnalysis;
+                    materialAnalysis=0;
+                    LunariteExperiments++;
+                    return;
+                }
+                if(!EarthResearch && LunariteStage==0) LunariteStage=1;
                 if(TestingLunarite)
                 {
                     LunariteExperiments++;
@@ -173,7 +213,7 @@ internal sealed class ColonyIndustry
                         surveyedSites.Add(site);
                         LastDeposit=site;
                         Surveys++;
-                        if(!EarthResearch)
+                        if(!RequireLunariteResearch && !EarthResearch)
                         {
                             TestingLunarite=true;
                             ResearchRemaining=12f;
@@ -193,14 +233,50 @@ internal sealed class ColonyIndustry
         }
     }
 
+    internal (BuildingInstance source,BuildingInstance target,Resource cargo) RoverFreight(IReadOnlyList<BuildingInstance> buildings)
+    {
+        foreach(var target in buildings)
+        {
+            if(target==null || target.EffectiveWork<=0) continue;
+            if(target.Kind is not (BuildingKind.Refinery or BuildingKind.FuelWorks)) continue;
+            bool concentrate=target.Kind==BuildingKind.FuelWorks;
+            Resource cargo=concentrate?Resource.Refined:Resource.Ore;
+            Store receiver=Get(target);
+            if((concentrate?receiver.Refined:receiver.Ore)>=4 || pipes.Exists(link=>link.Target==target && link.Cargo==cargo)) continue;
+            foreach(var source in buildings)
+            {
+                if(source==null || source.Kind!=(concentrate?BuildingKind.Refinery:BuildingKind.MaterialsStation)) continue;
+                Store sender=Get(source);
+                if((concentrate?sender.Refined:sender.Ore)>=1) return (source,target,cargo);
+            }
+        }
+        return default;
+    }
+
+    internal double LoadRover(BuildingInstance source,Resource cargo)
+    {
+        Store stock=Get(source);
+        ref double amount=ref (cargo==Resource.Refined?ref stock.Refined:ref stock.Ore);
+        double loaded=Math.Min(amount,2);
+        amount-=loaded;
+        return loaded;
+    }
+
+    internal void UnloadRover(BuildingInstance target,Resource cargo,double amount)
+    {
+        Store stock=Get(target);
+        if(cargo==Resource.Refined) stock.Refined+=amount;
+        else stock.Ore+=amount;
+    }
+
     public string Stock(BuildingInstance item)
     {
         Store stock = Get(item);
         switch (item.Kind)
         {
-            case BuildingKind.MaterialsStation: return $"Реголит в буфере: {stock.Ore:F1}";
+            case BuildingKind.MaterialsStation: return $"Лунит в буфере: {stock.Ore:F1}";
             case BuildingKind.WaterStation: return $"Вода в буфере: {stock.Water:F1}";
-            case BuildingKind.Refinery: return $"Реголит: {stock.Ore:F1} · Концентрат: {stock.Refined:F1}";
+            case BuildingKind.Refinery: return $"Лунит: {stock.Ore:F1} · Концентрат: {stock.Refined:F1}";
             case BuildingKind.FuelWorks: return $"Концентрат: {stock.Refined:F1} · Вода: {stock.Water:F1}\nГотовое топливо: {stock.Fuel:F1} / {FactoryFuelCapacity:F0} ед."+
                 (stock.Fuel>=FactoryFuelCapacity ? "\nБуфер заполнен. Производство приостановлено." : "");
             case BuildingKind.FuelStorage:
@@ -215,10 +291,10 @@ internal sealed class ColonyIndustry
                 return $"Топливо: {stock.Fuel:F1} / {FuelCapacity:F0} ед. ({stock.Fuel/FuelCapacity:P0})\n{inlet}";
             case BuildingKind.CargoHangar:
                 return $"Материалы: {stock.Ore+stock.Refined:F1} / {HangarCapacity:F0} ед."+
-                    $"\nРеголит: {stock.Ore:F1} · Концентрат: {stock.Refined:F1}";
+                    $"\nЛунит: {stock.Ore:F1} · Концентрат: {stock.Refined:F1}";
             case BuildingKind.ScienceLab:
                 string progress=ResearchRemaining>0f && !EarthResearch ?
-                    (item.HasPower?$"Анализ образца: {Mathf.CeilToInt(ResearchRemaining)} с":"Исследование приостановлено") :
+                    (item.HasPower?$"Исследование: {Mathf.CeilToInt(ResearchRemaining)} с":"Исследование приостановлено") :
                     (item.HasPower?"Ожидание образцов":"Лаборатория обесточена");
                 return $"Получено образцов: {receivedSamples} · В очереди: {Samples}\nМесторождений: {Surveys} · {progress}";
             default: return string.Empty;
