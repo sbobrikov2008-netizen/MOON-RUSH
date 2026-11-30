@@ -147,7 +147,6 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
             RefreshInspectionPower();
         }
         if(travelScreen!=0) return;
-        if(landingPicking) { TickLandingPicker(); return; }
         if(colonyPanel!=null && colonyPanel.gameObject.activeSelf)
         {
             if(Input.GetKeyDown(KeyCode.Escape)) SetDashboardOpen(false);
@@ -570,57 +569,79 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
         var pipe = inspectedPipe;
         CloseInspection();
         if (pipe != null) DeletePipe(pipe);
-        if (building != null)
+        if(building!=null) RemoveStructure(building,true);
+        UpdateAfterStructureRemoval();
+    }
+
+    void DestroyCollisionArea(Vector3 center)
+    {
+        CloseInspection();
+        foreach(var building in new List<BuildingInstance>(placed))
         {
-            operations?.PreserveLandingDuringPadRemoval(building);
-            for (int i = corridors.Count - 1; i >= 0; i--)
-            {
-                PressureCorridor corridor = corridors[i];
-                if (corridor.gameObject != building.gameObject && corridor.First != building && corridor.Second != building) continue;
-                SetPortOccupied(corridor.StartPort, false);
-                SetPortOccupied(corridor.EndPort, false);
-                corridors.RemoveAt(i);
-                placed.Remove(corridor.GetComponent<BuildingInstance>());
-                corridor.gameObject.SetActive(false);
-                Destroy(corridor.gameObject);
-            }
-            if (building.TryGetComponent(out LunarBaseModule module))
-                foreach (Transform port in module.ConnectionPorts)
-                {
-                    occupiedPorts.Remove(port);
-                    portCaps.Remove(port);
-                }
-            for (int i = industry.Pipes.Count - 1; i >= 0; i--)
-                if (industry.Pipes[i].Source == building || industry.Pipes[i].Target == building)
-                    DeletePipe(industry.Pipes[i]);
-            industry.Forget(building);
-            var detached = new List<BuildingInstance>();
-            foreach (var pair in powerCables)
-                if (pair.Key == building || pair.Value == null || pair.Value.Command == building)
-                {
-                    if (pair.Value != null)
-                    {
-                        pair.Value.gameObject.SetActive(false);
-                        Destroy(pair.Value.gameObject);
-                    }
-                    detached.Add(pair.Key);
-                }
-            foreach (BuildingInstance key in detached) powerCables.Remove(key);
-            irradiance.Remove(building);
-            disabledSolar.Remove(building);
-            if(placed.Remove(building) && RequiresDelivery(building.Kind))
-                delivery.ReturnModule(building.Kind,building.AssemblyEnergySpent);
-            inspectionImages.Remove(building);
-            building.gameObject.SetActive(false);
-            Destroy(building.gameObject);
-            PressureNetwork.Rebuild(corridors, terrain, networkEdges);
-            QueueSolarWiring();
-            EnsureHangarCables();
-            if(building.Kind==BuildingKind.CommandPost && CommandPost()==null) ApplyPowerBalance();
+            if(building==null || !placed.Contains(building)) continue;
+            bool hit=LandingHazard.Overlaps(center,landingHazardRadius,building.transform.position,
+                building.Definition.footprintRadius);
+            if(building.TryGetComponent(out PressureCorridor corridor))
+                hit=corridor.Occupies(center,landingHazardRadius);
+            if(hit) RemoveStructure(building,false);
         }
+        UpdateAfterStructureRemoval();
+    }
+
+    void RemoveStructure(BuildingInstance building,bool recover)
+    {
+        if(recover) operations?.PreserveLandingDuringPadRemoval(building);
+        for (int i = corridors.Count - 1; i >= 0; i--)
+        {
+            PressureCorridor corridor = corridors[i];
+            if (corridor.gameObject != building.gameObject && corridor.First != building && corridor.Second != building) continue;
+            SetPortOccupied(corridor.StartPort, false);
+            SetPortOccupied(corridor.EndPort, false);
+            corridors.RemoveAt(i);
+            placed.Remove(corridor.GetComponent<BuildingInstance>());
+            corridor.gameObject.SetActive(false);
+            Destroy(corridor.gameObject);
+        }
+        if (building.TryGetComponent(out LunarBaseModule module))
+            foreach (Transform port in module.ConnectionPorts)
+            {
+                occupiedPorts.Remove(port);
+                portCaps.Remove(port);
+            }
+        for (int i = industry.Pipes.Count - 1; i >= 0; i--)
+            if (industry.Pipes[i].Source == building || industry.Pipes[i].Target == building)
+                DeletePipe(industry.Pipes[i]);
+        industry.Forget(building);
+        var detached = new List<BuildingInstance>();
+        foreach (var pair in powerCables)
+            if (pair.Key == building || pair.Value == null || pair.Value.Command == building)
+            {
+                if (pair.Value != null)
+                {
+                    pair.Value.gameObject.SetActive(false);
+                    Destroy(pair.Value.gameObject);
+                }
+                detached.Add(pair.Key);
+            }
+        foreach (BuildingInstance key in detached) powerCables.Remove(key);
+        irradiance.Remove(building);
+        disabledSolar.Remove(building);
+        if(placed.Remove(building) && recover && RequiresDelivery(building.Kind))
+            delivery.ReturnModule(building.Kind,building.AssemblyEnergySpent);
+        inspectionImages.Remove(building);
+        building.gameObject.SetActive(false);
+        Destroy(building.gameObject);
+    }
+
+    void UpdateAfterStructureRemoval()
+    {
+        PressureNetwork.Rebuild(corridors,terrain,networkEdges);
+        QueueSolarWiring();
+        EnsureHangarCables();
         RefreshCableCrossings();
         RefreshPower();
-        if(building!=null) TickColony(0f);
+        ApplyPowerBalance();
+        TickColony(0f);
         RefreshButtons();
     }
 
@@ -860,7 +881,7 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
     {
         if(commandNoticeSent) return;
         commandNoticeSent=true;
-        Notify(NoticeKind.Warning,"Для полноценной работы колонии необходимо построить командный пункт");
+        ArchiveNotice(NoticeKind.Warning,"Для полноценной работы колонии необходимо построить командный пункт");
     }
 
     void ApplyPowerBalance()
@@ -888,7 +909,9 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
         string description = CatalogText(inspectedBuilding.Definition.inspectionDescription);
         string stock = industry.Stock(inspectedBuilding);
         bool missingCommand=BuildingMissingCommand(inspectedBuilding);
+        string block=StructureBlock(inspectedBuilding);
         string details=missingCommand?MissingCommandWarning:PowerStatusText(inspectedBuilding);
+        if(!missingCommand && !string.IsNullOrEmpty(block)) details+="\n<color=#FF7070>"+block+"</color>";
         if(inspectedBuilding.Kind==BuildingKind.LandingPad) details+=" · автономное питание";
         inspectionDescription.text=description;
         string generation=inspectedBuilding.Kind==BuildingKind.SolarStation?
@@ -1648,7 +1671,6 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
             Destroy(cornerSprite.texture);
             Destroy(cornerSprite);
         }
-        ReleaseLandingPicker();
         if(catalogBuildings!=null && catalogBuildings.TryGetValue(BuildingKind.UnitedStatesFlag,out var flag))
         {
             if(flag.prefab!=null) Destroy(flag.prefab.GetComponent<MeshFilter>().sharedMesh);

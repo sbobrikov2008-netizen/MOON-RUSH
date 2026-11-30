@@ -115,7 +115,6 @@ internal sealed class LunarDelivery
     internal int Delivered => delivered.Count;
     internal int MassLimit=48000, SeatLimit=8, ModuleLimit=int.MaxValue;
     internal bool Small;
-    internal UnityEngine.Vector3? RequestedLanding;
     internal bool CanBegin=>Mass>0;
     internal int ConstructionRobots=>stock.ConstructionRobots;
     internal float RoverBatteryKwh=12;
@@ -295,7 +294,7 @@ internal sealed class LunarDelivery
         var landed=new LunarDelivery
         {
             State=State, Number=Number, Small=Small, Elapsed=Elapsed, HasTouchedDown=true,
-            RequestedLanding=RequestedLanding, stock=stock, RoverBatteryKwh=RoverBatteryKwh,
+            stock=stock, RoverBatteryKwh=RoverBatteryKwh,
             CargoUnloaded=CargoUnloaded, CargoDelivered=CargoDelivered, StockChanged=StockChanged
         };
         foreach(var item in Items)
@@ -345,9 +344,13 @@ internal sealed class LunarDelivery
             Enter(Stage.Crashing);
     }
 
-    internal CrashReport RecordCrash()
+    internal CrashReport RecordCrash() => RecordLosses(false,null);
+
+    internal CrashReport RecordCollisionLosses(Predicate<Passenger> stillAboard=null) => RecordLosses(true,stillAboard);
+
+    CrashReport RecordLosses(bool collision,Predicate<Passenger> stillAboard)
     {
-        if(State!=Stage.Crashing) return null;
+        if(!collision && State!=Stage.Crashing) return null;
         var modules=new Dictionary<string,int>();
         var supplies=new Dictionary<string,int>();
         var netResources=new Dictionary<string,(double amount,string unit)>();
@@ -365,12 +368,12 @@ internal sealed class LunarDelivery
                 netResources[name]=(previous.amount+box.ResourceQuantity,box.Contents.Supply==1?"л":"кг");
             }
         }
-        var lossesText=new StringBuilder($"Рейс {Flight}\nРакета: «Starship»\nПогибших членов экипажа: {CrewManifest.Count}");
+        var lossesText=new StringBuilder($"Рейс {Flight}\nРакета: «{(Small?"Falcon 9":"Starship")}»\nПогибших членов экипажа: {CrewManifest.FindAll(p=>stillAboard==null || stillAboard(p)).Count}");
         foreach(var passenger in CrewManifest)
-            lossesText.Append($"\n• {passenger.Name} — {passenger.Role}");
+            if(stillAboard==null || stillAboard(passenger)) lossesText.Append($"\n• {passenger.Name} — {passenger.Role}");
         lossesText.Append($"\nУничтожено контейнеров: {destroyed}\nПотерянные здания: {Format(modules)}\nПотерянные ресурсы: {Format(supplies,netResources)}");
         foreach(var passenger in CrewManifest)
-            if(passenger.Person!=null)
+            if(passenger.Person!=null && (stillAboard==null || stillAboard(passenger)))
             {
                 passenger.Person.InFlight=false;
                 passenger.Person.Lost=true;
@@ -401,7 +404,6 @@ internal sealed class LunarDelivery
     }
     internal void Complete()
     {
-        RequestedLanding=null;
         foreach(var item in Items) item.Count=0;
         CrewManifest.Clear();
         manifest.Clear();

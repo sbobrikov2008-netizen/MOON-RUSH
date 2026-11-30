@@ -1216,12 +1216,28 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
     static Vector3 Local(BuildingInstance room,float x,float y,float z) => room.transform.TransformPoint(new Vector3(x,y,z));
 
     LunarDelivery earthMission;
+    BuildingInstance pendingFreePad;
     internal bool OverlapEarthPreparation;
     internal string ActiveRocketManifest()=>delivery?.Manifest();
 
     void TickRocket()
     {
         if(delivery==null) return;
+        if(collisionRocket!=null)
+        {
+            TickPadCollision();
+            return;
+        }
+        if(delivery!=earthMission && !earthMission.Small && earthMission.State==LunarDelivery.Stage.Holding)
+        {
+            if(pendingFreePad==null || !buildings.Contains(pendingFreePad) || !LandingZoneFree(pendingFreePad))
+                pendingFreePad=FindFreeLandingPad();
+            if(pendingFreePad==null && OccupiedLandingPad() is BuildingInstance occupied)
+            {
+                BeginPadCollision(occupied);
+                return;
+            }
+        }
         if(delivery!=earthMission)
         {
             if(delivery.State==LunarDelivery.Stage.Planning) delivery=earthMission;
@@ -1244,7 +1260,10 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
         }
         if(delivery.State==LunarDelivery.Stage.Holding)
         {
-            var pad=delivery.Small?PrepareFieldLanding():FindFreeLandingPad();
+            var reserved=pendingFreePad;
+            pendingFreePad=null;
+            var pad=delivery.Small?PrepareFieldLanding():
+                reserved!=null && buildings.Contains(reserved) && LandingZoneFree(reserved)?reserved:FindFreeLandingPad();
             if(pad==null)
             {
                 if(!delivery.Small && !delivery.HasTouchedDown) StartEmergencyDescent();
@@ -1366,8 +1385,6 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
         nextFieldSearch=Time.time+1f;
         Vector3 size=terrain.terrainData.size;
         Vector3 center=terrain.transform.position+new Vector3(size.x*.5f,0,size.z*.5f);
-        if(delivery.RequestedLanding is Vector3 requested && TryFieldSite(requested,out Vector3 preferred) && FieldClearOfTraffic(preferred))
-            return MarkFieldSite(preferred);
         for(int i=0;i<144;i++)
         {
             float angle=i*2.399963f, distance=35f+10f*Mathf.Sqrt(i)*Mathf.Sqrt(1f+i*.015f);

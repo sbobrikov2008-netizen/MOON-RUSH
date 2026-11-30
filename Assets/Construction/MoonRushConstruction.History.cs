@@ -125,6 +125,6 @@ public sealed partial class MoonRushConstruction
     void ReportLunarImpact(LunarDelivery.CrashReport report)
     {
         Notify(NoticeKind.Emergency,
-            "Связь с ракетой потеряна\nИз-за отсутствия готовой свободной посадочной площадки ракета потерпела крушение на поверхности Луны\n\n"+report.Losses);
+            "Связь с ракетой потеряна\n\n"+report.Losses);
     }
 }

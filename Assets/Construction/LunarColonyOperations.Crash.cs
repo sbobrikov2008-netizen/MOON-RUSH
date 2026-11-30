@@ -15,6 +15,49 @@ internal sealed partial class LunarColonyOperations
     Transform crashFire;
     Light crashFlash;
     internal Action<LunarDelivery.CrashReport> CrashRecorded;
+    internal Action<Vector3> PadCollisionImpact;
+    Transform collisionRocket;
+    float collisionStarted;
+
+    void BeginPadCollision(BuildingInstance pad)
+    {
+        earthMission.BeginCrash();
+        impactPoint=pad.transform.position;
+        collisionStarted=Time.time;
+        var incoming=models.Rocket(transform);
+        collisionRocket=incoming.root;
+        incoming.exhaust.gameObject.SetActive(false);
+        TickPadCollision();
+    }
+
+    void TickPadCollision()
+    {
+        float t=Mathf.Clamp01((Time.time-collisionStarted)/CrashDescentSeconds);
+        collisionRocket.position=impactPoint+Vector3.up*(180f*(1f-t*t));
+        if(t<1f) return;
+        collisionRocket.gameObject.SetActive(false);
+        Destroy(collisionRocket.gameObject);
+        collisionRocket=null;
+        bool Aboard(LunarDelivery.Passenger passenger)=>
+            !arrivedCrew.Exists(agent=>agent.Passenger==passenger && !agent.Disembarking);
+        for(int i=arrivedCrew.Count-1;i>=0;i--)
+        {
+            var agent=arrivedCrew[i];
+            if(!agent.Disembarking || !delivery.CrewManifest.Contains(agent.Passenger)) continue;
+            Destroy(agent.Model.Root.gameObject);
+            arrivedCrew.RemoveAt(i);
+        }
+        var landedLoss=delivery.RecordCollisionLosses(Aboard);
+        var incomingLoss=earthMission.RecordCollisionLosses();
+        AbortCargoTransfer();
+        ClearRocket();
+        launchPad=null;
+        delivery=earthMission;
+        CreateCrashImpact();
+        PadCollisionImpact?.Invoke(impactPoint);
+        CrashRecorded?.Invoke(new LunarDelivery.CrashReport(incomingLoss.Flight,
+            "Столкновение на посадочной площадке. Обе ракеты уничтожены.\n"+incomingLoss.Losses+"\n\n"+landedLoss.Losses));
+    }
 
     void StartEmergencyDescent()
     {
@@ -51,7 +94,8 @@ internal sealed partial class LunarColonyOperations
             ClearRocket();
             CreateCrashImpact();
             var report=delivery.RecordCrash();
-            if(report!=null) CrashRecorded?.Invoke(report);
+            if(report!=null) CrashRecorded?.Invoke(new LunarDelivery.CrashReport(report.Flight,
+                "Starship не смогла безопасно приземлиться: нет свободной посадочной площадки.\n"+report.Losses));
             return;
         }
         rocket.root.position=impactPoint+new Vector3(-64f*(1f-t),204f*(1f-t*t),0);

@@ -196,6 +196,7 @@ public sealed partial class MoonRushConstruction
         workingSites=stoppedSites=roverSlots=0;
         int rovers=0, managed=0, activeManaged=0;
         bool command=false;
+        bool workingLab=false;
         foreach(var site in placed)
         {
             if(site==null) continue;
@@ -203,6 +204,8 @@ public sealed partial class MoonRushConstruction
             site.AssignedWorkers=site.AssignedEngineers=site.AssignedScientists=0;
             site.RequiredWorkers=rule.count;
             site.DispatcherMissing=false;
+            site.MissingLaboratory=BuildingInstance.NeedsLaboratory(site.Kind);
+            site.CommandUnavailable=false;
             site.StaffEfficiency=rule.count==0?1f:0f;
             staffingNeed[1]+=rule.engineers;
             staffingNeed[2]+=rule.scientists;
@@ -225,11 +228,21 @@ public sealed partial class MoonRushConstruction
                 site.DispatcherMissing=true;
                 continue;
             }
+            if(site.MissingLaboratory && !workingLab) continue;
+            site.MissingLaboratory=false;
             site.StaffEfficiency=1f;
+            if(kind==BuildingKind.ScienceLab || kind==BuildingKind.ResearchModule) workingLab=true;
             activeManaged++;
             if(kind==BuildingKind.CommandPost) command=true;
         }
         rovers=Math.Min(rovers,delivery.ConstructionRobots);
+        foreach(var site in placed)
+        {
+            if(site==null) continue;
+            if(BuildingInstance.NeedsLaboratory(site.Kind)) site.MissingLaboratory=!workingLab;
+            site.CommandUnavailable=!command && ColonyPowerNetwork.NeedsCommand(site.Kind) &&
+                site.Kind is not (BuildingKind.CommandPost or BuildingKind.SolarStation);
+        }
         int perDispatcher=Math.Max(1,colonyBalance.roversPerDispatcher);
         staffingNeed[0]=(managed+2)/3+(rovers+perDispatcher-1)/perDispatcher;
         int siteDispatchers=Math.Min(staffingTotal[0],(activeManaged+2)/3);
@@ -299,6 +312,7 @@ public sealed partial class MoonRushConstruction
         string detail=rule.count==0?"\nПерсонал не требуется":"\nНеобходимый персонал"+
             (rule.engineers>0?$"\nИнженеры: {site.AssignedEngineers} из {rule.engineers}":"")+
             (rule.scientists>0?$"\nУчёные: {site.AssignedScientists} из {rule.scientists}":"");
+        if(site.MissingLaboratory) detail+="\nНеобходима работающая научная лаборатория.";
         if(!site.HasPower) detail+="\nНет электропитания.";
         else if(site.DispatcherMissing) detail+="\nНет доступного диспетчера или работающего командного пункта.";
         else if(site.AssignedWorkers<rule.count)
@@ -348,8 +362,8 @@ public sealed partial class MoonRushConstruction
             row.Caption.text=site.Definition.title;
             Display(row,0,!site.HasPower?"Без электропитания":
                 shortStaff?$"Персонал {site.AssignedWorkers}/{site.RequiredWorkers}":
-                site.DispatcherMissing?"Нет диспетчера":"Работает",
-                !site.HasPower || shortStaff || site.DispatcherMissing?NoticeRed:Light);
+                site.DispatcherMissing?"Нет диспетчера":site.MissingLaboratory?"Нет работающей лаборатории":"Работает",
+                !site.HasPower || shortStaff || site.DispatcherMissing || site.MissingLaboratory?NoticeRed:Light);
         }
         for(int i=siteIndex;i<siteCards.Count;i++) siteCards[i].Root.gameObject.SetActive(false);
         buildingDetailsButton.gameObject.SetActive(hasBuildings);
@@ -388,6 +402,83 @@ public sealed partial class MoonRushConstruction
     {
         card.Values[index].text=text;
         card.Values[index].color=tint??Light;
+    }
+
+    readonly HashSet<string> sentGuidance=new HashSet<string>();
+    readonly HashSet<string> currentProblems=new HashSet<string>();
+    readonly HashSet<string> previousProblems=new HashSet<string>();
+
+    string StructureBlock(BuildingInstance site)
+    {
+        if(!ColonyPowerNetwork.NeedsCommand(site.Kind)) return null;
+        if(BuildingMissingCommand(site)) return "Необходим командный пункт";
+        if(site.CommandUnavailable) return "Командный пункт не работает";
+        if(site.MissingLaboratory) return "Необходима работающая научная лаборатория";
+        if(!site.HasPower) return "Недостаточно электроэнергии или нет подключения к сети";
+        if(site.DispatcherMissing) return "Недостаточно диспетчеров";
+        if(site.AssignedWorkers<site.RequiredWorkers) return "Недостаточно сотрудников";
+        return industry.ProductionBlock(site);
+    }
+
+    void UpdateColonyGuidance()
+    {
+        if(delivery.Number==0)
+            Advise("first","Для основания лунной колонии необходимо доставить командный пункт, шлюз, жилой модуль и источник электроэнергии. Не забудьте о запасах для экипажа.");
+
+        var command=CommandPost();
+        bool hasAirlock=false, connectedAirlock=false;
+        bool habitat=false, hangar=false;
+        currentProblems.Clear();
+        foreach(var site in placed)
+        {
+            if(site==null || !site.isActiveAndEnabled) continue;
+            if(site.Kind==BuildingKind.AirlockCapsule)
+            {
+                hasAirlock=true;
+                if(!connectedAirlock) connectedAirlock=PressureNetwork.BuildingsReachableFrom(site,networkEdges).Count>1;
+            }
+            if(site.Kind==BuildingKind.Habitat) habitat=true;
+            if(site.Kind==BuildingKind.CargoHangar && site.HasPower) hangar=true;
+            if(command==null) continue;
+            string block=StructureBlock(site);
+            if(!string.IsNullOrEmpty(block)) currentProblems.Add(site.Definition.title+" не работает. "+block+".");
+        }
+        foreach(string problem in currentProblems)
+            if(!previousProblems.Contains(problem)) ArchiveNotice(NoticeKind.Warning,problem);
+        previousProblems.Clear();
+        previousProblems.UnionWith(currentProblems);
+
+        int population=staffingTotal[0]+staffingTotal[1]+staffingTotal[2];
+        if(population==0 && placed.Count==0 && delivery.ConstructionRobots==0) return;
+        if(command==null && !commandNoticeSent)
+        {
+            commandNoticeSent=true;
+            Advise("command","Постройте командный пункт, чтобы начать работу колонии.");
+        }
+        if(population>0)
+        {
+            if(!hasAirlock) Advise("airlock","Экипаж не может попасть внутрь колонии. Установите шлюз.");
+            else if(!connectedAirlock)
+                Advise("airlock-link","Соедините шлюз с сооружениями колонии.");
+            if(!habitat) Advise("habitat","Экипажу необходим жилой модуль.");
+        }
+        if(command!=null && colonyPowerGeneration<=0)
+            Advise("power","Подключите источник электроэнергии для запуска оборудования.");
+        if(command!=null)
+            for(int role=0;role<3;role++)
+                if(staffingNeed[role]>staffingTotal[role])
+                {
+                    Advise("staff","Для работы сооружения необходимо больше сотрудников.");
+                    break;
+                }
+        if(!hangar || delivery.ConstructionRobots==0)
+            Advise("rover","Для исследования поверхности необходимы доставленный луноход и работающий ангар.");
+    }
+
+    void Advise(string key,string message)
+    {
+        if(sentGuidance.Add(key))
+            ArchiveNotice(NoticeKind.Positive,"Центр управления полётами\n"+message);
     }
 
     static string Signed(double value)=>value.ToString("+0.0;-0.0;0.0");

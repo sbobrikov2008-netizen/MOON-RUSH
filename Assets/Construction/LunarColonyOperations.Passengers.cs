@@ -215,19 +215,24 @@ internal sealed partial class LunarColonyOperations
 
         if(delivery.State==LunarDelivery.Stage.Unloading || agent.CarryingSample ||
             !agent.Arrival.HasVisitedTerrain || agent.ExteriorDuty && agent.Arrival.Visit%4!=0) return false;
-        if(!member.Workplace.HasValue && member.Profession!=CrewProfession.Dispatcher) return false;
         var airlock=agent.Airlock;
-        if(airlock==null)
+        if(now>=agent.NextAirlockCheck)
         {
-            if(now<agent.NextAirlockCheck) return false;
             agent.NextAirlockCheck=now+3f;
-            airlock=Find(BuildingKind.AirlockCapsule);
-            if(airlock==null) return false;
-            if(FindWorkRoute(airlock,member.Workplace??BuildingKind.CommandPost).Count==0 &&
-                FindWorkRoute(airlock,BuildingKind.Habitat).Count==0) return false;
-            agent.Airlock=airlock;
-            agent.Route.Clear();
+            if(!HasInteriorLink(airlock))
+            {
+                airlock=null;
+                foreach(var site in buildings)
+                    if(site!=null && site.Kind==BuildingKind.AirlockCapsule && HasInteriorLink(site))
+                    {
+                        airlock=site;
+                        break;
+                    }
+                if(agent.Airlock!=airlock) agent.Route.Clear();
+                agent.Airlock=airlock;
+            }
         }
+        if(airlock==null) return false;
         Vector3 entry=AirlockStep(airlock,lane,8);
         if(Vector3.Distance(agent.Model.Root.position,entry)<1.65f && TryExitAirlock(airlock,lane,out _))
         {
@@ -246,6 +251,18 @@ internal sealed partial class LunarColonyOperations
             if(!FindStep(agent,entry,false)) agent.Next=now+.8f;
         }
         return true;
+    }
+
+    bool HasInteriorLink(BuildingInstance airlock)
+    {
+        if(airlock==null || !buildings.Contains(airlock)) return false;
+        foreach(var corridor in corridors)
+        {
+            if(corridor==null || !PressureNetwork.IsConnected(corridor)) continue;
+            if(corridor.First==airlock && Walkable(corridor.Second,corridor.EndPort) ||
+                corridor.Second==airlock && Walkable(corridor.First,corridor.StartPort)) return true;
+        }
+        return false;
     }
 
     void SetArrivedSuit(Agent agent,int lane,bool suitedModel)

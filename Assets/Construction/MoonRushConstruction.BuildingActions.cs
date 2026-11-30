@@ -105,6 +105,12 @@ public sealed partial class MoonRushConstruction
             case BuildingKind.SolarStation: ToggleSolarPower(); break;
             case BuildingKind.AirlockCapsule: ToggleSurfaceDoor(); break;
             case BuildingKind.CargoHangar:
+                if(site.EffectiveWork<=0)
+                {
+                    actionFeedback="<color=#FF7070>"+StructureBlock(site)+"</color>";
+                    actionFeedbackUntil=Time.unscaledTime+4f;
+                    break;
+                }
                 double amount=industry.StoreMaterials(site,placed);
                 actionFeedback=amount>0d?$"Перемещено на склад: {amount:F1} ед.":"Нет свободного места или доступных материалов";
                 actionFeedbackUntil=Time.unscaledTime+4f;

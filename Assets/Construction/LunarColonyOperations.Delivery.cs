@@ -27,10 +27,16 @@ internal sealed partial class LunarColonyOperations
     Material[] shippingMaterials;
     readonly Material[][] resourceShippingMaterials=new Material[3][];
 
+    internal bool HasFreeLandingPad => FindFreeLandingPad()!=null;
+
+    BuildingInstance OccupiedLandingPad() =>
+        delivery!=earthMission && launchPad!=null && buildings.Contains(launchPad) &&
+        launchPad.Kind==BuildingKind.LandingPad && rocket.root.gameObject.activeSelf?launchPad:null;
+
     BuildingInstance FindFreeLandingPad()
     {
         foreach(var building in buildings)
-            if(building!=null && building.Kind==BuildingKind.LandingPad && LandingZoneFree(building))
+            if(building!=null && building.isActiveAndEnabled && building!=OccupiedLandingPad() && building.Kind==BuildingKind.LandingPad && LandingZoneFree(building))
                 return building;
         return null;
     }

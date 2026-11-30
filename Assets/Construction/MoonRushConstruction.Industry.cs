@@ -39,7 +39,7 @@ public sealed partial class MoonRushConstruction
         industry.RefineryRate=colonyBalance.refineryPerMinute;
         industry.FuelRate=colonyBalance.fuelPerMinute;
         TickColony(elapsed);
-        industry.Tick(elapsed,placed,CommandPost()!=null);
+        industry.Tick(elapsed,placed,CommandPost()?.EffectiveWork>0f);
         if(industry.LunariteStage!=previousStage)
         {
             Notify(NoticeKind.Positive,industry.LunariteStage switch
@@ -56,6 +56,7 @@ public sealed partial class MoonRushConstruction
             if(showNewDeposit && depositMap!=null) depositMap.SetActive(true);
             showNewDeposit=false;
         }
+        UpdateColonyGuidance();
         RefreshBuildingActions();
     }
 
@@ -66,6 +67,13 @@ public sealed partial class MoonRushConstruction
         if(CommandPost()==null)
         {
             ShowMissingCommandAction();
+            return;
+        }
+        if(CommandPost().EffectiveWork<=0f)
+        {
+            actionFeedback="<color=#FF7070>Командный пункт не работает</color>";
+            actionFeedbackUntil=Time.unscaledTime+4f;
+            RefreshBuildingActions();
             return;
         }
         bool lab=site.Kind is BuildingKind.ScienceLab or BuildingKind.ResearchModule;

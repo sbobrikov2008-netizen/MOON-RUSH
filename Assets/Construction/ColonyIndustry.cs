@@ -20,6 +20,7 @@ internal sealed class ColonyIndustry
     sealed class Store
     {
         public double Observed, Ore, Water, Refined, Fuel, Rate;
+        public string Block;
     }
 
     readonly Dictionary<BuildingInstance, Store> stores = new Dictionary<BuildingInstance, Store>();
@@ -121,6 +122,8 @@ internal sealed class ColonyIndustry
                     process.Rate=0;
                     bool hasFeed=building.Kind==BuildingKind.Refinery ? process.Ore>.0001 :
                         process.Refined>.0001 && process.Water>.0001 && process.Fuel<FactoryFuelCapacity;
+                    process.Block=hasFeed?(connected?null:"Нет подключения для подачи сырья"):building.Kind==BuildingKind.Refinery?"Недостаточно добытого лунита":
+                        process.Fuel>=FactoryFuelCapacity?"Хранилище цеха заполнено":"Недостаточно очищенного лунита или воды";
                     if(building.TryGetComponent(out LunarBaseModule hall))
                     {
                         hall.SetProcessing(connected && hasFeed);
@@ -151,7 +154,7 @@ internal sealed class ColonyIndustry
         foreach (Pipe pipe in pipes)
         {
             if (pipe.Source == null || pipe.Target == null || pipe.Visual == null) continue;
-            bool powered=pipe.Source.HasPower && pipe.Target.HasPower;
+            bool powered=commandAvailable && pipe.Source.HasPower && pipe.Target.HasPower;
             if(pipe.Transit!=null)
             {
                 Store sender=Get(pipe.Source),receiver=Get(pipe.Target);
@@ -268,6 +271,9 @@ internal sealed class ColonyIndustry
         if(cargo==Resource.Refined) stock.Refined+=amount;
         else stock.Ore+=amount;
     }
+
+    internal string ProductionBlock(BuildingInstance site) =>
+        stores.TryGetValue(site,out var state)?state.Block:null;
 
     public string Stock(BuildingInstance item)
     {

@@ -26,7 +26,10 @@ public sealed class BuildingInstance : MonoBehaviour
     internal int AssignedEngineers, AssignedScientists;
     internal bool DispatcherMissing;
     internal float StaffEfficiency=1f;
-    internal float EffectiveWork=>HasPower?StaffEfficiency:0f;
+    internal bool MissingLaboratory, CommandUnavailable;
+    internal float EffectiveWork=>HasPower && !MissingLaboratory && !CommandUnavailable?StaffEfficiency:0f;
+    internal static bool NeedsLaboratory(BuildingKind kind) =>
+        kind is BuildingKind.MaterialsStation or BuildingKind.Refinery or BuildingKind.FuelWorks;
     public bool IsProducing => EffectiveWork>0f && definition.productionPerMinute > 0f;
     internal float ProductionMultiplier { get; set; } = 1f;
     public double ProducedUnits { get; private set; }
@@ -71,6 +74,6 @@ public sealed class BuildingInstance : MonoBehaviour
     void Update()
     {
         if (status == BuildingStatus.Built && IsProducing)
-            ProducedUnits += definition.productionPerMinute * ProductionMultiplier * StaffEfficiency * Time.deltaTime / 60d;
+            ProducedUnits += definition.productionPerMinute * ProductionMultiplier * EffectiveWork * Time.deltaTime / 60d;
     }
 }

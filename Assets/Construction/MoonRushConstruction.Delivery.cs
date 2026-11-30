@@ -10,7 +10,7 @@ public sealed partial class MoonRushConstruction
     readonly LunarDelivery delivery=new LunarDelivery();
     RectTransform travelOverlay, travelFrame, orbitView, portView, manifestPanel, loadPanel, launchRisk;
     RectTransform rocketPicker,payloadCard;
-    Button rocketTypeControl, portRocketTypeControl, landingPickerButton;
+    Button rocketTypeControl, portRocketTypeControl;
     TextMeshProUGUI rocketWarning;
     bool returnToLoadPanel;
     TextMeshProUGUI payloadTitle,payloadDetails;
@@ -106,7 +106,6 @@ public sealed partial class MoonRushConstruction
         portView.gameObject.AddComponent<RectMask2D>();
         CreateOrbitView();
         CreatePortView();
-        CreateLandingPicker(canvas);
 
         TravelButton(travelFrame,"На лунную базу",1194,748,216,44,()=>ShowTravel(0));
         banner=TravelLabel(orbitView,"",30,785,940,60,21,Light);
@@ -139,7 +138,6 @@ public sealed partial class MoonRushConstruction
         WrapText(rocketWarning);
         TravelButton(rocketPicker,"×",768,485,44,38,CloseRocketPicker);
         rocketPicker.gameObject.SetActive(false);
-        landingPickerButton=TravelButton(loadPanel,"Выбрать место посадки",179,553,209,33,BeginLandingPicker);
         payloadCard=TravelPanel(portView,"Payload specifications",471,654,347,496);
         payloadTitle=TravelLabel(payloadCard,"",18,476,266,62,19,Light);
         WrapText(payloadTitle);
@@ -216,8 +214,8 @@ public sealed partial class MoonRushConstruction
         launchFromPad=TravelButton(portView,"Запустить ракету",1040,150,362,45,FlightAction);
         followFlight=TravelButton(portView,"Следить за полётом",1040,150,362,45,()=>ShowTravel(1));
         launchRisk=TravelPanel(portView,"Launch risk",495,530,450,208);
-        TravelLabel(launchRisk,"Посадочная площадка отсутствует",22,184,407,35,20,Light);
-        var risk=TravelLabel(launchRisk,"Если к моменту прибытия нет готовой свободной площадки, ракета потерпит крушение.",
+        TravelLabel(launchRisk,"Риск посадки Starship",22,184,407,35,20,Light);
+        var risk=TravelLabel(launchRisk,"Нет свободной посадочной площадки. Возможна авария.",
             22,139,405,60,17,Light);
         WrapText(risk);
         TravelButton(launchRisk,"Отмена",22,50,123,35,()=>launchRisk.gameObject.SetActive(false));
@@ -379,7 +377,9 @@ public sealed partial class MoonRushConstruction
                 "\n\nОдин диспетчер управляет тремя зданиями или двумя луноходами. Командный пункт также учитывается в количестве зданий.":"";
             payloadDetails.text=CatalogText(definition.description)+"\n"+energy+
                 $"\nНеобходимый персонал: {crew}"+(kind==BuildingKind.CargoHangar?"\nВместимость: 4 лунохода.\nБез ангара луноходы не могут работать.":definition.capacity>0?$"\nВместимость: {definition.capacity}":"")+
-                PayloadProduction(kind,definition)+dispatch+(industry.CanOrder(kind)?"":"\n"+ColonyIndustry.OrderRequirement(kind));
+                PayloadProduction(kind,definition)+dispatch+
+                (kind is BuildingKind.CommandPost or BuildingKind.AirlockCapsule or BuildingKind.Habitat or BuildingKind.SolarStation?
+                    "\n\nНеобходим для основания колонии":"")+(industry.CanOrder(kind)?"":"\n"+ColonyIndustry.OrderRequirement(kind));
         }
         else if(item.Robot)
             payloadDetails.text=$"Выполняет задачи при наличии работающего ангара и диспетчера.\n\nМест в ракете: 2\nМасса: {item.Kilograms:N0} кг"+
@@ -421,7 +421,7 @@ public sealed partial class MoonRushConstruction
         }
         else if(delivery.State==LunarDelivery.Stage.Ready)
         {
-            if(!delivery.Small && LandingPad()==null) launchRisk.gameObject.SetActive(true);
+            if(!delivery.Small && (operations==null || !operations.HasFreeLandingPad)) launchRisk.gameObject.SetActive(true);
             else ConfirmLaunch();
         }
         RefreshTravel();
@@ -593,8 +593,6 @@ public sealed partial class MoonRushConstruction
         smallRocketButton.interactable=planning;
         largeRocketButton.interactable=planning;
         rocketTypeControl.gameObject.SetActive(planning);
-        landingPickerButton.gameObject.SetActive(planning && delivery.Small);
-        CenteredLandingButton();
         portRocketTypeControl.gameObject.SetActive(planning && !loadPanel.gameObject.activeSelf && !rocketPicker.gameObject.activeSelf);
         smallRocketButton.targetGraphic.color=delivery.Small?new Color(.15f,.47f,.5f):HudTile;
         largeRocketButton.targetGraphic.color=delivery.Small?HudTile:new Color(.15f,.47f,.5f);
