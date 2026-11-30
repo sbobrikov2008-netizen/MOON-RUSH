@@ -557,9 +557,19 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
 
     void RemoveInspectedBuilding()
     {
-        if(operations!=null && expeditionSelection.Kind==ExpeditionObject.Rocket &&
-            operations.RemoveParkedExpedition(expeditionSelection.Root))
+        if(operations!=null && expeditionSelection.Active &&
+            expeditionSelection.Kind is ExpeditionObject.Rocket or ExpeditionObject.Wreck)
         {
+            bool wreck=expeditionSelection.Kind==ExpeditionObject.Wreck;
+            if(!wreck && !operations.IsParkedExpedition(expeditionSelection.Root)) return;
+            if(!removalPending)
+            {
+                removalPending=true;
+                removeBuildingLabel.text="Подтвердить удаление";
+                return;
+            }
+            if(wreck) operations.RemoveWreck(expeditionSelection.Root);
+            else operations.RemoveParkedExpedition(expeditionSelection.Root);
             CloseInspection();
             return;
         }
@@ -825,7 +835,7 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
 
         if(operations!=null && operations.OccupiesExpeditionSite(origin,radius))
         {
-            reason="Площадка занята экспедиционной ракетой";
+            reason=operations.OccupiesWreck(origin,radius)?"Площадка занята обломками ракеты":"Площадка занята ракетой";
             return false;
         }
         foreach (BuildingInstance item in placed)

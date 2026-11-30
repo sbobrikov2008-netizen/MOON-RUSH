@@ -219,12 +219,15 @@ public sealed class LunarDeliveryTests
         var waterItem=items[1];
         for(int i=0;i<6;i++) Assert.That(Call("Adjust",waterItem,1),Is.True);
         Add("Учёный","Crew",1);
+        var rover=Add("Луноход","Supplies",1);
+        itemType.GetField("Robot",instance).SetValue(rover,true);
         Arrive();
         string name=Call("Manifest").ToString().Split('\n')[^1].Split('—')[0].Trim();
         Call("BeginCrash");
         var report=Call("RecordCrash");
         string losses=(string)report.GetType().GetField("Losses",instance).GetValue(report);
-        Assert.That(losses,Does.Contain("Жилой комплекс × 2").And.Contain("Вода × 6 (480 л)").And.Contain("Уничтожено контейнеров: 3"));
+        Assert.That(losses,Does.Contain("Жилой комплекс × 2").And.Contain("Вода × 6 (480 л)").And.Contain("Уничтожено контейнеров: 4"));
+        Assert.That(losses,Does.Contain("Потерянные луноходы: 1").And.Not.Contain("Луноход ×"));
         Assert.That(losses,Does.Contain("Погибших членов экипажа: 1").And.Contain(name));
         Assert.That(((IList)missionType.GetField("CrewManifest",instance).GetValue(mission)).Count,Is.Zero);
         Assert.That(Call("ModuleStock",kind),Is.EqualTo(1));

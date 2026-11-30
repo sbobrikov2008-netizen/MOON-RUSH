@@ -29,14 +29,19 @@ internal sealed partial class LunarColonyOperations
 
     internal bool HasFreeLandingPad => FindFreeLandingPad()!=null;
 
-    BuildingInstance OccupiedLandingPad() =>
-        delivery!=earthMission && launchPad!=null && buildings.Contains(launchPad) &&
-        launchPad.Kind==BuildingKind.LandingPad && rocket.root.gameObject.activeSelf?launchPad:null;
+    BuildingInstance OccupiedLandingPad()
+    {
+        if(launchPad!=null && buildings.Contains(launchPad) &&
+           launchPad.Kind==BuildingKind.LandingPad && rocket.root.gameObject.activeSelf) return launchPad;
+        foreach(var parked in parkedExpeditions)
+            if(parked.root!=null && parked.pad!=null && buildings.Contains(parked.pad)) return parked.pad;
+        return null;
+    }
 
     BuildingInstance FindFreeLandingPad()
     {
         foreach(var building in buildings)
-            if(building!=null && building.isActiveAndEnabled && building!=OccupiedLandingPad() && building.Kind==BuildingKind.LandingPad && LandingZoneFree(building))
+            if(building!=null && building.isActiveAndEnabled && building.Kind==BuildingKind.LandingPad && LandingZoneFree(building))
                 return building;
         return null;
     }
@@ -45,6 +50,11 @@ internal sealed partial class LunarColonyOperations
     {
         Vector3 center=pad.transform.position;
         const float gearClearance=13f;
+        if(pad==launchPad && rocket.root.gameObject.activeSelf) return false;
+        foreach(var parked in parkedExpeditions)
+            if(parked.root!=null && (parked.pad==pad ||
+                Vector3.ProjectOnPlane(parked.root.position-center,Vector3.up).sqrMagnitude<gearClearance*gearClearance)) return false;
+        if(OccupiesWreck(center,gearClearance)) return false;
         foreach(var rover in rovers)
             if(rover!=null && Vector3.Distance(rover.Model.Root.position,center)<gearClearance) return false;
         foreach(var walker in suited)

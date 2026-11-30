@@ -10,7 +10,7 @@ public sealed partial class MoonRushConstruction
     readonly LunarDelivery delivery=new LunarDelivery();
     RectTransform travelOverlay, travelFrame, orbitView, portView, manifestPanel, loadPanel, launchRisk;
     RectTransform rocketPicker,payloadCard;
-    Button rocketTypeControl, portRocketTypeControl, chooseCargoControl, prepareRocketControl;
+    Button portRocketTypeControl, chooseCargoControl, prepareRocketControl;
     TextMeshProUGUI rocketWarning;
     bool returnToLoadPanel;
     TextMeshProUGUI payloadTitle,payloadDetails;
@@ -20,7 +20,7 @@ public sealed partial class MoonRushConstruction
     int selectedForFlight;
     TextMeshProUGUI manifest, capacityLabel, launchLabel;
     RectTransform cargoMeter;
-    Button launchControl, launchFromPad, followFlight, smallRocketButton, largeRocketButton;
+    Button launchControl, launchFromPad, smallRocketButton, largeRocketButton;
     readonly List<(LunarDelivery.Cargo item,TextMeshProUGUI quantity,Button less,Button more)> cargoRows=
         new List<(LunarDelivery.Cargo,TextMeshProUGUI,Button,Button)>();
     readonly RectTransform[] loadPages=new RectTransform[3];
@@ -129,7 +129,6 @@ public sealed partial class MoonRushConstruction
         TravelButton(portView,"К карте",30,90,174,44,()=>ShowTravel(1));
         TravelButton(portView,"Информация о полёте",216,90,245,44,ShowManifest);
         loadPanel=TravelPanel(portView,"Mission preparation",850,685,552,590);
-        rocketTypeControl=TravelButton(loadPanel,"Тип ракеты",22,553,152,33,OpenRocketPicker);
         rocketPicker=TravelPanel(portView,"Rocket selection",302,668,836,510);
         TravelLabel(rocketPicker,"Тип ракеты",24,486,690,42,27,Light);
         smallRocketButton=RocketOption(true,24);
@@ -209,11 +208,10 @@ public sealed partial class MoonRushConstruction
         Fill(cargoMeter,Accent).raycastTarget=false;
         launchControl=TravelButton(loadPanel,"",22,50,506,39,FlightAction);
         launchLabel=launchControl.GetComponentInChildren<TextMeshProUGUI>();
-        chooseCargoControl=TravelButton(portView,"Выбрать груз",1040,150,362,45,OpenLaunchVehicle);
-        prepareRocketControl=TravelButton(portView,"Подготовить ракету",1040,94,362,45,FlightAction);
-        portRocketTypeControl=TravelButton(portView,"Выбрать ракету",1040,94,362,45,OpenRocketPicker);
+        chooseCargoControl=TravelButton(portView,"Загрузить ракету",1040,146,362,45,OpenLaunchVehicle);
+        prepareRocketControl=TravelButton(portView,"Подготовить к запуску",1040,94,362,45,FlightAction);
+        portRocketTypeControl=TravelButton(portView,"Выбрать ракету",1040,198,362,45,OpenRocketPicker);
         launchFromPad=TravelButton(portView,"Запустить ракету",1040,150,362,45,FlightAction);
-        followFlight=TravelButton(portView,"Следить за полётом",1040,150,362,45,()=>{ShowTravel(1);FocusFlightOnMap();});
         launchRisk=TravelPanel(portView,"Launch risk",495,530,450,208);
         TravelLabel(launchRisk,"Риск посадки Starship",22,184,407,35,20,Light);
         var risk=TravelLabel(launchRisk,"Нет свободной посадочной площадки. Возможна авария.",
@@ -590,9 +588,8 @@ public sealed partial class MoonRushConstruction
         bool planning=delivery.State==LunarDelivery.Stage.Planning;
         smallRocketButton.interactable=planning;
         largeRocketButton.interactable=planning;
-        rocketTypeControl.gameObject.SetActive(planning);
         bool showRocketControls=!loadPanel.gameObject.activeSelf && !rocketPicker.gameObject.activeSelf;
-        portRocketTypeControl.gameObject.SetActive(planning && !rocketSelected && showRocketControls);
+        portRocketTypeControl.gameObject.SetActive(planning && showRocketControls);
         bool configuringRocket=planning && rocketSelected && showRocketControls;
         chooseCargoControl.gameObject.SetActive(configuringRocket);
         prepareRocketControl.gameObject.SetActive(configuringRocket);
@@ -615,10 +612,9 @@ public sealed partial class MoonRushConstruction
                 personnelLabels[row.item.Person].text=RosterStatus(row.item.Person);
         }
         launchFromPad.gameObject.SetActive(delivery.State==LunarDelivery.Stage.Ready && !loadPanel.gameObject.activeSelf);
-        followFlight.gameObject.SetActive(delivery.State>=LunarDelivery.Stage.Launch);
         RefreshPayloadCard();
         launchControl.interactable=planning?rocketSelected && delivery.CanBegin:delivery.State==LunarDelivery.Stage.Ready;
-        launchLabel.text=delivery.State==LunarDelivery.Stage.Ready?"Запустить ракету":planning?"Подготовить ракету":SpaceportStatus();
+        launchLabel.text=delivery.State==LunarDelivery.Stage.Ready?"Запустить ракету":planning?"Подготовить к запуску":SpaceportStatus();
     }
 
     RectTransform TravelPanel(Transform parent,string name,float x,float top,float width,float height)

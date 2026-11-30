@@ -1,6 +1,6 @@
 using UnityEngine;
 
-internal enum ExpeditionObject { Crew, Astronaut, Rover, Rocket, Arrival }
+internal enum ExpeditionObject { Crew, Astronaut, Rover, Rocket, Arrival, Wreck }
 
 internal readonly struct ExpeditionSelection
 {

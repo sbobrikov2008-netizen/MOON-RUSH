@@ -3,17 +3,16 @@ using NUnit.Framework;
 
 public sealed class LandingFlightTests
 {
-    [TestCase(0f, true, false, 229.9f, 230.1f)]
-    [TestCase(11.95f, true, false, 0f, .01f)]
-    [TestCase(12f, true, false, 0f, 0f)]
-    [TestCase(30f, false, false, 0f, 0f)]
-    [TestCase(4f, false, true, 20f, 50f)]
-    [TestCase(10f, false, true, 279.9f, 280.1f)]
-    public void LandingAndDepartureFollowMissionClock(float elapsed, bool descending, bool departing, float minHeight, float maxHeight)
+    [TestCase(0f, true, 229.9f, 230.1f)]
+    [TestCase(11.95f, true, 0f, .01f)]
+    [TestCase(12f, true, 0f, 0f)]
+    [TestCase(30f, false, 0f, 0f)]
+    [TestCase(600f, false, 0f, 0f)]
+    public void LandingSettlesAtContactAndRemainsThere(float elapsed, bool descending, float minHeight, float maxHeight)
     {
         var operations = Assembly.Load("Assembly-CSharp").GetType("LunarColonyOperations", true);
         MethodInfo evaluate = operations.GetMethod("DeliveryHeight", BindingFlags.Static | BindingFlags.NonPublic);
-        float height = (float)evaluate.Invoke(null, new object[] { elapsed, descending, departing });
+        float height = (float)evaluate.Invoke(null, new object[] { elapsed, descending });
         Assert.That(height, Is.InRange(minHeight, maxHeight));
     }
 

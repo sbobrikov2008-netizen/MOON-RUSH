@@ -16,8 +16,8 @@ public sealed partial class MoonRushConstruction
         CloseInspection();
         SetCatalogOpen(false);
         expeditionSelection=selection;
-        inspectionTitle.text=selection.Kind==ExpeditionObject.Rocket && selection.Index==1?"Falcon 9":ExpeditionDossier.Title(selection);
-        inspectionDescription.text=selection.Kind==ExpeditionObject.Rocket?(operations.ParkedExpeditionManifest(selection.Root)??operations.ActiveRocketManifest()):
+        inspectionTitle.text=selection.Kind==ExpeditionObject.Wreck?"Обломки ракеты":selection.Kind==ExpeditionObject.Rocket && selection.Index==1?"Falcon 9":ExpeditionDossier.Title(selection);
+        inspectionDescription.text=selection.Kind==ExpeditionObject.Wreck?operations.WreckDescription(selection.Root):selection.Kind==ExpeditionObject.Rocket?(operations.ParkedExpeditionManifest(selection.Root)??operations.ActiveRocketManifest()):
             ExpeditionDossier.Description(selection);
         inspectionPower.text="";
         inspectionCharacteristics.text="";
@@ -28,7 +28,7 @@ public sealed partial class MoonRushConstruction
             photo=FlightPicture("Portrait"+System.Array.IndexOf(personnel.Members,member));
         ShowThumbnail(inspectionImage,photo);
         inspectionImage.enabled=photo!=null;
-        if(photo==null && pendingPortraits.Add(key))
+        if(photo==null && selection.Kind!=ExpeditionObject.Wreck && pendingPortraits.Add(key))
             StartCoroutine(RenderStudio(inspectionTitle.text,parent=>operations.CreatePortrait(selection,parent),picture=>
             {
                 expeditionPortraits[key]=picture;
@@ -51,10 +51,11 @@ public sealed partial class MoonRushConstruction
 
     void RefreshRocketRemoval()
     {
-        bool removable=expeditionSelection.Kind==ExpeditionObject.Rocket && operations!=null &&
+        bool wreck=expeditionSelection.Kind==ExpeditionObject.Wreck;
+        bool removable=wreck || expeditionSelection.Kind==ExpeditionObject.Rocket && operations!=null &&
             operations.IsParkedExpedition(expeditionSelection.Root);
         removeBuildingButton.gameObject.SetActive(removable);
-        if(removable) removeBuildingLabel.text="Убрать ракету";
+        if(removable && !removalPending) removeBuildingLabel.text=wreck?"Убрать обломки":"Убрать ракету";
     }
 
     void RefreshExpeditionCard()

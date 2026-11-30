@@ -354,11 +354,12 @@ internal sealed class LunarDelivery
         var modules=new Dictionary<string,int>();
         var supplies=new Dictionary<string,int>();
         var netResources=new Dictionary<string,(double amount,string unit)>();
-        int destroyed=0;
+        int destroyed=0, lostRovers=0;
         foreach(var box in manifest)
         {
             if(delivered.Contains(box)) continue;
             destroyed++;
+            if(box.Contents.Robot) { lostRovers+=box.Quantity; continue; }
             var losses=box.Contents.Kind==Category.Modules?modules:supplies;
             string name=box.Contents.Name;
             losses[name]=losses.TryGetValue(name,out int count)?count+box.Quantity:box.Quantity;
@@ -371,7 +372,7 @@ internal sealed class LunarDelivery
         var lossesText=new StringBuilder($"Рейс {Flight}\nРакета: «{(Small?"Falcon 9":"Starship")}»\nПогибших членов экипажа: {CrewManifest.FindAll(p=>stillAboard==null || stillAboard(p)).Count}");
         foreach(var passenger in CrewManifest)
             if(stillAboard==null || stillAboard(passenger)) lossesText.Append($"\n• {passenger.Name} — {passenger.Role}");
-        lossesText.Append($"\nУничтожено контейнеров: {destroyed}\nПотерянные здания: {Format(modules)}\nПотерянные ресурсы: {Format(supplies,netResources)}");
+        lossesText.Append($"\nУничтожено контейнеров: {destroyed}\nПотерянные здания: {Format(modules)}\nПотерянные ресурсы: {Format(supplies,netResources)}\nПотерянные луноходы: {lostRovers}");
         foreach(var passenger in CrewManifest)
             if(passenger.Person!=null && (stillAboard==null || stillAboard(passenger)))
             {

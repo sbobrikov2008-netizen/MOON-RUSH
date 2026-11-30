@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -17,11 +18,36 @@ internal sealed partial class LunarColonyOperations
     internal Action<LunarDelivery.CrashReport> CrashRecorded;
     internal Action<Vector3> PadCollisionImpact;
     Transform collisionRocket;
+    BuildingInstance collisionPad;
+    readonly Dictionary<Transform,string> wrecks=new Dictionary<Transform,string>();
+
+    internal string WreckDescription(Transform root) => root!=null && wrecks.TryGetValue(root,out string text)?text:"";
+
+    internal bool RemoveWreck(Transform root)
+    {
+        if(root==null || !wrecks.Remove(root)) return false;
+        root.gameObject.SetActive(false);
+        Destroy(root.gameObject);
+        return true;
+    }
+
+    internal bool OccupiesWreck(Vector3 point,float radius)
+    {
+        foreach(var wreck in wrecks.Keys)
+            for(int i=0;i<wreck.childCount;i++)
+            {
+                Transform piece=wreck.GetChild(i);
+                float clearance=radius+Mathf.Max(Mathf.Max(piece.localScale.x,piece.localScale.z),piece.localScale.y*2f)*.5f;
+                if(Vector3.ProjectOnPlane(piece.position-point,Vector3.up).sqrMagnitude<clearance*clearance) return true;
+            }
+        return false;
+    }
     float collisionStarted;
 
     void BeginPadCollision(BuildingInstance pad)
     {
         earthMission.BeginCrash();
+        collisionPad=pad;
         impactPoint=pad.transform.position;
         collisionStarted=Time.time;
         var incoming=models.Rocket(transform);
@@ -38,25 +64,38 @@ internal sealed partial class LunarColonyOperations
         collisionRocket.gameObject.SetActive(false);
         Destroy(collisionRocket.gameObject);
         collisionRocket=null;
-        bool Aboard(LunarDelivery.Passenger passenger)=>
-            !arrivedCrew.Exists(agent=>agent.Passenger==passenger && !agent.Disembarking);
-        for(int i=arrivedCrew.Count-1;i>=0;i--)
+        string landedLoss;
+        if(collisionPad==launchPad && delivery!=earthMission)
         {
-            var agent=arrivedCrew[i];
-            if(!agent.Disembarking || !delivery.CrewManifest.Contains(agent.Passenger)) continue;
-            Destroy(agent.Model.Root.gameObject);
-            arrivedCrew.RemoveAt(i);
+            bool Aboard(LunarDelivery.Passenger passenger)=>
+                !arrivedCrew.Exists(agent=>agent.Passenger==passenger && !agent.Disembarking);
+            for(int i=arrivedCrew.Count-1;i>=0;i--)
+            {
+                var agent=arrivedCrew[i];
+                if(!agent.Disembarking || !delivery.CrewManifest.Contains(agent.Passenger)) continue;
+                Destroy(agent.Model.Root.gameObject);
+                arrivedCrew.RemoveAt(i);
+            }
+            landedLoss=delivery.RecordCollisionLosses(Aboard).Losses;
+            AbortCargoTransfer();
+            ClearRocket();
+            launchPad=null;
+            delivery=earthMission;
         }
-        var landedLoss=delivery.RecordCollisionLosses(Aboard);
+        else
+        {
+            var parked=parkedExpeditions.Find(entry=>entry.pad==collisionPad);
+            landedLoss=RemoveParkedExpedition(parked.root)?
+                "На площадке уничтожена разгруженная ракета Starship. Её экипаж и груз уже были доставлены.":
+                "Вторая ракета была убрана с площадки после начала аварийного снижения.";
+        }
+        collisionPad=null;
         var incomingLoss=earthMission.RecordCollisionLosses();
-        AbortCargoTransfer();
-        ClearRocket();
-        launchPad=null;
-        delivery=earthMission;
-        CreateCrashImpact();
+        var report=new LunarDelivery.CrashReport(incomingLoss.Flight,
+            "Аварийное столкновение на посадочной площадке.\n"+incomingLoss.Losses+"\n\n"+landedLoss);
+        CreateCrashImpact(report);
         PadCollisionImpact?.Invoke(impactPoint);
-        CrashRecorded?.Invoke(new LunarDelivery.CrashReport(incomingLoss.Flight,
-            "Столкновение на посадочной площадке. Обе ракеты уничтожены.\n"+incomingLoss.Losses+"\n\n"+landedLoss.Losses));
+        CrashRecorded?.Invoke(report);
     }
 
     void StartEmergencyDescent()
@@ -92,10 +131,14 @@ internal sealed partial class LunarColonyOperations
         if(t>=1f)
         {
             ClearRocket();
-            CreateCrashImpact();
-            var report=delivery.RecordCrash();
-            if(report!=null) CrashRecorded?.Invoke(new LunarDelivery.CrashReport(report.Flight,
-                "Starship не смогла безопасно приземлиться: нет свободной посадочной площадки.\n"+report.Losses));
+            var loss=delivery.RecordCrash();
+            if(loss!=null)
+            {
+                var report=new LunarDelivery.CrashReport(loss.Flight,
+                    "Starship не смогла безопасно приземлиться: нет свободной посадочной площадки.\n"+loss.Losses);
+                CreateCrashImpact(report);
+                CrashRecorded?.Invoke(report);
+            }
             return;
         }
         rocket.root.position=impactPoint+new Vector3(-64f*(1f-t),204f*(1f-t*t),0);
@@ -162,16 +205,20 @@ internal sealed partial class LunarColonyOperations
         }
     }
 
-    void CreateCrashImpact()
+    void CreateCrashImpact(LunarDelivery.CrashReport report)
     {
         impactTime=Time.time;
+        if(nextWreck[0]==null) PrepareWreck();
+        var root=LunarVehicleModels.Root(transform,"Обломки ракеты · "+report.Flight);
+        root.position=impactPoint;
+        wrecks.Add(root,report.Losses);
         var rng=new System.Random(delivery.Number*31+233);
         for(int i=0;i<nextWreck.Length;i++)
         {
             float a=(float)(rng.NextDouble()*Math.PI*2), radius=2.4f+i*1.76f;
             var position=Grounded(impactPoint+new Vector3(Mathf.Cos(a)*radius,0,Mathf.Sin(a)*radius));
             var piece=nextWreck[i];
-            piece.gameObject.name="Starship wreck · "+delivery.Flight;
+            piece.SetParent(root,false);
             piece.SetPositionAndRotation(position+Vector3.up*.58f,Quaternion.Euler(71+i*4,36*i,15+i*13));
             piece.localScale=new Vector3(1.15f+(i%3)*.55f,i<3?3.45f:1.14f,1.3f+(i%2)*.68f);
             piece.gameObject.SetActive(true);
