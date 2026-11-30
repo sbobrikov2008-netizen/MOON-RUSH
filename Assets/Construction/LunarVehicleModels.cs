@@ -390,7 +390,7 @@ internal sealed class LunarVehicleModels
         Part(root,PrimitiveType.Cube,new Vector3(0,12.2f,compact?2.484f:2.495f),new Vector3(compact?.84f:.55f,compact?.39f:.28f,.023f),FlagMaterial());
         MeshPart(root,hull.Build("Rocket body and engine assembly"),new[]{white,graphite,marking,glazing,nickel});
         // Match the tapered shell at both edges of the lettering, above the cargo and passenger doors.
-        RocketNameplate(root,compact,compact?2.467f:2.477f,compact?2.463f:2.465f,compact?13.48f:15.70f);
+        RocketNameplate(root,compact,compact?2.470f:2.477f,compact?2.464f:2.463f,compact?13.20f:15.72f);
         Light glow=exhaust.gameObject.AddComponent<Light>();
         glow.color=new Color(1f,.58f,.26f);
         glow.range=12f;
@@ -414,10 +414,10 @@ internal sealed class LunarVehicleModels
         var triangles=new List<int>();
         for(int i=0;i<=sections;i++)
         {
-            float t=i/(float)sections, angle=(t-.5f)*1.18f;
+            float t=i/(float)sections, angle=(t-.5f)*1.61f;
             float x=Mathf.Sin(angle), z=Mathf.Cos(angle);
             vertices.Add(new Vector3(x*bottomRadius,level,z*bottomRadius));
-            vertices.Add(new Vector3(x*topRadius,level+.68f,z*topRadius));
+            vertices.Add(new Vector3(x*topRadius,level+1.02f,z*topRadius));
             uv.Add(new Vector2(t,0)); uv.Add(new Vector2(t,1));
             if(i==sections) continue;
             int j=2*i;

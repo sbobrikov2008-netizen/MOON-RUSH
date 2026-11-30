@@ -113,6 +113,29 @@ public sealed class OrbitalViewTests
             Assert.That(Vector2.Distance(Crate(handoff-.00001f,small),Crate(handoff+.00001f,small)),Is.LessThan(.08f));
     }
 
+    [TestCase(true,1)]
+    [TestCase(true,5)]
+    [TestCase(false,3)]
+    [TestCase(false,7)]
+    public void TruckCarriesEveryContainerWithinThePlatformAcrossBatches(bool small,int count)
+    {
+        var sample=ViewMath("SampleBatchCargoMove");
+        for(int index=0;index<count;index++)
+        {
+            int slot=index%3;
+            bool last=slot==2 || index==count-1;
+            var args=new object[]{.10f,small,slot,slot==0,last};
+            var frame=sample.Invoke(null,args);
+            float center=((Vector2)Field(frame,"Crate")).x-(float)Field(frame,"TruckX");
+            Assert.That(center-16f,Is.GreaterThanOrEqualTo(-80f));
+            Assert.That(center+16f,Is.LessThanOrEqualTo(20f));
+            Assert.That(((Vector2)Field(frame,"Crate")).y,Is.EqualTo(125f));
+            args[0]=1f;
+            float finalTruck=(float)Field(sample.Invoke(null,args),"TruckX");
+            Assert.That(finalTruck,Is.EqualTo(last?105f:686f));
+        }
+    }
+
     [Test]
     public void TruckRemainsAtTheBayBetweenContainersInOneBatch()
     {

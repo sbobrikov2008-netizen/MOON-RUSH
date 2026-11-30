@@ -31,6 +31,11 @@ internal sealed class LunarDelivery
         internal int Supply=-1;
     }
 
+    internal static string SupplyArtwork(int supply) => supply switch
+    {
+        0=>"FreightFood", 1=>"FreightWater", 2=>"FreightOxygen", _=>null
+    };
+
     internal static UnityEngine.Color ContainerTint(Cargo cargo) => (cargo?.Supply ?? -1) switch
     {
         0 => new UnityEngine.Color(.97f,.68f,.30f),

@@ -98,6 +98,8 @@ internal sealed partial class LunarColonyOperations
 
     bool WorkingCargo(Agent agent) => agent!=null && (transfers[0].Worker==agent || transfers[1].Worker==agent);
     Mesh shippingMesh;
+    readonly Mesh[] supplyMeshes=new Mesh[3];
+    readonly Material[] supplyLabels=new Material[3];
     Material[] shippingMaterials;
     readonly Material[][] resourceShippingMaterials=new Material[3][];
 
@@ -604,17 +606,69 @@ internal sealed partial class LunarColonyOperations
         }
         var root=new GameObject(cargo.Name,typeof(MeshFilter),typeof(MeshRenderer)).transform;
         root.SetParent(parent,false);
-        root.GetComponent<MeshFilter>().sharedMesh=shippingMesh;
         var palette=shippingMaterials;
-        if(cargo.Supply>=0 && cargo.Supply<resourceShippingMaterials.Length)
+        Mesh mesh=shippingMesh;
+        if(cargo.Supply>=0 && cargo.Supply<supplyMeshes.Length)
         {
-            palette=resourceShippingMaterials[cargo.Supply] ??= new[]{
+            int supply=cargo.Supply;
+            palette=resourceShippingMaterials[supply] ??= new[]{
                 shippingMaterials[0],shippingMaterials[1],
-                deliveryMaterials("Resource freight band "+cargo.Supply,LunarDelivery.ContainerTint(cargo))};
+                deliveryMaterials("Resource freight band "+supply,LunarDelivery.ContainerTint(cargo))};
+            mesh=supplyMeshes[supply] ??= BuildSupplyMesh(supply);
+            if(supplyLabels[supply]==null)
+            {
+                var label=deliveryMaterials(LunarDelivery.SupplyArtwork(supply)+" marker",Color.white);
+                label.SetTexture("_BaseMap",Resources.Load<Texture2D>("Sideport/"+LunarDelivery.SupplyArtwork(supply)+"Label"));
+                supplyLabels[supply]=label;
+            }
+            var plate=GameObject.CreatePrimitive(PrimitiveType.Quad);
+            plate.transform.SetParent(root,false);
+            plate.transform.localPosition=new Vector3(0,.36f,-.455f);
+            plate.transform.localScale=new Vector3(.68f,.19f,1);
+            var collider=plate.GetComponent<Collider>();
+            collider.enabled=false;
+            Destroy(collider);
+            plate.GetComponent<Renderer>().sharedMaterial=supplyLabels[supply];
         }
+        root.GetComponent<MeshFilter>().sharedMesh=mesh;
         root.GetComponent<MeshRenderer>().sharedMaterials=palette;
         root.localScale=ShippingScale(cargo);
         return root;
+    }
+
+    static Mesh BuildSupplyMesh(int supply)
+    {
+        var shape=new ExpeditionMesh(3);
+        if(supply==0)
+        {
+            shape.Box(0,new Vector3(0,.44f,0),new Vector3(1,.88f,.84f),Quaternion.identity);
+            shape.Box(1,new Vector3(0,.88f,0),new Vector3(1.02f,.075f,.88f),Quaternion.identity);
+            for(int side=-1;side<=1;side+=2)
+                shape.Box(1,new Vector3(side*.36f,.46f,-.423f),new Vector3(.09f,.83f,.046f),Quaternion.identity);
+        }
+        else
+        {
+            int tanks=supply==1?2:3;
+            float pitch=.84f/tanks, radius=pitch*.44f;
+            for(int i=0;i<tanks;i++)
+            {
+                var foot=new Vector3((i-(tanks-1)*.5f)*pitch,.1f,0);
+                shape.Tube(supply==1?2:0,foot,foot+Vector3.up*.62f,radius,radius,14);
+                shape.Tube(supply==1?2:0,foot+Vector3.up*.62f,foot+Vector3.up*.78f,radius,radius*.43f,14);
+                shape.Tube(1,foot+Vector3.up*.78f,foot+Vector3.up*.85f,radius*.36f,radius*.36f,8);
+            }
+            for(int side=-1;side<=1;side+=2)
+            for(int end=-1;end<=1;end+=2)
+                shape.Box(1,new Vector3(side*.47f,.47f,end*.40f),new Vector3(.07f,.94f,.075f),Quaternion.identity);
+            for(int level=0;level<2;level++)
+            for(int side=-1;side<=1;side+=2)
+            {
+                float y=.04f+level*.86f;
+                shape.Box(1,new Vector3(0,y,side*.4f),new Vector3(1,.08f,.08f),Quaternion.identity);
+                shape.Box(1,new Vector3(side*.47f,y,0),new Vector3(.07f,.08f,.84f),Quaternion.identity);
+            }
+        }
+        return shape.Build("Resource freight "+supply);
     }
 
     void AddShippingBox(Transform parent,Vector3 position,Vector3 size,int shade)
@@ -634,6 +688,7 @@ internal sealed partial class LunarColonyOperations
     {
         if(fieldDefinition!=null) Destroy(fieldDefinition);
         if(shippingMesh!=null) Destroy(shippingMesh);
+        foreach(var supply in supplyMeshes) if(supply!=null) Destroy(supply);
         if(dustMaterial!=null) Destroy(dustMaterial);
     }
 }
