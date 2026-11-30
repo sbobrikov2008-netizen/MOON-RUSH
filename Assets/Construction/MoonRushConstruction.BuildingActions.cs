@@ -91,6 +91,11 @@ public sealed partial class MoonRushConstruction
     {
         var site=inspectedBuilding;
         if(site==null) return;
+        if(BuildingMissingCommand(site) && site.Kind!=BuildingKind.WaterStation)
+        {
+            ShowMissingCommandAction();
+            return;
+        }
         switch(site.Kind)
         {
             case BuildingKind.ResearchModule:
@@ -106,6 +111,14 @@ public sealed partial class MoonRushConstruction
                 RefreshInspectionPower();
                 break;
         }
+        RefreshBuildingActions();
+    }
+
+    void ShowMissingCommandAction()
+    {
+        actionFeedback=MissingCommandWarning;
+        actionFeedbackUntil=Time.unscaledTime+4f;
+        NotifyMissingCommand();
         RefreshBuildingActions();
     }
 
@@ -131,7 +144,8 @@ public sealed partial class MoonRushConstruction
         };
         primaryAction.gameObject.SetActive(action!=null);
         primaryActionText.text=action ?? "";
-        primaryAction.interactable=site.Kind switch
+        bool missingCommand=BuildingMissingCommand(site);
+        primaryAction.interactable=missingCommand || site.Kind switch
         {
             BuildingKind.ScienceLab or BuildingKind.ResearchModule=>site.EffectiveWork>0f && ((busy && !industry.EarthResearch) || (!busy && industry.Samples>0)),
             BuildingKind.LandingPad=>!busy && industry.Samples>0,
@@ -144,7 +158,9 @@ public sealed partial class MoonRushConstruction
         mapAction.targetGraphic.color=mapVisible?(Color)new Color32(32,96,105,255):HudTile;
         mapActionText.text=mapVisible?"Скрыть месторождения":"Показать месторождения";
         deleteActionText.text=removalPending?"Подтвердить удаление":"Удалить";
-        actionsHint.text=actionFeedback!=null && Time.unscaledTime<actionFeedbackUntil?actionFeedback :
+        if(actionFeedback==MissingCommandWarning && CommandPost()!=null) actionFeedback=null;
+        actionsHint.text=missingCommand?MissingCommandWarning :
+            actionFeedback!=null && Time.unscaledTime<actionFeedbackUntil?actionFeedback :
             lab && industry.TestingLunarite && site.EffectiveWork>0f?
                 $"Эксперимент с лунитом · завершено {industry.LunariteExperiments}" :
             lab && !site.HasPower?"Новые исследования требуют питания. Открытые месторождения доступны." :

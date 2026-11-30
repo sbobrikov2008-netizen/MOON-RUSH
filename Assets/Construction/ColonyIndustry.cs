@@ -70,7 +70,7 @@ internal sealed class ColonyIndustry
         return true;
     }
 
-    public void Tick(float seconds, IReadOnlyList<BuildingInstance> buildings)
+    public void Tick(float seconds, IReadOnlyList<BuildingInstance> buildings,bool commandAvailable=true)
     {
         float researchRate=0f;
         connectedInputs.Clear();
@@ -175,7 +175,7 @@ internal sealed class ColonyIndustry
                 case Resource.Fuel: Transfer(ref a.Fuel,ref b.Fuel,Math.Min(flow,Math.Max(0d,FuelCapacity-b.Fuel))); break;
             }
         }
-        if(researchRate>0f && ResearchRemaining<=0f)
+        if(commandAvailable && researchRate>0f && ResearchRemaining<=0f)
         {
             if(RequireLunariteResearch && (LunariteStage==1 && rawAvailable || LunariteStage==2 && concentrateAvailable))
             {
@@ -185,7 +185,7 @@ internal sealed class ColonyIndustry
             }
             else BeginResearch(true,true,false);
         }
-        if (ResearchRemaining > 0f && (EarthResearch || researchRate>0f))
+        if (commandAvailable && ResearchRemaining > 0f && (EarthResearch || researchRate>0f))
         {
             ResearchRemaining = Mathf.Max(0f, ResearchRemaining - seconds*(EarthResearch?1f:researchRate));
             if(ResearchRemaining==0f)

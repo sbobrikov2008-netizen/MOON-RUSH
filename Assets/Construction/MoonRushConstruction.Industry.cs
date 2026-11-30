@@ -39,7 +39,7 @@ public sealed partial class MoonRushConstruction
         industry.RefineryRate=colonyBalance.refineryPerMinute;
         industry.FuelRate=colonyBalance.fuelPerMinute;
         TickColony(elapsed);
-        industry.Tick(elapsed,placed);
+        industry.Tick(elapsed,placed,CommandPost()!=null);
         if(industry.LunariteStage!=previousStage)
         {
             Notify(NoticeKind.Positive,industry.LunariteStage switch
@@ -63,6 +63,11 @@ public sealed partial class MoonRushConstruction
     {
         BuildingInstance site=inspectedBuilding;
         if(site==null) return;
+        if(CommandPost()==null)
+        {
+            ShowMissingCommandAction();
+            return;
+        }
         bool lab=site.Kind is BuildingKind.ScienceLab or BuildingKind.ResearchModule;
         if(!lab && HasResearchLab()) return;
         if(lab && revealMap && site.HasPower && industry.ResearchRemaining>0f && !industry.EarthResearch)

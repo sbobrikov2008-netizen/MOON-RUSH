@@ -128,6 +128,7 @@ public sealed partial class MoonRushConstruction
     {
         BuildSideport();
         TravelButton(portView,"К карте",30,90,174,44,()=>ShowTravel(1));
+        TravelButton(portView,"Информация о полёте",216,90,245,44,ShowManifest);
         loadPanel=TravelPanel(portView,"Mission preparation",850,685,552,590);
         rocketTypeControl=TravelButton(loadPanel,"Тип ракеты",22,553,152,33,OpenRocketPicker);
         rocketPicker=TravelPanel(portView,"Rocket selection",302,668,836,510);
@@ -148,7 +149,6 @@ public sealed partial class MoonRushConstruction
         TravelButton(payloadCard,"×",299,479,34,32,ClosePayloadCard);
         payloadCard.gameObject.SetActive(false);
         TravelButton(loadPanel,"×",488,560,42,38,()=>{loadPanel.gameObject.SetActive(false); ClosePayloadCard(); RefreshTravel();});
-        TravelButton(loadPanel,"Рейс",391,560,86,38,ShowManifest);
         string[] tabs={"Персонал","Сооружения","Груз"};
         for(int i=0;i<tabs.Length;i++)
         {
@@ -211,7 +211,7 @@ public sealed partial class MoonRushConstruction
         Fill(cargoMeter,Accent).raycastTarget=false;
         launchControl=TravelButton(loadPanel,"",22,50,506,39,FlightAction);
         launchLabel=launchControl.GetComponentInChildren<TextMeshProUGUI>();
-        TravelButton(portView,"Подготовка / рейс",1040,94,362,45,OpenLaunchVehicle);
+        TravelButton(portView,"Подготовить ракету",1040,94,362,45,OpenLaunchVehicle);
         portRocketTypeControl=TravelButton(portView,"Тип ракеты",1040,150,362,45,OpenRocketPicker);
         launchFromPad=TravelButton(portView,"Запустить ракету",1040,150,362,45,FlightAction);
         followFlight=TravelButton(portView,"Следить за полётом",1040,150,362,45,()=>ShowTravel(1));

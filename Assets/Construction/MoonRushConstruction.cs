@@ -616,6 +616,7 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
             PressureNetwork.Rebuild(corridors, terrain, networkEdges);
             QueueSolarWiring();
             EnsureHangarCables();
+            if(building.Kind==BuildingKind.CommandPost && CommandPost()==null) ApplyPowerBalance();
         }
         RefreshCableCrossings();
         RefreshPower();
@@ -848,9 +849,31 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
 
     void RefreshPower() => gridDirty = true;
 
+    const string MissingCommandText="Здание не работает: отсутствует командный пункт";
+    const string MissingCommandWarning="<color=#FF7070>"+MissingCommandText+"</color>";
+    bool commandNoticeSent;
+
+    bool BuildingMissingCommand(BuildingInstance site) =>
+        site!=null && ColonyPowerNetwork.NeedsCommand(site.Kind) && CommandPost()==null;
+
+    void NotifyMissingCommand()
+    {
+        if(commandNoticeSent) return;
+        commandNoticeSent=true;
+        Notify(NoticeKind.Warning,"Для полноценной работы колонии необходимо построить командный пункт");
+    }
+
     void ApplyPowerBalance()
     {
-        var balance=ColonyPowerNetwork.Recalculate(CommandPost(),placed,networkEdges,powerCables,
+        var command=CommandPost();
+        if(command==null && !commandNoticeSent)
+            foreach(var building in placed)
+                if(building!=null && ColonyPowerNetwork.NeedsCommand(building.Kind))
+                {
+                    NotifyMissingCommand();
+                    break;
+                }
+        var balance=ColonyPowerNetwork.Recalculate(command,placed,networkEdges,powerCables,
             LiveSolarPeers(),CachedSunlight,disabledSolar);
         UpdatePowerSnapshot(balance);
         SyncGridWarnings(balance);
@@ -864,11 +887,12 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
         if (inspectedBuilding == null) return;
         string description = CatalogText(inspectedBuilding.Definition.inspectionDescription);
         string stock = industry.Stock(inspectedBuilding);
-        string details=PowerStatusText(inspectedBuilding);
+        bool missingCommand=BuildingMissingCommand(inspectedBuilding);
+        string details=missingCommand?MissingCommandWarning:PowerStatusText(inspectedBuilding);
         if(inspectedBuilding.Kind==BuildingKind.LandingPad) details+=" · автономное питание";
         inspectionDescription.text=description;
         string generation=inspectedBuilding.Kind==BuildingKind.SolarStation?
-            $"Выработка электроэнергии: {(disabledSolar.Contains(inspectedBuilding)?0f:inspectedBuilding.Definition.solarCapacityKw*CachedSunlight(inspectedBuilding)):F1} кВт\n":"";
+            $"Выработка электроэнергии: {(missingCommand || disabledSolar.Contains(inspectedBuilding)?0f:inspectedBuilding.Definition.solarCapacityKw*CachedSunlight(inspectedBuilding)):F1} кВт\n":"";
         string consumption=inspectedBuilding.RequiredKw>0?
             $"Потребление электроэнергии: {inspectedBuilding.RequiredKw:0.##} кВт\nПолучает: {inspectedBuilding.ReceivedKw:0.##} кВт\n":"";
         inspectionPower.text=generation+consumption+details;
@@ -1000,7 +1024,7 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
     BuildingInstance CommandPost()
     {
         foreach (BuildingInstance building in placed)
-            if (building != null && building.Definition.kind == BuildingKind.CommandPost) return building;
+            if (building != null && building.isActiveAndEnabled && building.Definition.kind == BuildingKind.CommandPost) return building;
         return null;
     }
 

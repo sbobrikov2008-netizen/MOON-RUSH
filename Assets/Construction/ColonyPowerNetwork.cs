@@ -17,11 +17,23 @@ internal static class ColonyPowerNetwork
         public float Deficit => Math.Max(0f, Demand - Generation);
     }
 
+    internal static bool NeedsCommand(BuildingKind kind) =>
+        kind is not (BuildingKind.LandingPad or BuildingKind.AirlockCapsule or BuildingKind.UnitedStatesFlag);
+
     public static Balance Recalculate(BuildingInstance command, IReadOnlyList<BuildingInstance> buildings,
         IReadOnlyList<PressureNetwork.Edge> edges, IReadOnlyDictionary<BuildingInstance, SolarPowerCable> sources,
         IEnumerable<(BuildingInstance a, BuildingInstance b)> peers = null,
         Func<BuildingInstance, float> sunlight = null, ISet<BuildingInstance> disabled = null)
     {
+        if(command==null || !command.isActiveAndEnabled)
+        {
+            foreach(var site in buildings)
+                if(site!=null && site.isActiveAndEnabled)
+                    site.SetPower(NeedsCommand(site.Kind)?BuildingPowerStatus.Disconnected:BuildingPowerStatus.Powered,
+                        NeedsCommand(site.Kind)?site.Definition.powerDemandKw:0f);
+            return new Balance(0f,0f,0f);
+        }
+
         var electric = new Dictionary<BuildingInstance, List<BuildingInstance>>();
         foreach (var source in sources)
         {
