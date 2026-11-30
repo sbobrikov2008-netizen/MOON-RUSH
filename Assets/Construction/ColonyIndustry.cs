@@ -35,6 +35,8 @@ internal sealed class ColonyIndustry
     int receivedSamples;
     public float ResearchRemaining { get; private set; }
     public bool EarthResearch { get; private set; }
+    internal bool TestingLunarite { get; private set; }
+    internal int LunariteExperiments { get; private set; }
     double sampleProgress;
     internal float ResearchModuleRate=1.4f, RefineryRate=2f, FuelRate=1.25f;
     internal double FactoryRate(BuildingInstance site) => stores.TryGetValue(site,out var state)?state.Rate:0;
@@ -157,6 +159,12 @@ internal sealed class ColonyIndustry
             if(ResearchRemaining==0f)
             {
                 LastDeposit=null;
+                if(TestingLunarite)
+                {
+                    LunariteExperiments++;
+                    TestingLunarite=false;
+                    return;
+                }
                 if(analyzingSample is Vector3 site)
                 {
                     site.y=0f;
@@ -165,6 +173,11 @@ internal sealed class ColonyIndustry
                         surveyedSites.Add(site);
                         LastDeposit=site;
                         Surveys++;
+                        if(!EarthResearch)
+                        {
+                            TestingLunarite=true;
+                            ResearchRemaining=12f;
+                        }
                     }
                 }
                 else Surveys++;

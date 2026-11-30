@@ -145,11 +145,13 @@ public sealed partial class MoonRushConstruction
         mapActionText.text=mapVisible?"Скрыть месторождения":"Показать месторождения";
         deleteActionText.text=removalPending?"Подтвердить удаление":"Удалить";
         actionsHint.text=actionFeedback!=null && Time.unscaledTime<actionFeedbackUntil?actionFeedback :
+            lab && industry.TestingLunarite && site.EffectiveWork>0f?
+                $"Эксперимент с лунитом · завершено {industry.LunariteExperiments}" :
             lab && !site.HasPower?"Новые исследования требуют питания. Открытые месторождения доступны." :
             action!=null && !primaryAction.interactable && busy?"Анализ образцов уже выполняется." :
             action!=null && !primaryAction.interactable && industry.Samples==0?"Ожидается доставка образца астронавтом или луноходом." :
             lab && showNewDeposit && busy?"Обнаруженное месторождение будет показано после завершения анализа." :
             site.Kind==BuildingKind.CargoHangar?"На склад поступают материалы со станций без подключённого конвейера.":
-            site.Definition.title;
+            lab?$"Экспериментов с лунитом: {industry.LunariteExperiments}" : site.Definition.title;
     }
 }

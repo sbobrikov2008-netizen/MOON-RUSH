@@ -219,7 +219,7 @@ internal sealed class LunarVehicleModels
         Material nickel=Mat("Engine nickel alloy",new Color(.51f,.55f,.58f));
         nickel.SetFloat("_Metallic",.62f);
         var hull=new ExpeditionMesh(5);
-        const int sides=32;
+        int sides=compact?64:32;
         var rings=compact?new (float y,float r,int finish)[]
         {
             (2.18f,1.92f,4),(2.77f,2.50f,4),(3.33f,2.54f,1),(4.38f,2.54f,1),
@@ -238,11 +238,15 @@ internal sealed class LunarVehicleModels
         for(int j=1;j<rings.Length;j++)
         for(int i=0;i<sides;i++)
         {
-            if((j==3 || j==4) && i>=6 && i<10) continue;
-            if(j==6 && i>=14 && i<18) continue;
-            bool window=compact?j==13 && (i is 4 or 5 or 7 or 8 or 10 or 11 or 20 or 21 or 23 or 24 or 26 or 27):
-                j==13 && (i is 5 or 7 or 9 or 11);
-            hull.Quad(window?3:rings[j].finish,R(j-1,i),R(j,i),R(j,i+1),R(j-1,i+1));
+            int bay=i/(sides/32);
+            if((j==3 || j==4) && bay>=6 && bay<10) continue;
+            if(j==6 && bay>=14 && bay<18) continue;
+            bool window=compact?j==13 && (bay is 4 or 5 or 7 or 8 or 10 or 11 or 20 or 21 or 23 or 24 or 26 or 27):
+                j==13 && (bay is 5 or 7 or 9 or 11);
+            int material=window?3:rings[j].finish;
+            if(compact) hull.SmoothQuad(material,R(j-1,i),R(j,i),R(j,i+1),R(j-1,i+1),
+                N(j-1,i),N(j,i),N(j,i+1),N(j-1,i+1));
+            else hull.Quad(material,R(j-1,i),R(j,i),R(j,i+1),R(j-1,i+1));
         }
         for(int i=0;i<sides;i++) hull.Face(1,Vector3.up*rings[0].y,R(0,i),R(0,i+1));
         Vector3 R(int j,int i)
@@ -250,6 +254,13 @@ internal sealed class LunarVehicleModels
             float angle=i*Mathf.PI*2f/sides;
             float radius=rings[j].r;
             return new Vector3(radius*Mathf.Cos(angle),rings[j].y,radius*Mathf.Sin(angle));
+        }
+        Vector3 N(int j,int i)
+        {
+            var near=rings[Mathf.Max(0,j-1)];
+            var far=rings[Mathf.Min(j+1,rings.Length-1)];
+            float angle=i*Mathf.PI*2f/sides;
+            return new Vector3(Mathf.Cos(angle),-(far.r-near.r)/(far.y-near.y),Mathf.Sin(angle)).normalized;
         }
         // Pressurised freight recess behind the curved hatch; the lift meets this floor.
         hull.Box(1,new Vector3(0,3.56f,1.16f),new Vector3(1.96f,1.60f,.10f),Quaternion.identity);
@@ -270,8 +281,9 @@ internal sealed class LunarVehicleModels
         {
             for(int sector=0;sector<sides;sector++)
             {
-                hull.Quad(2,R(10,sector)*1.003f,R(11,sector)*1.003f,
-                    R(11,sector+1)*1.003f,R(10,sector+1)*1.003f);
+                hull.SmoothQuad(2,R(10,sector)*1.003f,R(11,sector)*1.003f,
+                    R(11,sector+1)*1.003f,R(10,sector+1)*1.003f,
+                    N(10,sector),N(11,sector),N(11,sector+1),N(10,sector+1));
                 // A narrow panel seam separates the equipment belt from the lower shell.
                 Vector3 a=R(9,sector), b=R(9,sector+1);
                 hull.Tube(4,a*1.002f,b*1.002f,.018f,.018f,5);
@@ -352,6 +364,13 @@ internal sealed class LunarVehicleModels
             strut.Tube(2,Vector3.left*.43f,Vector3.left*.32f,.148f,.148f,12);
             strut.Tube(2,Vector3.right*.32f,Vector3.right*.43f,.148f,.148f,12);
             strut.Box(1,foot,new Vector3(compact?2.14f:1.56f,.44f,compact?1.84f:1.32f),Quaternion.identity);
+            if(compact)
+            {
+                for(int track=-1;track<=1;track++)
+                    strut.Box(2,foot+new Vector3(track*.58f,-.14f,0),new Vector3(.25f,.17f,1.64f),Quaternion.identity);
+                strut.Tube(2,joint+new Vector3(.18f,-.1f,.08f),foot+new Vector3(.51f,.33f,-.11f),.095f,.08f,10);
+                strut.Tube(2,joint+new Vector3(-.18f,-.1f,.08f),foot+new Vector3(-.51f,.33f,-.11f),.095f,.08f,10);
+            }
             strut.Box(2,foot+Vector3.up*.23f,new Vector3(1.38f,.11f,1.08f),Quaternion.identity);
             strut.Box(1,foot+Vector3.up*.31f,new Vector3(.52f,.14f,.59f),Quaternion.identity);
             MeshPart(leg,strut.Build("Damper and landing foot"),new[]{white,graphite,nickel});

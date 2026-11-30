@@ -45,7 +45,7 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
     internal int ActiveRovers { get; private set; }
     readonly List<(Transform root,string flight,string manifest)> parkedExpeditions=new List<(Transform,string,string)>();
     (Transform root, Transform exhaust, Light glow, Transform[] legs, Transform cabinHatch) transportRocket;
-    const float FieldFootprint=12f;
+    internal const float FieldFootprint=12f;
     internal bool OccupiesExpeditionSite(Vector3 point,float radius)
     {
         foreach(var parked in parkedExpeditions)
@@ -1093,7 +1093,7 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
         if(delivery.State==LunarDelivery.Stage.Holding)
         {
             var pad=delivery.Small?PrepareFieldLanding():FindFreeLandingPad();
-            if(pad==null || delivery.Small && !LandingZoneFree(pad))
+            if(pad==null)
             {
                 if(!delivery.Small && !delivery.HasTouchedDown) StartEmergencyDescent();
                 return;
@@ -1122,7 +1122,7 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
         {
             if(delivery.Small)
             {
-                SetPassengerAccess(0,0);
+                SetPassengerAccess(0,1);
                 if(cargoDoor!=null) cargoDoor.localPosition=Vector3.zero;
                 if(cargoRamp!=null) cargoRamp.gameObject.SetActive(false);
                 rocket.exhaust.gameObject.SetActive(false);
@@ -1159,43 +1159,85 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
         TickCargoTransfer();
     }
 
+    internal bool TryFieldSite(Vector3 point,out Vector3 ground)
+    {
+        Vector3 size=terrain.terrainData.size;
+        Vector3 local=point-terrain.transform.position;
+        ground=Grounded(point);
+        if(local.x<FieldFootprint || local.z<FieldFootprint ||
+            local.x>size.x-FieldFootprint || local.z>size.z-FieldFootprint) return false;
+        if(OccupiesExpeditionSite(ground,FieldFootprint)) return false;
+        foreach(var site in buildings)
+        {
+            if(site==null) continue;
+            if(site.TryGetComponent(out PressureCorridor corridor))
+            {
+                for(int i=1;i<corridor.Route.Count;i++)
+                    if(PressureCorridor.DistanceToSegment(ground,corridor.Route[i-1],corridor.Route[i])<FieldFootprint+2f) return false;
+            }
+            float buffer=site.Definition.footprintRadius+FieldFootprint;
+            if(Vector3.ProjectOnPlane(ground-site.transform.position,Vector3.up).sqrMagnitude<buffer*buffer) return false;
+        }
+        foreach(var cargo in deliveredCargo)
+            if(cargo.Root!=null && Vector3.ProjectOnPlane(ground-cargo.Root.position,Vector3.up).sqrMagnitude<
+                (FieldFootprint+1f)*(FieldFootprint+1f)) return false;
+        float low=ground.y,high=ground.y;
+        // Check the deployed feet, the center and between feet for ridges and craters.
+        for(int x=-1;x<=1;x++)
+        for(int z=-1;z<=1;z++)
+        {
+            float height=Ground(ground+new Vector3(x*6.04f,0,z*6.04f));
+            low=Mathf.Min(low,height);
+            high=Mathf.Max(high,height);
+        }
+        if(high-low>.34f) return false;
+        int count=Physics.OverlapCapsuleNonAlloc(ground+Vector3.up*.6f,ground+Vector3.up*5f,FieldFootprint,
+            movementHits,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+        for(int i=0;i<count;i++)
+            if(movementHits[i]!=null && !(movementHits[i] is TerrainCollider)) return false;
+        ground.y=(high+low)*.5f;
+        return count<movementHits.Length;
+    }
+
+    float nextFieldSearch;
+
     BuildingInstance PrepareFieldLanding()
     {
         if(fieldLanding!=null && fieldLanding.gameObject.activeSelf) return fieldLanding;
+        if(Time.time<nextFieldSearch) return null;
+        nextFieldSearch=Time.time+1f;
         Vector3 size=terrain.terrainData.size;
         Vector3 center=terrain.transform.position+new Vector3(size.x*.5f,0,size.z*.5f);
-        for(int i=0;i<48;i++)
+        if(delivery.RequestedLanding is Vector3 requested && TryFieldSite(requested,out Vector3 preferred) && FieldClearOfTraffic(preferred))
+            return MarkFieldSite(preferred);
+        for(int i=0;i<144;i++)
         {
-            float angle=i*2.399963f, distance=35f+i*3f;
-            Vector3 point=Grounded(center+new Vector3(Mathf.Cos(angle)*distance,0,Mathf.Sin(angle)*distance));
-            if(OccupiesExpeditionSite(point,FieldFootprint) || !IsOutsideClear(point,Vector3.forward,false,null)) continue;
-            bool safe=true;
-            foreach(var site in buildings)
-                if(site!=null && Vector3.Distance(point,site.transform.position)<site.Definition.footprintRadius+22f)
-                { safe=false; break; }
-            float low=point.y,high=point.y;
-            for(int foot=0;foot<4;foot++)
-            {
-                float z=Ground(point+new Vector3(foot%2==0?-6.04f:6.04f,0,foot/2==0?-6.04f:6.04f));
-                low=Mathf.Min(low,z);high=Mathf.Max(high,z);
-            }
-            if(!safe || high-low>.34f) continue;
-            point.y=(high+low)*.5f;
-            if(fieldLanding==null)
-            {
-                fieldDefinition=ScriptableObject.CreateInstance<BuildingDefinition>();
-                fieldDefinition.kind=BuildingKind.LandingPad;
-                fieldDefinition.title="Полевой участок";
-                var marker=new GameObject("Temporary field landing waypoint");
-                marker.transform.SetParent(transform,false);
-                fieldLanding=marker.AddComponent<BuildingInstance>();
-                fieldLanding.Initialize(fieldDefinition,BuildingStatus.Preview);
-            }
-            fieldLanding.transform.position=point;
-            fieldLanding.gameObject.SetActive(true);
-            return fieldLanding;
+            float angle=i*2.399963f, distance=35f+10f*Mathf.Sqrt(i)*Mathf.Sqrt(1f+i*.015f);
+            Vector3 test=center+new Vector3(Mathf.Cos(angle)*distance,0,Mathf.Sin(angle)*distance);
+            if(TryFieldSite(test,out Vector3 point) && FieldClearOfTraffic(point)) return MarkFieldSite(point);
         }
         return null;
+    }
+
+    bool FieldClearOfTraffic(Vector3 point) =>
+        Array.TrueForAll(rovers,agent=>agent==null || Vector3.Distance(agent.Model.Root.position,point)>=FieldFootprint) &&
+        Array.TrueForAll(suited,agent=>agent==null || Vector3.Distance(agent.Model.Root.position,point)>=FieldFootprint);
+
+    BuildingInstance MarkFieldSite(Vector3 point)
+    {
+        if(fieldLanding==null)
+        {
+            fieldDefinition=ScriptableObject.CreateInstance<BuildingDefinition>();
+            fieldDefinition.kind=BuildingKind.LandingPad;
+            fieldDefinition.title="Полевой участок";
+            var marker=new GameObject("Temporary field landing waypoint");
+            marker.transform.SetParent(transform,false);
+            fieldLanding=marker.AddComponent<BuildingInstance>();
+            fieldLanding.Initialize(fieldDefinition,BuildingStatus.Preview);
+        }
+        fieldLanding.transform.position=point;
+        fieldLanding.gameObject.SetActive(true);
+        return fieldLanding;
     }
 
     internal static float LandingGearAngle(float height)

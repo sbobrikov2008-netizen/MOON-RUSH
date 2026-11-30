@@ -97,9 +97,11 @@ internal sealed class LunarDelivery
     readonly HashSet<Container> delivered=new HashSet<Container>();
     readonly Dictionary<BuildingKind,int> unloadedModules=new Dictionary<BuildingKind,int>();
     internal event Action StockChanged;
+    internal event Action<BuildingKind> ModuleUsed;
     internal int Delivered => delivered.Count;
     internal int MassLimit=48000, SeatLimit=8, ModuleLimit=int.MaxValue;
     internal bool Small;
+    internal UnityEngine.Vector3? RequestedLanding;
     internal Func<int> AvailableGroundCrew;
     internal bool CanBegin=>Mass>0 && (Freight==0 || Passengers>0 || Robots>0 || ConstructionRobots>0 ||
         AvailableGroundCrew==null || AvailableGroundCrew()>0);
@@ -148,6 +150,7 @@ internal sealed class LunarDelivery
         int quantity=ModuleStock(kind);
         if(quantity==0) return false;
         unloadedModules[kind]=quantity-1;
+        ModuleUsed?.Invoke(kind);
         StockChanged?.Invoke();
         return true;
     }
@@ -343,6 +346,7 @@ internal sealed class LunarDelivery
     internal void Depart() { if(State==Stage.Unloading && Delivered>=Containers) Enter(Stage.Departure); }
     internal void Complete()
     {
+        RequestedLanding=null;
         foreach(var item in Items) item.Count=0;
         CrewManifest.Clear();
         manifest.Clear();

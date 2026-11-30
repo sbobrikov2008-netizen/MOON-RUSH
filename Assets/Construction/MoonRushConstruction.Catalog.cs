@@ -94,7 +94,6 @@ public sealed partial class MoonRushConstruction
         catalogBuildings=CatalogDefinitions(buildings);
         foreach(BuildingKind kind in ColonyCatalog) Add(kind,0);
         Add(BuildingKind.ScienceLab,1);
-        Add(BuildingKind.ResearchModule,1);
         Add(BuildingKind.MaterialsStation,1);
         Add(BuildingKind.Refinery,1);
         Add(BuildingKind.FuelWorks,1);
@@ -181,7 +180,7 @@ public sealed partial class MoonRushConstruction
         var definitions=new Dictionary<BuildingKind,BuildingDefinition>();
         if(sceneDefinitions!=null)
             foreach(var definition in sceneDefinitions)
-                if(definition!=null && definition.prefab!=null && !definitions.ContainsKey(definition.kind))
+                if(definition!=null && definition.prefab!=null && definition.kind!=BuildingKind.ResearchModule && !definitions.ContainsKey(definition.kind))
                     definitions.Add(definition.kind,definition);
 
         foreach(var entry in RequiredIndustry)
@@ -201,15 +200,6 @@ public sealed partial class MoonRushConstruction
             recovered.prefab=prefab;
             if(recovered.thumbnail==null) recovered.thumbnail=Resources.Load<Texture2D>("IndustryImages/"+entry.assetName);
             definitions.Add(entry.kind,recovered);
-        }
-        if(!definitions.ContainsKey(BuildingKind.ResearchModule) && definitions.TryGetValue(BuildingKind.ScienceLab,out var lab))
-        {
-            var research=UnityEngine.Object.Instantiate(lab);
-            research.kind=BuildingKind.ResearchModule;
-            research.title="Исследовательский модуль";
-            research.description=research.inspectionDescription="Проводит длительные эксперименты с лунитом и образцами реголита.";
-            research.powerDemandKw=lab.powerDemandKw*1.35f;
-            definitions.Add(research.kind,research);
         }
         return definitions;
     }

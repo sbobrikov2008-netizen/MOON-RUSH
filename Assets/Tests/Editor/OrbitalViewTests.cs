@@ -114,6 +114,23 @@ public sealed class OrbitalViewTests
     }
 
     [Test]
+    public void TruckRemainsAtTheBayBetweenContainersInOneBatch()
+    {
+        var sample=ViewMath("SampleBatchCargoMove");
+        object At(float t,int slot,bool first,bool last)=>sample.Invoke(null,new object[]{t,true,slot,first,last});
+        float Truck(object state)=>(float)Field(state,"TruckX");
+        Vector2 Crate(object state)=>(Vector2)Field(state,"Crate");
+        float bay=Truck(At(.4f,0,true,false));
+        Assert.That(Truck(At(0f,0,true,false)),Is.LessThan(bay));
+        Assert.That(Truck(At(1f,0,true,false)),Is.EqualTo(bay));
+        Assert.That(Truck(At(0f,1,false,false)),Is.EqualTo(bay));
+        Assert.That(Truck(At(1f,1,false,false)),Is.EqualTo(bay));
+        Assert.That(Truck(At(1f,2,false,true)),Is.LessThan(bay));
+        Assert.That(Crate(At(.28f,1,false,false)).x,Is.LessThan(Crate(At(.28f,0,true,false)).x));
+        Assert.That(Vector2.Distance(Crate(At(.32f-.00001f,2,false,true)),Crate(At(.32f+.00001f,2,false,true))),Is.LessThan(.08f));
+    }
+
+    [Test]
     public void GarageTrafficWaitsAtStopLinesAndCrossesOnlyThroughTheOpenGate()
     {
         var sample=ViewMath("SampleGarageTraffic");

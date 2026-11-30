@@ -7,6 +7,7 @@ internal sealed class ExpeditionMesh
 {
     readonly List<Vector3> vertices = new List<Vector3>();
     readonly List<int>[] indices;
+    List<(int index,Vector3 normal)> smoothNormals;
     internal ExpeditionMesh(int count)
     {
         indices = new List<int>[count];
@@ -23,6 +24,16 @@ internal sealed class ExpeditionMesh
     internal void Quad(int material, Vector3 a, Vector3 b, Vector3 c, Vector3 d)
     {
         Face(material,a,b,c); Face(material,a,c,d);
+    }
+
+    internal void SmoothQuad(int material,Vector3 a,Vector3 b,Vector3 c,Vector3 d,
+        Vector3 na,Vector3 nb,Vector3 nc,Vector3 nd)
+    {
+        int start=vertices.Count;
+        Quad(material,a,b,c,d);
+        smoothNormals ??= new List<(int,Vector3)>();
+        smoothNormals.Add((start,na)); smoothNormals.Add((start+1,nb)); smoothNormals.Add((start+2,nc));
+        smoothNormals.Add((start+3,na)); smoothNormals.Add((start+4,nc)); smoothNormals.Add((start+5,nd));
     }
 
     internal void Box(int material, Vector3 center, Vector3 size, Quaternion facing)
@@ -59,6 +70,12 @@ internal sealed class ExpeditionMesh
         result.subMeshCount=indices.Length;
         for (int i=0;i<indices.Length;i++) result.SetTriangles(indices[i],i);
         result.RecalculateNormals();
+        if(smoothNormals!=null)
+        {
+            var normals=result.normals;
+            foreach(var (index,normal) in smoothNormals) normals[index]=normal;
+            result.normals=normals;
+        }
         result.RecalculateBounds();
         return result;
     }

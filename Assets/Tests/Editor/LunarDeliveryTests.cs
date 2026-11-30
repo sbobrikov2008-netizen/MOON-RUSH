@@ -139,11 +139,11 @@ public sealed class LunarDeliveryTests
 
         var habitat=Add("Жилой комплекс","Modules",2);
         itemType.GetField("Module",instance).SetValue(habitat,kind);
-        AddResource("Вода",1,5,80);
-        AddResource("Продовольствие",0,3,30);
-        AddResource("Кислород",2,2,20);
+        AddResource("Вода",1,6,80);
+        AddResource("Продовольствие",0,6,30);
+        AddResource("Кислород",2,6,20);
         Assert.That(Value("Containers"),Is.EqualTo(5));
-        Assert.That(Value("Mass"),Is.EqualTo(1200));
+        Assert.That(Value("Mass"),Is.EqualTo(2000));
         Arrive();
         Assert.That(Value("Containers"),Is.EqualTo(5));
         Assert.That(Call("ModuleStock",kind),Is.EqualTo(0));
@@ -160,9 +160,9 @@ public sealed class LunarDeliveryTests
         Call("Deposit",second);
         Assert.That(Call("ModuleStock",kind),Is.EqualTo(1));
         var water=Call("PackedCargo",2);
-        Assert.That(water.GetType().GetField("Quantity",instance).GetValue(water),Is.EqualTo(5));
-        Assert.That(water.GetType().GetProperty("ResourceQuantity",instance).GetValue(water),Is.EqualTo(400d));
-        Assert.That(water.GetType().GetProperty("Mass",instance).GetValue(water),Is.EqualTo(500));
+        Assert.That(water.GetType().GetField("Quantity",instance).GetValue(water),Is.EqualTo(6));
+        Assert.That(water.GetType().GetProperty("ResourceQuantity",instance).GetValue(water),Is.EqualTo(480d));
+        Assert.That(water.GetType().GetProperty("Mass",instance).GetValue(water),Is.EqualTo(600));
         Call("Deposit",water);
         Call("Deposit",water);
         Assert.That(Value("Delivered"),Is.EqualTo(3));
@@ -174,14 +174,14 @@ public sealed class LunarDeliveryTests
         Call("Adjust",habitat,1);
         Call("Adjust",habitat,1);
         var waterItem=items[1];
-        for(int i=0;i<5;i++) Assert.That(Call("Adjust",waterItem,1),Is.True);
+        for(int i=0;i<6;i++) Assert.That(Call("Adjust",waterItem,1),Is.True);
         Add("Учёный","Crew",1);
         Arrive();
         string name=Call("Manifest").ToString().Split('\n')[^1].Split('—')[0].Trim();
         Call("BeginCrash");
         var report=Call("RecordCrash");
         string losses=(string)report.GetType().GetField("Losses",instance).GetValue(report);
-        Assert.That(losses,Does.Contain("Жилой комплекс × 2").And.Contain("Вода × 5 (400 л)").And.Contain("Уничтожено контейнеров: 3"));
+        Assert.That(losses,Does.Contain("Жилой комплекс × 2").And.Contain("Вода × 6 (480 л)").And.Contain("Уничтожено контейнеров: 3"));
         Assert.That(losses,Does.Contain("Погибших членов экипажа: 1").And.Contain(name));
         Assert.That(((IList)missionType.GetField("CrewManifest",instance).GetValue(mission)).Count,Is.Zero);
         Assert.That(Call("ModuleStock",kind),Is.EqualTo(1));

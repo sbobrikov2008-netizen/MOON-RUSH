@@ -9,7 +9,7 @@ public sealed partial class MoonRushConstruction
     [SerializeField] ColonyBalance colonyBalance=new ColonyBalance();
     readonly ColonyPersonnel personnel=new ColonyPersonnel();
     static readonly BuildingKind[] StaffingOrder={BuildingKind.CommandPost,BuildingKind.OxygenStation,BuildingKind.WaterStation,
-        BuildingKind.Greenhouse,BuildingKind.ScienceLab,BuildingKind.ResearchModule,BuildingKind.MaterialsStation,
+        BuildingKind.Greenhouse,BuildingKind.ScienceLab,BuildingKind.MaterialsStation,
         BuildingKind.Refinery,BuildingKind.FuelWorks};
     readonly int[] staffingNeed=new int[3], staffingTotal=new int[3], staffingUsed=new int[3];
     readonly double[] reserves=new double[3], dailyOutput=new double[3], dailyDemand=new double[3];

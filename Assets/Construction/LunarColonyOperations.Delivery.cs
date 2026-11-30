@@ -9,6 +9,7 @@ internal sealed partial class LunarColonyOperations
         internal string Name, Description, Type, Flight;
         internal int Quantity, Mass, Number;
         internal Texture Image;
+        internal BuildingKind? Module;
         internal Transform Root;
     }
 
@@ -153,7 +154,7 @@ internal sealed partial class LunarColonyOperations
             hatch.sharedMesh=shell.Build("Curved cargo hatch");
             cargoDoor.gameObject.AddComponent<ExpeditionMeshLifetime>();
             cargoDoor.gameObject.AddComponent<MeshRenderer>().sharedMaterials=new[]{
-                deliveryMaterials("Rocket hatch",new Color(.11f,.14f,.18f)),
+                deliveryMaterials("Rocket hatch",new Color(.36f,.41f,.46f)),
                 deliveryMaterials("Rocket hatch latch",new Color(.54f,.59f,.64f))};
             cargoRamp=LunarVehicleModels.Root(rocket.root,"Cargo lift");
             AddShippingBox(cargoRamp,new Vector3(0,-.07f,.63f),new Vector3(2.02f,.14f,1.28f),1);
@@ -328,15 +329,20 @@ internal sealed partial class LunarColonyOperations
                 transfer.Crate.SetParent(transform,false);
                 transfer.Crate.SetPositionAndRotation(spot,launchPad.transform.rotation);
                 transfer.Crate.localScale=ShippingScale(item);
-                deliveredCargo.Add(new DeliveredCargo
+                if(item.Supply<0) deliveredCargo.Add(new DeliveredCargo
                 {
                     Root=transfer.Crate, Name=item.Name, Description=item.Description, Flight=delivery.Flight,
                     Type=item.Kind==LunarDelivery.Category.Modules?"Модульный комплект":"Ресурсы и оборудование",
-                    Quantity=box.Quantity, Mass=box.Mass, Number=box.Number, Image=item.Image
+                    Quantity=box.Quantity, Mass=box.Mass, Number=box.Number, Image=item.Image, Module=item.Module
                 });
+                delivery.Deposit(box);
+                if(item.Supply>=0)
+                {
+                    transfer.Crate.gameObject.SetActive(false);
+                    Destroy(transfer.Crate.gameObject);
+                }
                 transfer.Crate=null;
                 if(transfer.Cart!=null) transfer.Cart.gameObject.SetActive(false);
-                delivery.Deposit(box);
                 if(worker.Arrival!=null)
                 {
                     worker.Arrival.HasVisitedTerrain=true;
@@ -498,16 +504,39 @@ internal sealed partial class LunarColonyOperations
         }
     }
 
+    internal void ConsumeDeliveredModule(BuildingKind kind)
+    {
+        for(int i=0;i<deliveredCargo.Count;i++)
+        {
+            var cargo=deliveredCargo[i];
+            if(cargo.Module!=kind || cargo.Root==null) continue;
+            deliveredCargo.RemoveAt(i);
+            cargo.Root.gameObject.SetActive(false);
+            Destroy(cargo.Root.gameObject);
+            return;
+        }
+    }
+
+    readonly HashSet<int> occupiedFreightSlots=new HashSet<int>();
+
     Vector3 ShippingPosition(int lane)
     {
         int slot=0;
+        occupiedFreightSlots.Clear();
         foreach(var cargo in deliveredCargo)
         {
             if(cargo.Root==null) continue;
             Vector3 local=launchPad.transform.InverseTransformPoint(cargo.Root.position);
             if(Mathf.Abs(local.x)>=9f && Mathf.Abs(local.x)<14f && local.z>=35f &&
-                (local.x<0f)==(lane==0)) slot++;
+                (local.x<0f)==(lane==0))
+            {
+                int row=Mathf.Max(0,Mathf.RoundToInt((local.z-35.7f)/1.78f));
+                int column=Mathf.Abs(local.x)>10.5f?1:0;
+                int index=row*2+column;
+                occupiedFreightSlots.Add(index);
+            }
         }
+        while(occupiedFreightSlots.Contains(slot)) slot++;
         int bay=slot;
         float x=(lane==0?-1f:1f)*(9.6f+bay%2*1.85f);
         float z=35.7f+(bay/2)*1.78f;

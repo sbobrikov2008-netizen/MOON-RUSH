@@ -147,6 +147,7 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
             RefreshInspectionPower();
         }
         if(travelScreen!=0) return;
+        if(landingPicking) { TickLandingPicker(); return; }
         if(colonyPanel!=null && colonyPanel.gameObject.activeSelf)
         {
             if(Input.GetKeyDown(KeyCode.Escape)) SetDashboardOpen(false);
@@ -1609,6 +1610,7 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
             Destroy(cornerSprite.texture);
             Destroy(cornerSprite);
         }
+        ReleaseLandingPicker();
         DisposeSolarSystem();
         DisposeCarrierEffects();
         if (earthSurface != null) Destroy(earthSurface);
