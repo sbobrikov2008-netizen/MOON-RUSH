@@ -63,7 +63,7 @@ internal sealed partial class LunarColonyOperations
     void PrepareFlightEffects()
     {
         // The impact frame only moves already-created renderers and emits into the shared dust pool.
-        rocket=models.Rocket(transform);
+        transportRocket=rocket=models.Rocket(transform);
         rocket.root.gameObject.SetActive(false);
         scorchedPlating=deliveryMaterials("Scorched carrier plating",new Color(.23f,.22f,.21f));
         heatShield=deliveryMaterials("Broken heat shield",new Color(.075f,.072f,.071f));

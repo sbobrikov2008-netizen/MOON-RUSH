@@ -36,12 +36,36 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
     readonly List<PressureCorridor> knownCorridors=new List<PressureCorridor>();
     BuildingInstance home, launchPad, openedAirlock, fieldLanding;
     BuildingDefinition fieldDefinition;
+    Transform transportDoor,transportRamp,transportStairs;
     Agent constructionBot;
     internal bool StaffingEnabled;
     float closeAirlockAt;
     (Transform root, Transform exhaust, Light glow, Transform[] legs, Transform cabinHatch) rocket;
     internal int RoverLimit=2;
     internal int ActiveRovers { get; private set; }
+    readonly List<(Transform root,string flight,string manifest)> parkedExpeditions=new List<(Transform,string,string)>();
+    (Transform root, Transform exhaust, Light glow, Transform[] legs, Transform cabinHatch) transportRocket;
+    const float FieldFootprint=12f;
+    internal bool OccupiesExpeditionSite(Vector3 point,float radius)
+    {
+        foreach(var parked in parkedExpeditions)
+            if(parked.root!=null && Vector3.ProjectOnPlane(parked.root.position-point,Vector3.up).sqrMagnitude<
+                (FieldFootprint+radius)*(FieldFootprint+radius)) return true;
+        return launchPad==fieldLanding && fieldLanding!=null && fieldLanding.gameObject.activeSelf &&
+            Vector3.ProjectOnPlane(fieldLanding.transform.position-point,Vector3.up).sqrMagnitude<(FieldFootprint+radius)*(FieldFootprint+radius);
+    }
+    internal bool IsParkedExpedition(Transform root)=>parkedExpeditions.Exists(entry=>entry.root==root);
+    internal string ParkedExpeditionManifest(Transform root)=>parkedExpeditions.Find(entry=>entry.root==root).manifest;
+    internal bool RemoveParkedExpedition(Transform root)
+    {
+        int index=parkedExpeditions.FindIndex(entry=>entry.root==root);
+        if(index<0) return false;
+        parkedExpeditions.RemoveAt(index);
+        root.gameObject.SetActive(false);
+        Destroy(root.gameObject);
+        return true;
+    }
+
     int planFrame=-1;
     const float RoverClearance=3.79f, PersonClearance=.39f, RoverParkingZ=6.1f;
     const float EvaCautiousSpeed=.57f, EvaTraverseSpeed=1.21f;
@@ -68,6 +92,7 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
     {
         if (terrain==null) return;
         TickRocket();
+        TickBootstrapAssembly();
         TickCrashEffects();
         TickArrivalDuties();
         BuildingInstance habitat=Find(BuildingKind.Habitat);
@@ -797,6 +822,14 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
         if(!ClearGroup(rovers,true) || !ClearGroup(suited,false)) return false;
         foreach(var other in arrivedCrew)
             if(!ClearAgent(other,false)) return false;
+        foreach(var parked in parkedExpeditions)
+        {
+            if(parked.root==null) continue;
+            float radius=9f+(rover?RoverClearance:PersonClearance);
+            Vector3 before=Vector3.ProjectOnPlane(from-parked.root.position,Vector3.up);
+            Vector3 after=Vector3.ProjectOnPlane(to-parked.root.position,Vector3.up);
+            if(after.sqrMagnitude<radius*radius && after.sqrMagnitude<before.sqrMagnitude) return false;
+        }
         foreach(var freight in deliveredCargo)
         {
             if(freight.Root==null) continue;
@@ -1067,8 +1100,12 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
             }
             if(!LandingZoneFree(pad)) return;
             launchPad=pad;
-            float scale=delivery.Small?.65f:1f;
-            rocket.root.localScale=new Vector3(LunarVehicleModels.RocketBeamScale,1,LunarVehicleModels.RocketBeamScale)*scale;
+            if(delivery.Small && rocket.root==transportRocket.root)
+            {
+                transportDoor=cargoDoor; transportRamp=cargoRamp; transportStairs=passengerStairs;
+                passengerStairs=cargoDoor=cargoRamp=null;
+                rocket=models.Rocket(transform,true);
+            }
             delivery.Land();
         }
         if(launchPad==null) return;
@@ -1084,13 +1121,24 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
         }
         if(departing && (delivery.Small || flightClock>=Ascent))
         {
-            ClearRocket();
+            if(delivery.Small)
+            {
+                SetPassengerAccess(0,0);
+                if(cargoDoor!=null) cargoDoor.localPosition=Vector3.zero;
+                if(cargoRamp!=null) cargoRamp.gameObject.SetActive(false);
+                rocket.exhaust.gameObject.SetActive(false);
+                parkedExpeditions.Add((rocket.root,delivery.Flight,delivery.Manifest()));
+                rocket=transportRocket;
+                cargoDoor=transportDoor; cargoRamp=transportRamp; passengerStairs=transportStairs;
+                ResetPassengerAccess();
+            }
+            else ClearRocket();
             launchPad=null;
             if(fieldLanding!=null) fieldLanding.gameObject.SetActive(false);
             delivery.Complete();
             return;
         }
-        Vector3 deck=Local(launchPad,0,.52f,0);
+        Vector3 deck=Local(launchPad,0,delivery.Small?0f:.52f,0);
         TickTouchdownDust(deck,descending && firing,height);
         if(!rocket.root.gameObject.activeSelf) rocket.root.gameObject.SetActive(true);
         rocket.root.position=deck+Vector3.up*height;
@@ -1121,13 +1169,19 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
         {
             float angle=i*2.399963f, distance=35f+i*3f;
             Vector3 point=Grounded(center+new Vector3(Mathf.Cos(angle)*distance,0,Mathf.Sin(angle)*distance));
-            if(!IsOutsideClear(point,Vector3.forward,false,null)) continue;
+            if(OccupiesExpeditionSite(point,FieldFootprint) || !IsOutsideClear(point,Vector3.forward,false,null)) continue;
             bool safe=true;
             foreach(var site in buildings)
                 if(site!=null && Vector3.Distance(point,site.transform.position)<site.Definition.footprintRadius+22f)
                 { safe=false; break; }
-            if(!safe || Mathf.Abs(Ground(point+Vector3.forward*7f)-point.y)>1.2f ||
-                Mathf.Abs(Ground(point+Vector3.right*7f)-point.y)>1.2f) continue;
+            float low=point.y,high=point.y;
+            for(int foot=0;foot<4;foot++)
+            {
+                float z=Ground(point+new Vector3(foot%2==0?-6.04f:6.04f,0,foot/2==0?-6.04f:6.04f));
+                low=Mathf.Min(low,z);high=Mathf.Max(high,z);
+            }
+            if(!safe || high-low>.34f) continue;
+            point.y=(high+low)*.5f;
             if(fieldLanding==null)
             {
                 fieldDefinition=ScriptableObject.CreateInstance<BuildingDefinition>();
@@ -1163,7 +1217,9 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
         Test(people,ExpeditionObject.Crew);
         for(int i=0;i<arrivedCrew.Count;i++)
             Consider(arrivedCrew[i].Model.Root,ExpeditionObject.Arrival,i,Vector3.up*.95f,new Vector3(.70f,1.9f,.64f),arrivedCrew[i].Passenger);
-        Consider(rocket.root,ExpeditionObject.Rocket,0,new Vector3(0f,11f,0f),new Vector3(5f,22f,5f));
+        for(int i=0;i<parkedExpeditions.Count;i++)
+            Consider(parkedExpeditions[i].root,ExpeditionObject.Rocket,1,new Vector3(0,11,0),new Vector3(7,22,7));
+        Consider(rocket.root,ExpeditionObject.Rocket,delivery!=null && delivery.Small?1:0,new Vector3(0f,11f,0f),new Vector3(5f,22f,5f));
         return result;
 
         void Test(Agent[] group, ExpeditionObject kind)
@@ -1202,7 +1258,7 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
             case ExpeditionObject.Arrival: return models.Person(parent,true,card.Index%3).Root;
             case ExpeditionObject.Rover: return models.Rover(parent).Root;
             default:
-                var flight=models.Rocket(parent);
+                var flight=models.Rocket(parent,card.Index==1);
                 flight.exhaust.gameObject.SetActive(false);
                 return flight.root;
         }
@@ -1212,12 +1268,13 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
     {
         if(card.Kind==ExpeditionObject.Rocket)
         {
+            if(IsParkedExpedition(card.Root)) return "На поверхности · разгрузка завершена";
             return delivery==null?string.Empty:$"Рейс {delivery.Flight} · "+(delivery.State switch
             {
                 LunarDelivery.Stage.Landing=>"Снижение и посадка",
                 LunarDelivery.Stage.Crashing=>"Аварийное снижение",
                 LunarDelivery.Stage.Unloading=>$"Разгрузка · {delivery.Delivered} из {delivery.Containers}",
-                LunarDelivery.Stage.Departure=>"Взлёт",
+                LunarDelivery.Stage.Departure=>delivery.Small?"Разгрузка завершена":"Взлёт",
                 _=>"На посадочной площадке"
             });
         }

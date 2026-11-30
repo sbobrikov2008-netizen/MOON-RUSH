@@ -16,12 +16,12 @@ public sealed partial class MoonRushConstruction
         CloseInspection();
         SetCatalogOpen(false);
         expeditionSelection=selection;
-        inspectionTitle.text=ExpeditionDossier.Title(selection);
-        inspectionDescription.text=selection.Kind==ExpeditionObject.Rocket?delivery.Manifest():
+        inspectionTitle.text=selection.Kind==ExpeditionObject.Rocket && selection.Index==1?"Селена-М":ExpeditionDossier.Title(selection);
+        inspectionDescription.text=selection.Kind==ExpeditionObject.Rocket?(operations.ParkedExpeditionManifest(selection.Root)??delivery.Manifest()):
             ExpeditionDossier.Description(selection);
         inspectionPower.text="";
         inspectionCharacteristics.text="";
-        removeBuildingButton.gameObject.SetActive(false);
+        RefreshRocketRemoval();
         var key=(selection.Kind,selection.Index);
         expeditionPortraits.TryGetValue(key,out Texture photo);
         if(selection.Passenger?.Person is ColonyPersonnel.Member member)
@@ -49,6 +49,14 @@ public sealed partial class MoonRushConstruction
         ResetInspectionScroll();
     }
 
+    void RefreshRocketRemoval()
+    {
+        bool removable=expeditionSelection.Kind==ExpeditionObject.Rocket && operations!=null &&
+            operations.IsParkedExpedition(expeditionSelection.Root);
+        removeBuildingButton.gameObject.SetActive(removable);
+        if(removable) removeBuildingLabel.text="Убрать ракету";
+    }
+
     void RefreshExpeditionCard()
     {
         if(ReferenceEquals(expeditionSelection.Root,null)) return;
@@ -59,6 +67,7 @@ public sealed partial class MoonRushConstruction
         }
         if(Time.unscaledTime<nextExpeditionRefresh) return;
         nextExpeditionRefresh=Time.unscaledTime+.4f;
+        RefreshRocketRemoval();
         string activity=operations.CurrentActivity(expeditionSelection);
         if(expeditionSelection.Passenger?.Person is ColonyPersonnel.Member member && member.Arrival>=0)
         {

@@ -9,7 +9,8 @@ internal sealed class ColonyBalance
     public float foodReserve=144, waterReserve=360, oxygenReserve=153;
     public float greenhouseCapacity=12, waterCapacity=15, oxygenCapacity=15;
     public int roversPerOperator=2;
-    public int smallMass=30000, largeMass=48000, smallModules=1, largeModules=3, smallSeats=2, largeSeats=6;
+    public int smallMass=30000, largeMass=48000, smallModules=2, largeModules=4, smallSeats=2, largeSeats=6;
+    public float roverBatteryKwh=12, padAssemblyKwh=6, commandAssemblyKwh=4;
     public int commandStaff=2, waterStaff=1, oxygenStaff=2, greenhouseStaff=3;
     public int miningStaff=2, refiningStaff=1, labStaff=2, moduleStaff=3, fuelStaff=2;
     public float researchModuleRate=1.4f;

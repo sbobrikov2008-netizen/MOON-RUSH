@@ -13,6 +13,7 @@ public sealed partial class MoonRushConstruction
     readonly RectTransform[] routeSegments=new RectTransform[TransferSegments];
     readonly Image[] routeInk=new Image[TransferSegments];
     RectTransform orbitalWorld, moonObject, tracker, routeLayer;
+    RectTransform kennedyMarker;
     Material earthSurface, moonSurface;
     Vector2 orbitPan, orbitPanGoal, arrivalMoon, lastRouteMoon;
     int rendezvousFlight=-1;
@@ -41,6 +42,10 @@ public sealed partial class MoonRushConstruction
         var shader=Resources.Load<Shader>("Sideport/OrbitalGlobe");
         orbitalShader=shader;
         Globe("Земля","EarthAlbedo",EarthCenter,EarthDiameter,shader,()=>SelectPlanet(planets[3]),out earthSurface);
+        kennedyMarker=Rect("Kennedy Space Center · 28.5729 N, 80.6490 W",orbitalWorld,Vector2.zero,Middle,EarthCenter,new Vector2(19,10));
+        var flag=Picture(Stretch("Kennedy US flag",kennedyMarker,0,0,0,0),PortTexture(nation.Flag));
+        MakeButton(kennedyMarker,Color.clear,()=>SelectPlanet(planets[3]));
+        flag.raycastTarget=false;
         moonObject=Globe("Луна","MoonAlbedo",MoonPosition(Time.time),MoonDiameter,shader,()=>SelectPlanet(moonCatalog),out moonSurface);
         TravelButton(orbitView,"Солнечная система",31,92,216,39,()=>SetSolarView(true));
         TravelButton(orbitView,"Земля — Луна",258,92,186,39,()=>SetSolarView(false));
@@ -96,6 +101,14 @@ public sealed partial class MoonRushConstruction
         return EarthCenter+new Vector2(Mathf.Cos(angle)*OrbitRadiusX,Mathf.Sin(angle)*OrbitRadiusY);
     }
 
+    internal static Vector3 KennedyGlobePoint(float spin)
+    {
+        float latitude=28.5729f*Mathf.PI/180f;
+        float longitude=(-80.6490f/360f-spin)*2f*Mathf.PI;
+        float scale=Mathf.Cos(latitude);
+        return new Vector3(Mathf.Sin(longitude)*scale,Mathf.Sin(latitude),Mathf.Cos(longitude)*scale);
+    }
+
     internal static Vector2 TransferPoint(float progress,Vector2 destination)
     {
         // A shallow, continuously curving transfer with a tangent departure and a direct approach.
@@ -133,7 +146,11 @@ public sealed partial class MoonRushConstruction
         var earthLight=-planets[3].Position(time);
         SetSunlight(earthSurface,earthLight);
         SetSunlight(moonSurface,earthLight+EarthCenter-moon);
-        if(earthSurface!=null) earthSurface.SetFloat("_Spin",Mathf.Repeat(time*EarthRotation,1f));
+        float earthSpin=Mathf.Repeat(time*EarthRotation,1f);
+        if(earthSurface!=null) earthSurface.SetFloat("_Spin",earthSpin);
+        Vector3 site=KennedyGlobePoint(earthSpin);
+        kennedyMarker.anchoredPosition=EarthCenter+new Vector2(site.x,site.y)*(EarthDiameter*.375f);
+        kennedyMarker.gameObject.SetActive(site.z>.08f);
         if(moonSurface!=null) moonSurface.SetFloat("_Spin",Mathf.Repeat(time*LunarOrbitSpeed/(2f*Mathf.PI),1f));
         bool active=ShowsTransfer(delivery.State) && rendezvousFlight==delivery.Number;
         tracker.gameObject.SetActive(active);

@@ -90,8 +90,12 @@ internal sealed class LunarDelivery
     internal bool CanBegin=>Mass>0 && (Freight==0 || Passengers>0 || Robots>0 || ConstructionRobots>0 ||
         AvailableGroundCrew==null || AvailableGroundCrew()>0);
     internal int ConstructionRobots { get; private set; }
+    internal float RoverBatteryKwh=12;
+    internal float BootstrapBattery { get; private set; }
+    internal void UseAssemblyEnergy(float amount)=>BootstrapBattery=Math.Max(0f,BootstrapBattery-amount);
     internal double ColonyDay;
     internal event Action<Cargo> CargoUnloaded;
+    internal int ModuleCount { get { int n=0; foreach(var item in Items) if(item.Kind==Category.Modules) n+=item.Count; return n; } }
     internal int Robots
     {
         get { int count=0; foreach(var item in Items) if(item.Robot) count+=item.Count; return count; }
@@ -241,7 +245,11 @@ internal sealed class LunarDelivery
     internal void Deposit(Container box)
     {
         if(State!=Stage.Unloading || box==null || !manifest.Contains(box) || !delivered.Add(box)) return;
-        if(box.Contents.Robot) ConstructionRobots++;
+        if(box.Contents.Robot)
+        {
+            ConstructionRobots++;
+            BootstrapBattery+=RoverBatteryKwh;
+        }
         CargoUnloaded?.Invoke(box.Contents);
         if(box.Contents.Module is BuildingKind kind)
         {

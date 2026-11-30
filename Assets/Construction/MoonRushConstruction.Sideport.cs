@@ -11,6 +11,7 @@ public sealed partial class MoonRushConstruction
 
     readonly List<RawImage> groundCrew=new List<RawImage>();
     readonly List<RawImage> launchVapor=new List<RawImage>();
+    Texture2D largeShipSprite,smallShipSprite;
     RawImage sideSky, sideStars, ridgeFar, ridgeNear, heavyStage, orbitalStage, transferVehicle, payloadAdapter;
     RawImage gantryArm, upperBridge, hoist, liftCrate, cargoTrolley, cargoHatch, boarder, cargoTruck, forklift, forkTines, forkMast, fuelLine, ignitionGlow;
     RectTransform cargoAperture;
@@ -47,14 +48,14 @@ public sealed partial class MoonRushConstruction
         for(int i=0;i<6;i++)
             cloudBank.Add(PlacePortImage(portView,"Drifting clouds",PortTexture("Cloud"+i%3),Vector2.zero,
                 new Vector2(415+i%3*88,84+i%3*14)));
-        ridgeFar=PortObject(portView,nation.ArtPrefix+"Ridge0","Distant Texas mesas",new Vector2(720,66),new Vector2(2100,478));
-        ridgeNear=PortObject(portView,nation.ArtPrefix+"Ridge1","Near foothills",new Vector2(720,78),new Vector2(2140,366));
+        ridgeFar=PortObject(portView,nation.ArtPrefix+"Ridge0","Florida coastal horizon",new Vector2(720,66),new Vector2(2100,147));
+        ridgeNear=PortObject(portView,nation.ArtPrefix+"Ridge1","Near foothills",new Vector2(720,78),new Vector2(2140,105));
 
         sideportWorld=Stretch("Side-on spaceport",portView,0,0,0,0);
-        var solidGround=PortObject(sideportWorld,nation.ArtPrefix+"GroundFill","Texas desert subgrade",
+        var solidGround=PortObject(sideportWorld,nation.ArtPrefix+"GroundFill","Florida coastal subgrade",
             new Vector2(720,-1430),new Vector2(GroundHalfWidth*2f,1390f));
         solidGround.uvRect=new Rect(0,0,7,7);
-        PortObject(sideportWorld,nation.ArtPrefix+"Ground","Texas desert grade",new Vector2(720,-75),new Vector2(2660,253));
+        PortObject(sideportWorld,nation.ArtPrefix+"Ground","Florida coastal grade",new Vector2(720,-75),new Vector2(2660,253));
         PortObject(sideportWorld,"Road","Local service road",new Vector2(824,91),new Vector2(2740,36));
         Facility("Yard","Container handling apron",470,113,565,54);
         Facility("Yard","Technical parking apron",1231,114,341,41);
@@ -63,7 +64,11 @@ public sealed partial class MoonRushConstruction
         Facility("Warehouse","Cargo depot",45,128,345,132);
         Facility("Tanks","Cryogenic service tanks",526,137,190,94);
         Facility("Control","Mission control",335,129,296,128);
-        PortObject(sideportWorld,nation.Flag,"US launch control insignia",new Vector2(367,196),new Vector2(31,16));
+        PortObject(sideportWorld,nation.Flag,"US launch control insignia",new Vector2(419,197),new Vector2(27,14));
+        var kennedySign=Rect("Kennedy Space Center building sign",sideportWorld,Vector2.zero,Bottom,
+            new Vector2(334,184),new Vector2(142,27));
+        Fill(kennedySign,new Color(.055f,.16f,.29f,.96f)).raycastTarget=false;
+        Centered(kennedySign,"NASA · KENNEDY SPACE CENTER",10,Light);
 
         Facility("Hangar","Assembly hangar",1200,129,355,183);
         PortObject(sideportWorld,"Yard","Paved hangar approach",new Vector2(1200,RoadSurface),new Vector2(249,44));
@@ -125,6 +130,8 @@ public sealed partial class MoonRushConstruction
         rightBooster=PortObject(sideportWorld,"SideBooster","Starboard booster",Vector2.zero,new Vector2(25,189));
         orbitalStage=RocketPart("OrbitalStage","Orbital insertion stage",OrbitalLength);
         transferVehicle=RocketPart("TransferVehicle","Selena transport",180*StageScale);
+        largeShipSprite=PortTexture("TransferVehicle");
+        smallShipSprite=PortTexture("ExpeditionVehicle");
         payloadAdapter=PortObject(sideportWorld,"PayloadAdapter","Payload separation adapter",Vector2.zero,new Vector2(61,46));
         RectTransform freightFront=Stretch("Foreground freight apron",sideportWorld,0,0,0,0);
         PortObject(freightFront,"LiftRails","Cargo lift guide rails",new Vector2(837,133),new Vector2(37,458));
@@ -203,7 +210,7 @@ public sealed partial class MoonRushConstruction
         float lift=LaunchHeight(seconds);
         float now=Time.time;
         float dt=Time.unscaledDeltaTime;
-        bool free=!loadPanel.gameObject.activeSelf && !manifestPanel.gameObject.activeSelf && !launchRisk.gameObject.activeSelf;
+        bool free=!rocketPicker.gameObject.activeSelf && !payloadCard.gameObject.activeSelf && !loadPanel.gameObject.activeSelf && !manifestPanel.gameObject.activeSelf && !launchRisk.gameObject.activeSelf;
         if(free)
             NavigateTravel(ref portPanGoal,ref portZoomGoal,.92f,2.25f,new Vector2(620f,245f),!launching && !countdown);
         bool framing=countdown || launching;
@@ -244,10 +251,13 @@ public sealed partial class MoonRushConstruction
         Pose(heavyStage,climb,launchVisible,0);
         float release=LunarDelivery.BoostersRelease;
         float roll=Ease(0,28,release,LunarDelivery.LaunchDuration,seconds);
-        Pose(leftBooster,climb+new Vector2(-34f,6f)+Drift(seconds,release,-1f),launchVisible,roll);
-        Pose(rightBooster,climb+new Vector2(34f,6f)+Drift(seconds,release,1f),launchVisible,-roll);
+        bool boosters=launchVisible && !delivery.Small;
+        Pose(leftBooster,climb+new Vector2(-34f,6f)+Drift(seconds,release,-1f),boosters,roll);
+        Pose(rightBooster,climb+new Vector2(34f,6f)+Drift(seconds,release,1f),boosters,-roll);
         Pose(orbitalStage,upperOrigin,launchVisible,0);
         Pose(payloadAdapter,upperOrigin+Vector2.up*(OrbitalLength-34f),launchVisible,0);
+        transferVehicle.texture=delivery.Small?smallShipSprite:largeShipSprite;
+        transferVehicle.rectTransform.sizeDelta=new Vector2(161*StageScale,(delivery.Small?139f:180f)*StageScale);
         Pose(transferVehicle,shipOrigin,launchVisible,0);
         float glow=thrust*(1-Ease(0,1,2.7f,6.5f,ignition));
         Pose(ignitionGlow,new Vector2(763,PadSurface),glow>.001f,0);
@@ -257,7 +267,7 @@ public sealed partial class MoonRushConstruction
         float impingement=0f;
         for(int i=0;i<engineJets.Length;i++)
         {
-            bool active=launchVisible && ignition>=0 && (i<4 || i<6 && seconds<release);
+            bool active=launchVisible && ignition>=0 && (i<4 || !delivery.Small && seconds<release);
             Vector2 nozzle=climb+(i<4?new Vector2(CoreNozzles[i],1f):new Vector2(i==4?-34f:34f,6f));
             float pulse=1f+.07f*Mathf.Sin(now*24f+i*2.1f);
             float requested=(i<4?154f:121f)*(.7f+.3f*thrust)*thrust*pulse;

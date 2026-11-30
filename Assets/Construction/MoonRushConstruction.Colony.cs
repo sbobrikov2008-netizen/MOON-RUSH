@@ -31,11 +31,11 @@ public sealed partial class MoonRushConstruction
     }
     sealed class Nation
     {
-        internal readonly string Name, Spaceport, ArtPrefix, Flag;
-        internal Nation(string name,string spaceport,string artPrefix,string flag)
-        { Name=name; Spaceport=spaceport; ArtPrefix=artPrefix; Flag=flag; }
+        internal readonly string Name, State, Spaceport, ArtPrefix, Flag;
+        internal Nation(string name,string state,string spaceport,string artPrefix,string flag)
+        { Name=name; State=state; Spaceport=spaceport; ArtPrefix=artPrefix; Flag=flag; }
     }
-    static readonly Nation UnitedStates=new Nation("США","Техас","Texas","UsFlag");
+    static readonly Nation UnitedStates=new Nation("США","Флорида","Космический центр Кеннеди","","UsFlag");
     Nation nation=UnitedStates;
     bool countryChosen;
 
@@ -127,13 +127,13 @@ public sealed partial class MoonRushConstruction
     {
         countryPanel=Stretch("Choose expedition country",canvas,0,0,0,0);
         Fill(countryPanel,new Color(.025f,.047f,.073f,.94f));
-        var panel=Rect("United States",countryPanel,Middle,Middle,Vector2.zero,new Vector2(455,216));
+        var panel=Rect("United States",countryPanel,Middle,Middle,Vector2.zero,new Vector2(510,216));
         Fill(panel,HudSurface);
-        Label(Stretch("Country heading",panel,24,82,24,18),$"Выбор страны\n{nation.Name} · {nation.Spaceport}",24,Light);
+        Label(Stretch("Country heading",panel,24,82,24,18),$"Выбор страны\n{nation.Spaceport}\n{nation.State} · {nation.Name}",24,Light);
         var start=Rect("Start USA colony",panel,Bottom,Bottom,new Vector2(0,20),new Vector2(300,44));
         HudButton(start,()=>{countryChosen=true;countryPanel.gameObject.SetActive(false);});
         Centered(start,$"Начать экспедицию · {nation.Name}",17,Light);
-        PortObject(panel,nation.Flag,"National flag",new Vector2(386,111),new Vector2(46,24));
+        PortObject(panel,nation.Flag,"National flag",new Vector2(464,95),new Vector2(46,24));
     }
 
     (CrewProfession role,int count,float[] curve) CrewRequirement(BuildingKind kind) => kind switch

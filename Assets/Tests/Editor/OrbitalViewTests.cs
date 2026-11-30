@@ -146,4 +146,16 @@ public sealed class OrbitalViewTests
                 if(length>0f) Assert.That(nozzle-length,Is.GreaterThanOrEqualTo(floor-.001f));
             }
     }
+
+    [Test]
+    public void KennedyMarkerUsesTheSameLongitudeAndRotationAsTheGlobe()
+    {
+        var site=ViewMath("KennedyGlobePoint");
+        Vector3 Point(float spin)=>(Vector3)site.Invoke(null,new object[]{spin});
+        var florida=Point(-80.649f/360f);
+        Assert.That(florida.x,Is.EqualTo(0f).Within(.001f));
+        Assert.That(florida.y,Is.EqualTo(Mathf.Sin(28.5729f*Mathf.Deg2Rad)).Within(.001f));
+        Assert.That(florida.z,Is.GreaterThan(.8f));
+        Assert.That(Point(-80.649f/360f+.5f).z,Is.LessThan(0f));
+    }
 }

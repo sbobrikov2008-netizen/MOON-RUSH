@@ -91,7 +91,8 @@ public sealed partial class MoonRushConstruction
         trackVehicle=false;
         bool local=body==planets[3] || body==moonCatalog;
         orbitZoomGoal=local?1.2f:.86f;
-        planetDetails.text=body.Name+"\n"+body.Kind+"\n"+body.Description;
+        planetDetails.text=body==planets[3]?$"Земля\n{nation.Spaceport} · NASA\n{nation.State}, {nation.Name}\n28,5729° с. ш. · 80,6490° з. д.":
+            body.Name+"\n"+body.Kind+"\n"+body.Description;
         planetVisit.gameObject.SetActive(local);
         planetVisitLabel.text=body==moonCatalog?"Открыть лунную базу":"Открыть космодром";
         planetCard.gameObject.SetActive(true);

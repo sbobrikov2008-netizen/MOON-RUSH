@@ -291,6 +291,9 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
             state.RequiredWorkers=CrewRequirement(selection.kind).count;
             state.StaffEfficiency=state.RequiredWorkers>0?0f:1f;
             placed.Add(state);
+            float assemblyKwh=AssemblyEnergy(selection.kind);
+            delivery.UseAssemblyEnergy(assemblyKwh);
+            if(assemblyKwh>0) operations?.QueueBootstrapAssembly(state);
             delivery.UseModule(selection.kind);
             AddPortCaps(state);
             AddIndustrySockets(state);
@@ -548,6 +551,12 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
 
     void RemoveInspectedBuilding()
     {
+        if(operations!=null && expeditionSelection.Kind==ExpeditionObject.Rocket &&
+            operations.RemoveParkedExpedition(expeditionSelection.Root))
+        {
+            CloseInspection();
+            return;
+        }
         if (inspectedBuilding == null && inspectedPipe == null) return;
         if (!removalPending)
         {
@@ -782,6 +791,11 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
         if (!TerrainFoundation.Evaluate(terrain, definition, hit, placementFacing, ramp, out origin, out reason))
             return false;
 
+        if(operations!=null && operations.OccupiesExpeditionSite(origin,radius))
+        {
+            reason="Площадка занята экспедиционной ракетой";
+            return false;
+        }
         foreach (BuildingInstance item in placed)
         {
             if (item == null) continue;
@@ -1225,8 +1239,15 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
         return count < definition.maximumCount;
     }
 
+    float AssemblyEnergy(BuildingKind kind)
+    {
+        if(staffingTotal[0]+staffingTotal[1]+staffingTotal[2]>0) return 0;
+        return kind==BuildingKind.LandingPad?colonyBalance.padAssemblyKwh:
+            kind==BuildingKind.CommandPost?colonyBalance.commandAssemblyKwh:0;
+    }
+
     bool Available(BuildingDefinition definition) => HasBuildRoom(definition) &&
-        (!RequiresDelivery(definition.kind) || delivery.ModuleStock(definition.kind)>0 && (definition.kind!=BuildingKind.LandingPad || delivery.ConstructionRobots>0));
+        (!RequiresDelivery(definition.kind) || delivery.ModuleStock(definition.kind)>0 && delivery.BootstrapBattery>=AssemblyEnergy(definition.kind));
 
     void RefreshButtons()
     {
@@ -1238,7 +1259,7 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
             int stock=delivery.ModuleStock(definition.kind);
             entry.Value.button.interactable=Available(definition);
             entry.Value.status.text=!room?"Установлено":!needsCargo?"Доступно":
-                stock>0?(definition.kind==BuildingKind.LandingPad && delivery.ConstructionRobots==0?"Нет строительного робота":$"Доставлено: {stock}"):"Ожидает доставки";
+                stock>0?(delivery.BootstrapBattery<AssemblyEnergy(definition.kind)?"Нет энергии для монтажа":$"Доставлено: {stock}"):"Ожидает доставки";
         }
     }
 

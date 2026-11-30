@@ -207,10 +207,10 @@ internal sealed class LunarVehicleModels
 
     internal const float RocketBeamScale=2.2f;
 
-    internal (Transform root, Transform exhaust, Light glow, Transform[] legs, Transform cabinHatch) Rocket(Transform parent)
+    internal (Transform root, Transform exhaust, Light glow, Transform[] legs, Transform cabinHatch) Rocket(Transform parent,bool compact=false)
     {
-        Transform root=Root(parent,"Лунная ракета вертикальной посадки");
-        root.localScale=new Vector3(RocketBeamScale,1,RocketBeamScale);
+        Transform root=Root(parent,compact?"Селена-М · экспедиционный корабль":"Лунная ракета вертикальной посадки");
+        root.localScale=compact?new Vector3(1.48f,.58f,1.48f):new Vector3(RocketBeamScale,1,RocketBeamScale);
         Material white=Mat("Rocket ceramic",new Color(.86f,.88f,.88f));
         Material graphite=Mat("Rocket bands",new Color(.072f,.084f,.105f));
         Material marking=Mat("Rocket identification",new Color(.32f,.43f,.52f));
@@ -240,7 +240,9 @@ internal sealed class LunarVehicleModels
         Vector3 R(int j,int i)
         {
             float angle=i*Mathf.PI*2f/sides;
-            return new Vector3(rings[j].r*Mathf.Cos(angle),rings[j].y,rings[j].r*Mathf.Sin(angle));
+            float radius=rings[j].r;
+            if(compact && j>=9) radius*=1f-.16f*(j-8)/10f;
+            return new Vector3(radius*Mathf.Cos(angle),rings[j].y,radius*Mathf.Sin(angle));
         }
         // Pressurised freight recess behind the curved hatch; the lift meets this floor.
         hull.Box(1,new Vector3(0,3.56f,1.16f),new Vector3(1.96f,1.60f,.10f),Quaternion.identity);
@@ -316,7 +318,7 @@ internal sealed class LunarVehicleModels
             mount.localPosition=turn*new Vector3(0,3.24f,2.32f);
             Transform leg=legs[i]=Root(mount,"Retractable landing leg");
             var strut=new ExpeditionMesh(3);
-            Vector3 foot=new Vector3(0,-3.02f,2.67f);
+            Vector3 foot=new Vector3(0,-3.02f,compact?3.45f:2.67f);
             Vector3 pivot=Vector3.zero, joint=Vector3.Lerp(pivot,foot,.53f);
             strut.Tube(0,pivot,joint,.27f,.23f,12);
             strut.Tube(2,joint,foot+Vector3.up*.28f,.139f,.153f,12);
@@ -325,7 +327,7 @@ internal sealed class LunarVehicleModels
             strut.Tube(1,Vector3.left*.39f,Vector3.right*.39f,.26f,.26f,12);
             strut.Tube(2,Vector3.left*.43f,Vector3.left*.32f,.148f,.148f,12);
             strut.Tube(2,Vector3.right*.32f,Vector3.right*.43f,.148f,.148f,12);
-            strut.Box(1,foot,new Vector3(1.56f,.44f,1.32f),Quaternion.identity);
+            strut.Box(1,foot,new Vector3(compact?2.14f:1.56f,.44f,compact?1.84f:1.32f),Quaternion.identity);
             strut.Box(2,foot+Vector3.up*.23f,new Vector3(1.38f,.11f,1.08f),Quaternion.identity);
             strut.Box(1,foot+Vector3.up*.31f,new Vector3(.52f,.14f,.59f),Quaternion.identity);
             MeshPart(leg,strut.Build("Damper and landing foot"),new[]{white,graphite,nickel});

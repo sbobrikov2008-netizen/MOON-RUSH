@@ -27,12 +27,12 @@ public sealed class ColonyPlanningTests
     }
 
     [Test]
-    public void StartingShipHasOneModuleAndAChoiceOfRobotOrTwoPeople()
+    public void StartingShipHasTwoModulesAndAChoiceOfRobotOrTwoPeople()
     {
         Type mission=Game.GetType("LunarDelivery",true);
         var flight=Activator.CreateInstance(mission,true);
         mission.GetField("SeatLimit",Instance).SetValue(flight,2);
-        mission.GetField("ModuleLimit",Instance).SetValue(flight,1);
+        mission.GetField("ModuleLimit",Instance).SetValue(flight,2);
         var cargo=mission.GetNestedType("Cargo",BindingFlags.NonPublic);
         var category=mission.GetNestedType("Category",BindingFlags.NonPublic);
         var items=(IList)mission.GetField("Items",Instance).GetValue(flight);
@@ -53,6 +53,7 @@ public sealed class ColonyPlanningTests
         Assert.That(Change(robot,1),Is.True);
         Assert.That(Change(person,1),Is.False);
         Assert.That(Change(module,1),Is.True);
+        Assert.That(Change(module,1),Is.True);
         Assert.That(Change(module,1),Is.False);
         Assert.That(Change(robot,-1),Is.True);
         Assert.That(Change(person,1),Is.True);
@@ -69,5 +70,16 @@ public sealed class ColonyPlanningTests
         Assert.That(At(60,-2,10),Is.EqualTo(40));
         Assert.That(At(60,-2,40),Is.Zero);
         Assert.That(At(60,6,2),Is.EqualTo(72));
+    }
+
+    [Test]
+    public void PayloadDurationUsesSelectedContainersAndCrewSize()
+    {
+        var method=Game.GetType("MoonRushConstruction",true).GetMethod("ResourceDays",BindingFlags.Static|BindingFlags.NonPublic);
+        double Days(double stock,double rate,int crew)=>(double)method.Invoke(null,new object[]{stock,rate,crew});
+        Assert.That(Days(24,.8,1),Is.EqualTo(30).Within(.001));
+        Assert.That(Days(24,.8,2),Is.EqualTo(15).Within(.001));
+        Assert.That(Days(48,.8,6),Is.EqualTo(10).Within(.001));
+        Assert.That(Days(24,.8,0),Is.Zero);
     }
 }
