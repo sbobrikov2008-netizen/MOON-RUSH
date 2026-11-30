@@ -51,21 +51,15 @@ public sealed partial class MoonRushConstruction
         MakeButton(kennedyMarker,Color.clear,()=>SelectPlanet(planets[3]));
         flag.raycastTarget=false;
         moonObject=Globe("Луна","MoonAlbedo",MoonPosition(Time.time),MoonDiameter,shader,()=>SelectPlanet(moonCatalog),out moonSurface);
-        TravelButton(orbitView,"Солнечная система",31,92,216,39,()=>SetSolarView(true));
-        TravelButton(orbitView,"Земля — Луна",258,92,186,39,()=>SetSolarView(false));
-        TravelButton(orbitView,"Следить за рейсом",455,92,198,39,()=>
-        {
-            if(!ShowsTransfer(delivery.State))
-            {
-                if(delivery.State>=LunarDelivery.Stage.Holding) ShowManifest();
-                return;
-            }
-            SetSolarView(false);
-            trackVehicle=true;
-            orbitZoomGoal=1.45f;
-        });
         BuildPlanetCard();
-        TravelLabel(orbitView,"Колесо — масштаб   ·   Стрелки или перетаскивание правой кнопкой — обзор",33,43,930,29,15,Muted);
+    }
+
+    void FocusFlightOnMap()
+    {
+        if(!ShowsTransfer(delivery.State)) return;
+        SetSolarView(false);
+        trackVehicle=true;
+        orbitZoomGoal=1.45f;
     }
 
     RectTransform Globe(string title,string resource,Vector2 center,float diameter,Shader shader,

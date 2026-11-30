@@ -5,7 +5,7 @@ using UnityEngine.UI;
 
 public sealed partial class MoonRushConstruction
 {
-    enum NoticeKind { Emergency, Warning, Positive }
+    enum NoticeKind { Emergency, Warning, Positive, Information }
     static readonly Color NoticeRed=new Color32(255,125,137,255);
     static readonly Color NoticeYellow=new Color32(255,202,115,255);
 
@@ -111,18 +111,10 @@ public sealed partial class MoonRushConstruction
 
     void Notify(NoticeKind kind,string message)
     {
-        switch(kind)
-        {
-            case NoticeKind.Emergency:
-                ArchiveNotice(kind,message);
-                emergencyNotices.Enqueue(message.Length<=146?message:
-                    message.Substring(0,Mathf.Max(6,message.LastIndexOf(' ',125)))+"… Полный список в истории");
-                break;
-            case NoticeKind.Warning:
-            case NoticeKind.Positive:
-                // Reserved for a later revision.
-                break;
-        }
+        ArchiveNotice(kind,message);
+        if(kind==NoticeKind.Emergency)
+            emergencyNotices.Enqueue(message.Length<=146?message:
+                message.Substring(0,Mathf.Max(6,message.LastIndexOf(' ',125)))+"… Полный список в истории");
     }
 
     void TickHud()

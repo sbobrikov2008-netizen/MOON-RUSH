@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using System.Text;
 using TMPro;
@@ -7,8 +6,8 @@ using UnityEngine.UI;
 
 public sealed partial class MoonRushConstruction
 {
-    readonly List<(NoticeKind kind,string message,DateTime time)> messageArchive =
-        new List<(NoticeKind,string,DateTime)>();
+    readonly List<(NoticeKind kind,string sender,string message)> messageArchive =
+        new List<(NoticeKind,string,string)>();
     int unreadMessages;
     bool confirmClearMessages;
     RectTransform messageHistory;
@@ -67,7 +66,18 @@ public sealed partial class MoonRushConstruction
 
     void ArchiveNotice(NoticeKind kind,string message)
     {
-        messageArchive.Add((kind,message,DateTime.Now));
+        string sender="Центр управления полётами";
+        int firstBreak=message.IndexOf('\n');
+        if(firstBreak>0)
+        {
+            string heading=message.Substring(0,firstBreak);
+            if(heading is "Центр управления полётами" or "Главный инженер" or "Научная группа")
+            {
+                sender=heading;
+                message=message.Substring(firstBreak+1);
+            }
+        }
+        messageArchive.Add((kind,sender,message));
         if(messageHistory!=null && messageHistory.gameObject.activeSelf) RenderMessageHistory();
         else unreadMessages++;
         SyncMessageBadge();
@@ -111,10 +121,16 @@ public sealed partial class MoonRushConstruction
         for(int i=messageArchive.Count-1;i>=0;i--)
         {
             var entry=messageArchive[i];
-            string label=entry.kind==NoticeKind.Emergency?"Экстренное":
-                entry.kind==NoticeKind.Warning?"Предупреждение":"Событие";
-            text.Append("<color=#FF7D89>").Append(label).Append(" · ").Append(entry.time.ToString("HH:mm:ss"))
-                .Append("</color>\n").AppendLine(entry.message).AppendLine();
+            string color=entry.kind switch
+            {
+                NoticeKind.Emergency=>"#FF7D89",
+                NoticeKind.Warning=>"#FFD47A",
+                NoticeKind.Positive=>"#8BE3B1",
+                _=>"#FFFFFF"
+            };
+            if(text.Length>0) text.AppendLine().AppendLine();
+            text.Append("<color=").Append(color).Append("><b>").Append(entry.sender)
+                .Append("</b>\n").Append(entry.message).Append("</color>");
         }
         messageList.text=text.Length==0?"Сообщений пока нет":text.ToString().TrimEnd();
         LayoutRebuilder.ForceRebuildLayoutImmediate(messageScroll.content);

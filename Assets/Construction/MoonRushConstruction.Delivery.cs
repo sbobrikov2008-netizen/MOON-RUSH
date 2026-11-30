@@ -10,7 +10,7 @@ public sealed partial class MoonRushConstruction
     readonly LunarDelivery delivery=new LunarDelivery();
     RectTransform travelOverlay, travelFrame, orbitView, portView, manifestPanel, loadPanel, launchRisk;
     RectTransform rocketPicker,payloadCard;
-    Button rocketTypeControl, portRocketTypeControl;
+    Button rocketTypeControl, portRocketTypeControl, prepareRocketControl;
     TextMeshProUGUI rocketWarning;
     bool returnToLoadPanel;
     TextMeshProUGUI payloadTitle,payloadDetails;
@@ -18,7 +18,7 @@ public sealed partial class MoonRushConstruction
     LunarDelivery.Cargo inspectedPayload;
     bool rocketSelected;
     int selectedForFlight;
-    TextMeshProUGUI banner, manifest, capacityLabel, launchLabel;
+    TextMeshProUGUI manifest, capacityLabel, launchLabel;
     RectTransform cargoMeter;
     Button launchControl, launchFromPad, followFlight, smallRocketButton, largeRocketButton;
     readonly List<(LunarDelivery.Cargo item,TextMeshProUGUI quantity,Button less,Button more)> cargoRows=
@@ -108,7 +108,6 @@ public sealed partial class MoonRushConstruction
         CreatePortView();
 
         TravelButton(travelFrame,"На лунную базу",1194,748,216,44,()=>ShowTravel(0));
-        banner=TravelLabel(orbitView,"",30,785,940,60,21,Light);
         manifestPanel=TravelPanel(travelFrame,"Flight dossier",988,677,410,574);
         var dossierContent=TravelScroll(manifestPanel,18,55,18,45,out _);
         manifest=TravelLabel(dossierContent,"",0,0,350,400,18,Light);
@@ -209,10 +208,10 @@ public sealed partial class MoonRushConstruction
         Fill(cargoMeter,Accent).raycastTarget=false;
         launchControl=TravelButton(loadPanel,"",22,50,506,39,FlightAction);
         launchLabel=launchControl.GetComponentInChildren<TextMeshProUGUI>();
-        TravelButton(portView,"Подготовить ракету",1040,94,362,45,OpenLaunchVehicle);
-        portRocketTypeControl=TravelButton(portView,"Тип ракеты",1040,150,362,45,OpenRocketPicker);
+        prepareRocketControl=TravelButton(portView,"Подготовить ракету",1040,94,362,45,OpenLaunchVehicle);
+        portRocketTypeControl=TravelButton(portView,"Выбрать ракету",1040,94,362,45,OpenRocketPicker);
         launchFromPad=TravelButton(portView,"Запустить ракету",1040,150,362,45,FlightAction);
-        followFlight=TravelButton(portView,"Следить за полётом",1040,150,362,45,()=>ShowTravel(1));
+        followFlight=TravelButton(portView,"Следить за полётом",1040,150,362,45,()=>{ShowTravel(1);FocusFlightOnMap();});
         launchRisk=TravelPanel(portView,"Launch risk",495,530,450,208);
         TravelLabel(launchRisk,"Риск посадки Starship",22,184,407,35,20,Light);
         var risk=TravelLabel(launchRisk,"Нет свободной посадочной площадки. Возможна авария.",
@@ -335,7 +334,6 @@ public sealed partial class MoonRushConstruction
         }
         rocketSelected=true;
         selectedForFlight=delivery.Number;
-        returnToLoadPanel=true;
         CloseRocketPicker();
         AnimatePort();
     }
@@ -586,14 +584,14 @@ public sealed partial class MoonRushConstruction
 
     void RefreshTravel()
     {
-        if(travelScreen==1)
-            banner.text=delivery.State<LunarDelivery.Stage.Launch?"Земля — Луна":"Земля — Луна\n"+DeliveryStatus();
         if(manifestPanel.gameObject.activeSelf) manifest.text=delivery.Manifest()+"\n\n"+(travelScreen==2?SpaceportStatus():DeliveryStatus());
         bool planning=delivery.State==LunarDelivery.Stage.Planning;
         smallRocketButton.interactable=planning;
         largeRocketButton.interactable=planning;
         rocketTypeControl.gameObject.SetActive(planning);
-        portRocketTypeControl.gameObject.SetActive(planning && !loadPanel.gameObject.activeSelf && !rocketPicker.gameObject.activeSelf);
+        bool showRocketControls=!loadPanel.gameObject.activeSelf && !rocketPicker.gameObject.activeSelf;
+        portRocketTypeControl.gameObject.SetActive(planning && !rocketSelected && showRocketControls);
+        prepareRocketControl.gameObject.SetActive((!planning || rocketSelected) && showRocketControls);
         smallRocketButton.targetGraphic.color=delivery.Small?new Color(.15f,.47f,.5f):HudTile;
         largeRocketButton.targetGraphic.color=delivery.Small?HudTile:new Color(.15f,.47f,.5f);
         int mass=delivery.Mass, passengers=delivery.Passengers;
