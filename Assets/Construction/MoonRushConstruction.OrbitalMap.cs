@@ -186,7 +186,7 @@ public sealed partial class MoonRushConstruction
             }
         }
 
-        if(!manifestPanel.gameObject.activeSelf)
+        if(!manifestPanel.gameObject.activeSelf && !messageHistory.gameObject.activeSelf)
         {
             if(Input.GetMouseButton(1) || Input.GetMouseButton(2) || Input.GetKey(KeyCode.LeftArrow) ||
                 Input.GetKey(KeyCode.RightArrow) || Input.GetKey(KeyCode.UpArrow) || Input.GetKey(KeyCode.DownArrow))

@@ -49,7 +49,6 @@ public sealed partial class MoonRushConstruction
             rect.gameObject.SetActive(false);
         }
         CreateBuildingActions(canvas);
-        CreateMessageHistory(canvas);
     }
 
     void UpdatePowerSnapshot(ColonyPowerNetwork.Balance balance)

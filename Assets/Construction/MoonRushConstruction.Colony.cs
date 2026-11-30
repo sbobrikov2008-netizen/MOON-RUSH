@@ -49,11 +49,11 @@ public sealed partial class MoonRushConstruction
     {
         var button=Rect("Colony statistics",canvas,TopLeft,TopLeft,new Vector2(18,-18),new Vector2(224,43));
         HudButton(button,()=>SetDashboardOpen(!colonyPanel.gameObject.activeSelf));
-        Centered(button,"Статистика колонии",16,Light);
+        Centered(button,"Статистика базы",16,Light);
         colonyPanel=Rect("Colony dashboard",canvas,Middle,Middle,Vector2.zero,new Vector2(1010,720));
         Round(Fill(colonyPanel,HudSurface));
         Label(Rect("Statistics title",colonyPanel,TopLeft,TopLeft,new Vector2(26,-13),new Vector2(410,43)),
-            "Статистика колонии",26,Light,FontStyles.Bold);
+            "Статистика базы",26,Light,FontStyles.Bold);
         dayReadout=Label(Rect("Colony day",colonyPanel,TopLeft,TopLeft,new Vector2(780,-20),new Vector2(145,32)),"",15,Muted);
 
         dashboardContent=TravelScroll(colonyPanel,22,20,22,70,out dashboardScroll);
@@ -69,7 +69,7 @@ public sealed partial class MoonRushConstruction
         powerCard=DashboardTile("Электросеть","Power",0,y,width,99,"Выработка · кВт","Потребность · кВт","Баланс · кВт","Зданий без питания");
         y+=113;
         Section("Персонал");
-        populationCard=DashboardTile("Население","Population",0,y,width,91,"Всего","Заняты","Требуется","Дефицит");
+        populationCard=DashboardTile("Персонал базы","Population",0,y,width,91,"Всего","Заняты","Требуется","Дефицит");
         y+=103;
         string[] professionTitles={"Диспетчеры","Инженеры","Учёные"};
         for(int i=0;i<3;i++)
@@ -246,7 +246,7 @@ public sealed partial class MoonRushConstruction
         int perDispatcher=Math.Max(1,colonyBalance.roversPerDispatcher);
         staffingNeed[0]=(managed+2)/3+(rovers+perDispatcher-1)/perDispatcher;
         int siteDispatchers=Math.Min(staffingTotal[0],(activeManaged+2)/3);
-        Assign(CrewProfession.Dispatcher,siteDispatchers,"Координация колонии",BuildingKind.CommandPost);
+        Assign(CrewProfession.Dispatcher,siteDispatchers,"Координация базы",BuildingKind.CommandPost);
         if(command)
             roverSlots=Math.Min(rovers,Assign(CrewProfession.Dispatcher,(rovers+perDispatcher-1)/perDispatcher,
                 "Управление луноходами",BuildingKind.CommandPost)*perDispatcher);
@@ -422,8 +422,8 @@ public sealed partial class MoonRushConstruction
     void UpdateColonyGuidance()
     {
         if(delivery.Number==0)
-            Advise("first","Для основания лунной колонии рекомендуем доставить следующие сооружения:\n\n"+
-                "• Командный пункт — для управления работой колонии.\n\n"+
+            Advise("first","Для основания лунной базы рекомендуем доставить следующие сооружения:\n\n"+
+                "• Командный пункт — для управления работой лунной базы.\n\n"+
                 "• Шлюз — для безопасного перехода экипажа с поверхности Луны внутрь базы.\n\n"+
                 "• Жилой модуль — для проживания и отдыха сотрудников.\n\n"+
                 "• Солнечная электростанция — для обеспечения сооружений электроэнергией.\n\n"+
@@ -454,14 +454,14 @@ public sealed partial class MoonRushConstruction
         previousProblems.Clear();
         previousProblems.UnionWith(currentProblems);
         if(command!=null && colonyPowerGeneration>0f && poweredColony && sentGuidance.Add("first-power"))
-            Notify(NoticeKind.Positive,"Поздравляем! Первые сооружения колонии успешно подключены к электросети.");
+            Notify(NoticeKind.Positive,"Поздравляем! Первые сооружения базы успешно подключены к электросети.");
 
         int population=staffingTotal[0]+staffingTotal[1]+staffingTotal[2];
         if(population==0 && placed.Count==0 && delivery.ConstructionRobots==0) return;
         if(command==null && !commandNoticeSent)
         {
             commandNoticeSent=true;
-            Advise("command","Постройте командный пункт, чтобы начать работу колонии.");
+            Advise("command","Постройте командный пункт, чтобы начать работу базы.");
         }
         if(population>0)
         {

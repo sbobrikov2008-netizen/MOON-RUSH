@@ -4,7 +4,7 @@ using UnityEngine.UI;
 
 public sealed partial class MoonRushConstruction
 {
-    const float StageScale=.64f;
+    const float StageScale=.64f, FalconBeam=.88f;
     const float HeavyLength=397f*StageScale, OrbitalLength=155f*StageScale;
     static readonly Vector2 LaunchFoot=new Vector2(LaunchCenter,168f);
     readonly List<RawImage> cloudBank=new List<RawImage>();
@@ -257,10 +257,11 @@ public sealed partial class MoonRushConstruction
 
         Vector2 climb=LaunchFoot+Vector2.up*lift;
         float stackScale=delivery.Small?SmallStackScale:1f;
+        float beam=delivery.Small?FalconBeam:1f;
         Vector2 upperOrigin=climb+Vector2.up*((HeavyLength-1f)*stackScale);
         Vector2 shipOrigin=climb+Vector2.up*((HeavyLength+OrbitalLength-2f)*stackScale);
-        heavyStage.rectTransform.sizeDelta=new Vector2(161*StageScale,HeavyLength*stackScale);
-        orbitalStage.rectTransform.sizeDelta=new Vector2(161*StageScale,OrbitalLength*stackScale);
+        heavyStage.rectTransform.sizeDelta=new Vector2(161*StageScale*beam,HeavyLength*stackScale);
+        orbitalStage.rectTransform.sizeDelta=new Vector2(161*StageScale*beam,OrbitalLength*stackScale);
         Pose(heavyStage,climb,launchVisible,0);
         heavyStage.texture=delivery.Small?falconBooster:starshipBooster;
         float release=LunarDelivery.BoostersRelease;
@@ -269,9 +270,10 @@ public sealed partial class MoonRushConstruction
         Pose(leftBooster,climb+new Vector2(-BoosterOffset,6f)+Drift(seconds,release,-1f),boosters,roll);
         Pose(rightBooster,climb+new Vector2(BoosterOffset,6f)+Drift(seconds,release,1f),boosters,-roll);
         Pose(orbitalStage,upperOrigin,launchVisible,0);
+        payloadAdapter.rectTransform.localScale=new Vector3(beam,1f,1f);
         Pose(payloadAdapter,upperOrigin+Vector2.up*((OrbitalLength-34f)*stackScale),launchVisible,0);
         transferVehicle.texture=delivery.Small?smallShipSprite:largeShipSprite;
-        transferVehicle.rectTransform.sizeDelta=new Vector2((delivery.Small?175f:161f)*StageScale,(delivery.Small?134f:180f)*StageScale);
+        transferVehicle.rectTransform.sizeDelta=new Vector2((delivery.Small?175f:161f)*StageScale*beam,(delivery.Small?134f:180f)*StageScale);
         Pose(transferVehicle,shipOrigin,launchVisible,0);
         if(earthShipFlag.gameObject.activeSelf==delivery.Small) earthShipFlag.gameObject.SetActive(!delivery.Small);
         float glow=thrust*(1-Ease(0,1,2.7f,6.5f,ignition));
@@ -283,7 +285,7 @@ public sealed partial class MoonRushConstruction
         for(int i=0;i<engineJets.Length;i++)
         {
             bool active=launchVisible && ignition>=0 && (i<4 || !delivery.Small && seconds<release);
-            Vector2 nozzle=climb+(i<4?new Vector2(CoreNozzles[i],1f):new Vector2(i==4?-BoosterOffset:BoosterOffset,6f));
+            Vector2 nozzle=climb+(i<4?new Vector2(CoreNozzles[i]*beam,1f):new Vector2(i==4?-BoosterOffset:BoosterOffset,6f));
             float pulse=1f+.07f*Mathf.Sin(now*24f+i*2.1f);
             float requested=(i<4?154f:121f)*(.7f+.3f*thrust)*thrust*pulse;
             float width=28f*(1+vacuum*.72f);
@@ -478,6 +480,8 @@ public sealed partial class MoonRushConstruction
         {
             var arm=towerRestraints[i];
             Pose(arm,new Vector2(887f,ServiceHeight(i==0?471f:373f,small)),true,-7f*armRetraction);
+            float hullLip=small?LaunchCenter+(HatchLip-LaunchCenter)*FalconBeam:HatchLip;
+            arm.rectTransform.sizeDelta=new Vector2(887f-hullLip,29f);
             arm.rectTransform.localScale=new Vector3(
                 Mathf.Cos(armRetraction*82f*Mathf.PI/180f),1,1);
         }
@@ -487,6 +491,8 @@ public sealed partial class MoonRushConstruction
         {
             float side=i%2==0?-1f:1f;
             Pose(holdDowns[i],HoldDownFoot(i),true,side*24f*release);
+            float reach=50f-(i/2)*10f+(small?(1f-FalconBeam)*29f:0f);
+            holdDowns[i].rectTransform.sizeDelta=new Vector2(reach,31f);
             holdDowns[i].rectTransform.localScale=new Vector3(1f-.73f*release,1f-.36f*release,1f);
         }
         int slot=cargo?cargoIndex%TruckBatchSize:0;
@@ -716,7 +722,7 @@ public sealed partial class MoonRushConstruction
 
     void NavigateTravel(ref Vector2 goal,ref float zoom,float minimum,float maximum,Vector2 extent,bool allow)
     {
-        if(!allow) return;
+        if(!allow || (messageHistory!=null && messageHistory.gameObject.activeSelf)) return;
         float wheel=Input.mouseScrollDelta.y;
         if(wheel!=0f) zoom=Mathf.Clamp(zoom*Mathf.Exp(wheel*.11f),minimum,maximum);
         float speed=380f*Time.unscaledDeltaTime;

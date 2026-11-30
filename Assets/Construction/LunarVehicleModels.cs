@@ -234,7 +234,7 @@ internal sealed class LunarVehicleModels
             (4.44f,2.51f,4),(5.70f,2.51f,0),(8.86f,2.50f,0),(9.18f,2.50f,1),
             (14.17f,2.48f,0),(15.40f,2.47f,1),(17.34f,2.43f,0),(20.48f,2.38f,0),
             (21.38f,2.25f,0),(22.31f,1.98f,1),(23.54f,1.62f,0),(24.74f,1.12f,0),
-            (25.82f,.61f,0),(26.57f,.24f,0),(26.84f,.014f,4)
+            (25.82f,.61f,0),(26.57f,.24f,0),(26.84f,.014f,0)
         };
         for(int j=1;j<rings.Length;j++)
         for(int i=0;i<sides;i++)
@@ -245,15 +245,16 @@ internal sealed class LunarVehicleModels
             bool window=compact?j==13 && (bay is 5 or 7 or 9 or 11 or 21 or 23 or 25 or 27):
                 j==13 && (bay is 5 or 7 or 9 or 11);
             int material=window?3:rings[j].finish;
-            if(compact) hull.SmoothQuad(material,R(j-1,i),R(j,i),R(j,i+1),R(j-1,i+1),
+            hull.SmoothQuad(material,R(j-1,i),R(j,i),R(j,i+1),R(j-1,i+1),
                 N(j-1,i),N(j,i),N(j,i+1),N(j-1,i+1));
-            else hull.Quad(material,R(j-1,i),R(j,i),R(j,i+1),R(j-1,i+1));
         }
         for(int i=0;i<sides;i++) hull.Face(1,Vector3.up*rings[0].y,R(0,i),R(0,i+1));
+        // Preserve the bay openings and their moving doors, then blend into the slimmer upper shell.
+        float BeamAt(float y) => compact?Mathf.Lerp(1f,.88f,Mathf.SmoothStep(0f,1f,(y-8.86f)/3.1f)):1f;
         Vector3 R(int j,int i)
         {
             float angle=i*Mathf.PI*2f/sides;
-            float radius=rings[j].r;
+            float radius=rings[j].r*BeamAt(rings[j].y);
             return new Vector3(radius*Mathf.Cos(angle),rings[j].y,radius*Mathf.Sin(angle));
         }
         Vector3 N(int j,int i)
@@ -261,7 +262,7 @@ internal sealed class LunarVehicleModels
             var near=rings[Mathf.Max(0,j-1)];
             var far=rings[Mathf.Min(j+1,rings.Length-1)];
             float angle=i*Mathf.PI*2f/sides;
-            return new Vector3(Mathf.Cos(angle),-(far.r-near.r)/(far.y-near.y),Mathf.Sin(angle)).normalized;
+            return new Vector3(Mathf.Cos(angle),-(far.r*BeamAt(far.y)-near.r*BeamAt(near.y))/(far.y-near.y),Mathf.Sin(angle)).normalized;
         }
         // Pressurised freight recess behind the curved hatch; the lift meets this floor.
         hull.Box(1,new Vector3(0,3.56f,1.16f),new Vector3(1.96f,1.60f,.10f),Quaternion.identity);
@@ -275,7 +276,7 @@ internal sealed class LunarVehicleModels
             hull.Box(1,turn*new Vector3(0f,6.34f,2.47f),new Vector3(.43f,4.06f,.15f),turn);
             for(int clip=0;clip<8;clip++)
                 hull.Box(4,turn*new Vector3(0f,4.72f+clip*.466f,2.572f),new Vector3(.48f,.085f,.11f),turn);
-            hull.Box(2,turn*new Vector3(0f,10.52f,(compact?2.482f:2.508f)),new Vector3(1.15f,.18f,.044f),turn);
+            hull.Box(2,turn*new Vector3(0f,10.52f,(compact?2.482f*BeamAt(10.52f):2.508f)),new Vector3(1.15f,.18f,.044f),turn);
         }
 
         if(compact)
@@ -387,10 +388,10 @@ internal sealed class LunarVehicleModels
             strut.Box(1,foot+Vector3.up*.31f,new Vector3(.52f,.14f,.59f),Quaternion.identity);
             MeshPart(leg,strut.Build("Damper and landing foot"),new[]{white,graphite,nickel});
         }
-        Part(root,PrimitiveType.Cube,new Vector3(0,12.2f,compact?2.484f:2.495f),new Vector3(compact?.84f:.55f,compact?.39f:.28f,.023f),FlagMaterial());
+        Part(root,PrimitiveType.Cube,new Vector3(0,12.2f,compact?2.484f*BeamAt(12.2f):2.495f),new Vector3(compact?.84f:.55f,compact?.39f:.28f,.023f),FlagMaterial());
         MeshPart(root,hull.Build("Rocket body and engine assembly"),new[]{white,graphite,marking,glazing,nickel});
         // Match the tapered shell at both edges of the lettering, above the cargo and passenger doors.
-        RocketNameplate(root,compact,compact?2.470f:2.477f,compact?2.464f:2.463f,compact?13.20f:15.72f);
+        RocketNameplate(root,compact,compact?2.470f*BeamAt(13.20f):2.477f,compact?2.464f*BeamAt(14.20f):2.463f,compact?13.20f:15.72f);
         Light glow=exhaust.gameObject.AddComponent<Light>();
         glow.color=new Color(1f,.58f,.26f);
         glow.range=12f;

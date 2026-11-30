@@ -42,7 +42,7 @@ public sealed partial class MoonRushConstruction
         var close=Rect("Close messages",messageHistory,Vector2.one,Vector2.one,new Vector2(-11f,-10f),new Vector2(36f,32f));
         HudButton(close,()=>ShowMessageHistory(false));
         Centered(close,"×",22,Light);
-        var viewport=Stretch("Message history viewport",messageHistory,14f,58f,14f,55f);
+        var viewport=Stretch("Message history viewport",messageHistory,14f,58f,25f,55f);
         Fill(viewport,Color.clear);
         viewport.gameObject.AddComponent<RectMask2D>();
         messageScroll=viewport.gameObject.AddComponent<ScrollRect>();
@@ -52,11 +52,21 @@ public sealed partial class MoonRushConstruction
         messageScroll.movementType=ScrollRect.MovementType.Clamped;
         var content=Rect("Messages archive",viewport,TopLeft,TopLeft,Vector2.zero,new Vector2(0f,0f));
         content.anchorMax=Vector2.one;
-        content.gameObject.AddComponent<ContentSizeFitter>().verticalFit=ContentSizeFitter.FitMode.PreferredSize;
         messageList=Label(content,"",15,Light);
         messageList.alignment=TextAlignmentOptions.TopLeft;
         WrapText(messageList);
+        messageList.overflowMode=TextOverflowModes.Overflow;
         messageScroll.content=content;
+        var track=Stretch("Message scrollbar",messageHistory,361f,58f,13f,55f);
+        Round(Fill(track,HudTile));
+        var thumb=Stretch("Message scroll handle",track,0f,0f,0f,0f);
+        var scrollbar=track.gameObject.AddComponent<Scrollbar>();
+        scrollbar.direction=Scrollbar.Direction.BottomToTop;
+        scrollbar.handleRect=thumb;
+        var handle=Fill(thumb,Accent);
+        Round(handle);
+        scrollbar.targetGraphic=handle;
+        messageScroll.verticalScrollbar=scrollbar;
 
         var clear=Rect("Clear messages",messageHistory,new Vector2(1f,0f),new Vector2(1f,0f),new Vector2(-14f,12f),new Vector2(213f,35f));
         HudButton(clear,ClearMessageHistory);
@@ -98,7 +108,7 @@ public sealed partial class MoonRushConstruction
         if(!visible) return;
         unreadMessages=0;
         SyncMessageBadge();
-        RenderMessageHistory();
+        RenderMessageHistory(true);
     }
 
     void ClearMessageHistory()
@@ -115,8 +125,11 @@ public sealed partial class MoonRushConstruction
         ShowMessageHistory(true);
     }
 
-    void RenderMessageHistory()
+    void RenderMessageHistory(bool scrollToTop=false)
     {
+        RectTransform content=messageScroll.content;
+        float oldHeight=content.rect.height;
+        float oldOffset=content.anchoredPosition.y;
         var text=new StringBuilder();
         for(int i=messageArchive.Count-1;i>=0;i--)
         {
@@ -133,9 +146,14 @@ public sealed partial class MoonRushConstruction
                 .Append("</b>\n").Append(entry.message).Append("</color>");
         }
         messageList.text=text.Length==0?"Сообщений пока нет":text.ToString().TrimEnd();
-        LayoutRebuilder.ForceRebuildLayoutImmediate(messageScroll.content);
+        Rect viewport=messageScroll.viewport.rect;
+        float width=Mathf.Max(1f,viewport.width-messageList.margin.x-messageList.margin.z);
+        float height=Mathf.Max(viewport.height,Mathf.Ceil(messageList.GetPreferredValues(messageList.text,width,float.PositiveInfinity).y)+8f);
+        content.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical,height);
         messageScroll.StopMovement();
-        messageScroll.verticalNormalizedPosition=1f;
+        float scrollRange=height-viewport.height;
+        float offset=scrollToTop || oldOffset<1f?0f:oldOffset+height-oldHeight;
+        messageScroll.verticalNormalizedPosition=scrollRange>0f?1f-Mathf.Clamp01(offset/scrollRange):1f;
     }
 
     void ReportLunarImpact(LunarDelivery.CrashReport report)

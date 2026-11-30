@@ -117,9 +117,14 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
         if(font!=null)
             uiFont=TMP_FontAsset.CreateFontAsset(font,90,9,GlyphRenderMode.SDFAA,1024,1024);
         ownsUiFont=uiFont!=null;
-        if(ownsUiFont && fontShader!=null) uiFont.material.shader=fontShader;
-        if(uiFont==null) uiFont=Resources.Load<TMP_FontAsset>("LiberationSans Fallback");
-        if(uiFont==null)
+        if(ownsUiFont && fontShader!=null && uiFont.material!=null) uiFont.material.shader=fontShader;
+        if(!PrepareUiFont(uiFont))
+        {
+            ReleaseUiFont();
+            uiFont=Resources.Load<TMP_FontAsset>("LiberationSans Fallback");
+            if(!PrepareUiFont(uiFont)) uiFont=TMP_Settings.defaultFontAsset;
+        }
+        if(!PrepareUiFont(uiFont))
         {
             Debug.LogError("MOON RUSH: не удалось загрузить шрифт интерфейса.",this);
             return;
@@ -881,7 +886,7 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
     {
         if(commandNoticeSent) return;
         commandNoticeSent=true;
-        ArchiveNotice(NoticeKind.Warning,"Для полноценной работы колонии необходимо построить командный пункт");
+        ArchiveNotice(NoticeKind.Warning,"Для полноценной работы базы необходимо построить командный пункт");
     }
 
     void ApplyPowerBalance()
@@ -1383,6 +1388,7 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
         CreateColonyHud(canvas.transform);
         CreateColonyDashboard(canvas.transform);
         CreateTravel(canvas.transform);
+        CreateMessageHistory(canvas.transform);
         CreateCountrySelection(canvas.transform);
     }
 
@@ -1653,6 +1659,7 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
         rect.gameObject.SetActive(false);
         var text = rect.gameObject.AddComponent<TextMeshProUGUI>();
         text.font = uiFont;
+        text.fontSharedMaterial = uiFont.material;
         text.text = content;
         text.fontSize = size;
         text.fontStyle = style;
@@ -1693,10 +1700,24 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
             thumbnail.Release();
             Destroy(thumbnail);
         }
+        ReleaseUiFont();
+    }
+
+    static bool PrepareUiFont(TMP_FontAsset asset)
+    {
+        if(asset==null || asset.material==null) return false;
+        // The lookup table initializes the serialized font definition on first access.
+        return asset.characterLookupTable!=null;
+    }
+
+    void ReleaseUiFont()
+    {
         if (!ownsUiFont || uiFont==null) return;
-        foreach (Texture2D atlas in uiFont.atlasTextures)
-            if (atlas != null) Destroy(atlas);
+        if(uiFont.atlasTextures!=null)
+            foreach (Texture2D atlas in uiFont.atlasTextures)
+                if (atlas != null) Destroy(atlas);
         Destroy(uiFont.material);
         Destroy(uiFont);
+        ownsUiFont=false;
     }
 }
