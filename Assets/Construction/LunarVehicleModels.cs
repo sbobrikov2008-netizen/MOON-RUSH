@@ -223,10 +223,10 @@ internal sealed class LunarVehicleModels
         var rings=compact?new (float y,float r,int finish)[]
         {
             (2.18f,1.92f,4),(2.77f,2.50f,4),(3.33f,2.54f,1),(4.38f,2.54f,1),
-            (4.44f,2.56f,4),(5.70f,2.50f,0),(8.86f,2.50f,0),(9.18f,2.66f,4),
-            (10.04f,2.86f,0),(12.95f,3.24f,0),(14.84f,3.35f,0),(16.15f,3.25f,0),
-            (17.28f,3.07f,0),(18.48f,2.79f,0),(19.50f,2.39f,4),(20.38f,1.89f,0),
-            (20.95f,1.34f,0),(21.27f,.73f,0),(21.41f,.012f,0)
+            (4.44f,2.51f,4),(5.70f,2.50f,0),(8.86f,2.50f,0),(9.18f,2.49f,1),
+            (10.04f,2.48f,0),(12.95f,2.46f,0),(14.84f,2.44f,0),(15.37f,2.43f,1),
+            (15.93f,2.41f,0),(16.22f,2.39f,0),(17.45f,2.25f,0),(18.62f,1.93f,0),
+            (19.76f,1.41f,0),(20.74f,.72f,0),(21.41f,.012f,0)
         }:new (float y,float r,int finish)[]
         {
             (2.18f,2.22f,4),(2.77f,2.50f,4),(3.33f,2.54f,1),(4.38f,2.54f,1),
@@ -241,7 +241,7 @@ internal sealed class LunarVehicleModels
             int bay=i/(sides/32);
             if((j==3 || j==4) && bay>=6 && bay<10) continue;
             if(j==6 && bay>=14 && bay<18) continue;
-            bool window=compact?j==13 && (bay is 4 or 5 or 7 or 8 or 10 or 11 or 20 or 21 or 23 or 24 or 26 or 27):
+            bool window=compact?j==13 && (bay is 5 or 7 or 9 or 11 or 21 or 23 or 25 or 27):
                 j==13 && (bay is 5 or 7 or 9 or 11);
             int material=window?3:rings[j].finish;
             if(compact) hull.SmoothQuad(material,R(j-1,i),R(j,i),R(j,i+1),R(j-1,i+1),
@@ -274,19 +274,19 @@ internal sealed class LunarVehicleModels
             hull.Box(1,turn*new Vector3(0f,6.34f,2.47f),new Vector3(.43f,4.06f,.15f),turn);
             for(int clip=0;clip<8;clip++)
                 hull.Box(4,turn*new Vector3(0f,4.72f+clip*.466f,2.572f),new Vector3(.48f,.085f,.11f),turn);
-            hull.Box(2,turn*new Vector3(0f,10.52f,2.508f),new Vector3(1.15f,.18f,.044f),turn);
+            hull.Box(2,turn*new Vector3(0f,10.52f,(compact?2.482f:2.508f)),new Vector3(1.15f,.18f,.044f),turn);
         }
 
         if(compact)
         {
+            // Circumferential seams between the stacked white shell panels.
+            foreach(int ring in new[]{9,10,13})
             for(int sector=0;sector<sides;sector++)
             {
-                hull.SmoothQuad(2,R(10,sector)*1.003f,R(11,sector)*1.003f,
-                    R(11,sector+1)*1.003f,R(10,sector+1)*1.003f,
-                    N(10,sector),N(11,sector),N(11,sector+1),N(10,sector+1));
-                // A narrow panel seam separates the equipment belt from the lower shell.
-                Vector3 a=R(9,sector), b=R(9,sector+1);
-                hull.Tube(4,a*1.002f,b*1.002f,.018f,.018f,5);
+                Vector3 a=R(ring,sector), b=R(ring,sector+1);
+                a.x*=1.003f; a.z*=1.003f;
+                b.x*=1.003f; b.z*=1.003f;
+                hull.Tube(4,a,b,.014f,.014f,5);
             }
             for(int i=0;i<4;i++)
             {
@@ -335,6 +335,17 @@ internal sealed class LunarVehicleModels
                 float y=.78f+rib*.19f,r=(.649f-rib*.05f)*size;
                 hull.Tube(4,bell+Vector3.up*y,bell+Vector3.up*(y+.045f),r,r,16);
             }
+            if(compact)
+            {
+                for(int line=0;line<3;line++)
+                {
+                    float angle=line*Mathf.PI*2f/3f;
+                    var radial=new Vector3(Mathf.Cos(angle),0,Mathf.Sin(angle))*size;
+                    hull.Tube(4,bell+radial*.56f+Vector3.up*1.02f,
+                        bell+radial*.43f+Vector3.up*1.91f,.037f,.043f,6);
+                }
+                hull.Tube(2,bell+Vector3.up*1.88f,bell+Vector3.up*2.03f,.45f*size,.45f*size,12);
+            }
             Transform jet=Root(exhaust,"Nozzle exhaust");
             jet.localPosition=bell+Vector3.up*.68f;
             var plumes=new ExpeditionMesh(3);
@@ -375,7 +386,7 @@ internal sealed class LunarVehicleModels
             strut.Box(1,foot+Vector3.up*.31f,new Vector3(.52f,.14f,.59f),Quaternion.identity);
             MeshPart(leg,strut.Build("Damper and landing foot"),new[]{white,graphite,nickel});
         }
-        Part(root,PrimitiveType.Cube,new Vector3(0,12.2f,compact?3.18f:2.495f),new Vector3(compact?.84f:.55f,compact?.39f:.28f,.023f),FlagMaterial());
+        Part(root,PrimitiveType.Cube,new Vector3(0,12.2f,compact?2.484f:2.495f),new Vector3(compact?.84f:.55f,compact?.39f:.28f,.023f),FlagMaterial());
         MeshPart(root,hull.Build("Rocket body and engine assembly"),new[]{white,graphite,marking,glazing,nickel});
         Light glow=exhaust.gameObject.AddComponent<Light>();
         glow.color=new Color(1f,.58f,.26f);
