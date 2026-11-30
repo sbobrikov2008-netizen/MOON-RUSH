@@ -18,7 +18,7 @@ public sealed partial class MoonRushConstruction
     LunarDelivery.Cargo inspectedPayload;
     bool rocketSelected;
     int selectedForFlight;
-    TextMeshProUGUI manifest, capacityLabel, launchLabel;
+    TextMeshProUGUI manifest, capacityLabel, launchLabel, cargoRocketTitle;
     RectTransform cargoMeter;
     Button launchControl, launchFromPad, smallRocketButton, largeRocketButton;
     readonly List<(LunarDelivery.Cargo item,TextMeshProUGUI quantity,Button less,Button more)> cargoRows=
@@ -71,8 +71,6 @@ public sealed partial class MoonRushConstruction
     void CreateTravel(Transform canvas)
     {
         travelControls=mapCamera.GetComponent<MoonRushCamera>();
-        ChooseRocket(true);
-        rocketSelected=false;
         delivery.RoverBatteryKwh=colonyBalance.roverBatteryKwh;
         delivery.CargoUnloaded+=box=>
         {
@@ -145,6 +143,8 @@ public sealed partial class MoonRushConstruction
         FitHudText(payloadDetails,12,15);
         TravelButton(payloadCard,"×",299,479,34,32,ClosePayloadCard);
         payloadCard.gameObject.SetActive(false);
+        cargoRocketTitle=Label(Rect("Selected rocket",loadPanel,TopLeft,TopLeft,
+            new Vector2(22f,-30f),new Vector2(436f,38f)),"",25,Light,FontStyles.Bold);
         TravelButton(loadPanel,"×",488,560,42,38,()=>{loadPanel.gameObject.SetActive(false); ClosePayloadCard(); RefreshTravel();});
         string[] tabs={"Персонал","Сооружения","Груз"};
         for(int i=0;i<tabs.Length;i++)
@@ -476,7 +476,7 @@ public sealed partial class MoonRushConstruction
     void ShowManifest()
     {
         manifestPanel.gameObject.SetActive(true);
-        manifest.text=delivery.Manifest()+"\n\n"+(travelScreen==2?SpaceportStatus():DeliveryStatus());
+        RefreshTravel();
     }
 
     void ShowLoadCategory(int index)
@@ -544,7 +544,7 @@ public sealed partial class MoonRushConstruction
             LunarDelivery.Stage.Landing=>"Снижение над лунной базой",
             LunarDelivery.Stage.Crashing=>"Связь нестабильна · аварийное снижение",
             LunarDelivery.Stage.Unloading=>$"Разгрузка · {delivery.Delivered} из {delivery.Containers} контейнеров",
-            _=>"Взлёт с Луны"
+            _=>"Разгрузка завершена"
         };
     }
 
@@ -584,8 +584,10 @@ public sealed partial class MoonRushConstruction
 
     void RefreshTravel()
     {
-        if(manifestPanel.gameObject.activeSelf) manifest.text=delivery.Manifest()+"\n\n"+(travelScreen==2?SpaceportStatus():DeliveryStatus());
         bool planning=delivery.State==LunarDelivery.Stage.Planning;
+        if(manifestPanel.gameObject.activeSelf)
+            manifest.text=planning && !rocketSelected?"Ракета не выбрана":
+                delivery.Manifest()+"\n\n"+(travelScreen==2?SpaceportStatus():DeliveryStatus());
         smallRocketButton.interactable=planning;
         largeRocketButton.interactable=planning;
         bool showRocketControls=!loadPanel.gameObject.activeSelf && !rocketPicker.gameObject.activeSelf;
@@ -594,8 +596,9 @@ public sealed partial class MoonRushConstruction
         chooseCargoControl.gameObject.SetActive(configuringRocket);
         prepareRocketControl.gameObject.SetActive(configuringRocket);
         prepareRocketControl.interactable=configuringRocket && delivery.CanBegin;
-        smallRocketButton.targetGraphic.color=delivery.Small?new Color(.15f,.47f,.5f):HudTile;
-        largeRocketButton.targetGraphic.color=delivery.Small?HudTile:new Color(.15f,.47f,.5f);
+        cargoRocketTitle.text=rocketSelected?(delivery.Small?"Falcon 9":"Starship"):"";
+        smallRocketButton.targetGraphic.color=rocketSelected && delivery.Small?new Color(.15f,.47f,.5f):HudTile;
+        largeRocketButton.targetGraphic.color=rocketSelected && !delivery.Small?new Color(.15f,.47f,.5f):HudTile;
         int mass=delivery.Mass, passengers=delivery.Passengers;
         capacityLabel.text=$"Масса груза: {mass:N0} / {delivery.MassLimit:N0} кг"+
             $"\nПассажиры: {passengers} / {delivery.SeatLimit-delivery.Robots*2}"+

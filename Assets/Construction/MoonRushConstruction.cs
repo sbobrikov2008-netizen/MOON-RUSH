@@ -14,6 +14,7 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
     [SerializeField] Terrain terrain;
     [SerializeField] Font font;
     [SerializeField] Shader fontShader;
+    [SerializeField] TMP_FontAsset fallbackFont;
     [SerializeField] Texture2D hammerIcon;
     [SerializeField] Material previewMaterial;
     [SerializeField, Min(10f)] float landingHazardRadius = 49f;
@@ -114,6 +115,10 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
     {
         if (mapCamera == null || terrain == null || previewMaterial == null ||
             !terrain.TryGetComponent(out surface)) return;
+        // Resolve the project font before TMP begins its first canvas layout pass.
+        var builtInFont=TMP_Settings.defaultFontAsset;
+        if(!PrepareUiFont(fallbackFont)) fallbackFont=Resources.Load<TMP_FontAsset>("LiberationSans Fallback");
+        if(!PrepareUiFont(fallbackFont)) fallbackFont=builtInFont;
         if(font!=null)
             uiFont=TMP_FontAsset.CreateFontAsset(font,90,9,GlyphRenderMode.SDFAA,1024,1024);
         ownsUiFont=uiFont!=null;
@@ -121,8 +126,7 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
         if(!PrepareUiFont(uiFont))
         {
             ReleaseUiFont();
-            uiFont=Resources.Load<TMP_FontAsset>("LiberationSans Fallback");
-            if(!PrepareUiFont(uiFont)) uiFont=TMP_Settings.defaultFontAsset;
+            uiFont=fallbackFont;
         }
         if(!PrepareUiFont(uiFont))
         {
@@ -1666,6 +1670,7 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
 
     TextMeshProUGUI Label(RectTransform rect, string content, int size, Color color, FontStyles style = FontStyles.Normal)
     {
+        bool wasActive=rect.gameObject.activeSelf;
         rect.gameObject.SetActive(false);
         var text = rect.gameObject.AddComponent<TextMeshProUGUI>();
         text.font = uiFont;
@@ -1676,7 +1681,7 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
         text.color = color;
         text.alignment = TextAlignmentOptions.Left;
         text.raycastTarget = false;
-        rect.gameObject.SetActive(true);
+        rect.gameObject.SetActive(wasActive);
         return text;
     }
 
@@ -1715,7 +1720,8 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
 
     static bool PrepareUiFont(TMP_FontAsset asset)
     {
-        if(asset==null || asset.material==null) return false;
+        if(asset==null || asset.material==null || asset.atlasTextures==null ||
+            asset.atlasTextures.Length==0 || asset.atlasTextures[0]==null) return false;
         // The lookup table initializes the serialized font definition on first access.
         return asset.characterLookupTable!=null;
     }
