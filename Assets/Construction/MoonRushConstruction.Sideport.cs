@@ -34,7 +34,6 @@ public sealed partial class MoonRushConstruction
     Vector2 portPan, portPanGoal;
     const float PassengerGround=126f, PassengerDeck=541f;
     readonly RawImage[] holdDowns=new RawImage[6];
-    RawImage garageShutter;
     const float LaunchZoom=1.05f, ExhaustTail=168f;
     // Surface profile in the side-on artwork: the central exhaust trench opens below the deck.
     const float PadLeft=LaunchCenter-151f, PadRight=LaunchCenter+151f;
@@ -81,7 +80,6 @@ public sealed partial class MoonRushConstruction
         Facility("Control","Mission control",335,129,296,128);
 
         PortObject(sideportWorld,"Shadow","Hangar contact shadow",new Vector2(HangarX+10f,HangarBase+2f),new Vector2(352f,25f));
-        PortObject(sideportWorld,"Hangar","Assembly hangar",new Vector2(HangarX,HangarBase),new Vector2(384f,208f));
         Facility("Yard","Separate personnel walkway",330,139,366,12);
         Facility("Tanks","Propellant storage",1540,130,295,132);
         Facility("Lamp","Western floodlight",218,128,55,145);
@@ -133,16 +131,16 @@ public sealed partial class MoonRushConstruction
                 Vector2.zero,new Vector2(128f,24f));
         for(int i=0;i<36;i++)
             launchVapor.Add(PlacePortImage(sideportWorld,"Pooled launch vapor",PortTexture("VaporPuff"),Vector2.zero,new Vector2(110,77)));
+        for(int i=0;i<boosterMounts.Length;i++)
+        {
+            boosterMounts[i]=PortObject(sideportWorld,"BoosterMount","Bolted booster attachment",Vector2.zero,new Vector2(33f,10f));
+            if(i%2==0) boosterMounts[i].uvRect=new Rect(1f,0f,-1f,1f);
+        }
         heavyStage=RocketPart("HeavyStage","Booster",HeavyLength);
         falconBooster=PortTexture("FalconBooster");
         starshipBooster=PortTexture("StarshipBooster");
         leftBooster=PortObject(sideportWorld,"SideBooster","Port booster",Vector2.zero,new Vector2(29,205));
         rightBooster=PortObject(sideportWorld,"SideBooster","Starboard booster",Vector2.zero,new Vector2(29,205));
-        for(int i=0;i<boosterMounts.Length;i++)
-        {
-            boosterMounts[i]=PortObject(sideportWorld,"BoosterMount","Bolted booster attachment",Vector2.zero,new Vector2(29f,13f));
-            if(i%2==0) boosterMounts[i].uvRect=new Rect(1f,0f,-1f,1f);
-        }
         orbitalStage=RocketPart("OrbitalStage","Orbital insertion stage",OrbitalLength);
         transferVehicle=RocketPart("TransferVehicle","Transfer vehicle",180*StageScale);
         largeShipSprite=PortTexture("TransferVehicle");
@@ -184,7 +182,8 @@ public sealed partial class MoonRushConstruction
             holdDowns[i].rectTransform.pivot=new Vector2(i%2==0?.18f:.82f,.28f);
             if(i%2==1) holdDowns[i].uvRect=new Rect(1,0,-1,1);
         }
-        garageShutter=PortObject(sideportWorld,"GarageShutter","Motorized hangar shutter",new Vector2(HangarX-118f,HangarBase+20f),new Vector2(78f,106f));
+        // The wall occludes vehicles entering from the left as they drive behind it.
+        PortObject(sideportWorld,"Hangar","Assembly hangar",new Vector2(HangarX,HangarBase),new Vector2(384f,208f));
 
 
         void Facility(string texture,string title,float x,float y,float width,float height)
@@ -390,7 +389,7 @@ public sealed partial class MoonRushConstruction
     const float YardLiftX=837f, LiftDeckLower=153f, LiftDeckUpper=534f, HatchLip=769f, TrolleyInside=726f;
     const float DepotTruck=105f, BayTruck=686f, TruckDeck=125f;
     const float TruckCargoOffset=3f, ParkedForkX=760f, LiftForkX=866f;
-    const float RoadSurface=104f, HangarX=1200f, HangarBase=104f, GarageSill=146f, GarageInteriorEdge=1127f;
+    const float RoadSurface=104f, HangarX=1200f, HangarBase=RoadSurface;
     const float BusHome=1070f, BusStop=990f;
     const float ForkClearance=11f, CarryReach=29f;
     const float PickCargo=.32f, ForkTravel=.40f, ForkAtLift=.51f, LoadLift=.57f;
@@ -461,8 +460,7 @@ public sealed partial class MoonRushConstruction
         {
             X=x;
             Depth=depth;
-            SurfaceY=Mathf.Lerp(RoadSurface,GarageSill,Mathf.Clamp01(depth/.78f))+
-                10f*Mathf.InverseLerp(.78f,1f,depth);
+            SurfaceY=RoadSurface+2f*depth;
         }
         internal bool InGarage=>Depth>=.999f;
     }
@@ -593,44 +591,33 @@ public sealed partial class MoonRushConstruction
         float clock=leaving?Mathf.Min(delivery.GroundClock,LunarDelivery.GroundShelterTime):
             clear?Mathf.Max(0f,LunarDelivery.GroundShelterTime-restTime):0f;
         var traffic=SampleGarageTraffic(clock);
-        // The shutter atlas uses the same camera and quarter-turn as the hangar.
-        int shutterFrame=Mathf.RoundToInt(traffic.Gate*23f);
-        garageShutter.uvRect=new Rect((shutterFrame%6)/6f,(3-shutterFrame/6)/4f,1f/6f,1f/4f);
-        if(garageShutter.gameObject.activeSelf!=(shutterFrame<23))
-            garageShutter.gameObject.SetActive(shutterFrame<23);
 
         if(leaving || clear && clock>0f)
         {
-            RenderVehicle(crewBus,traffic.Bus,1.3f,99f,39f);
-            RenderVehicle(cargoTruck,traffic.Truck,1.65f,86f,37f);
-            RenderVehicle(forklift,traffic.Fork,0f,43f,46f);
+            RenderVehicle(crewBus,traffic.Bus,1.3f);
+            RenderVehicle(cargoTruck,traffic.Truck,1.65f);
+            RenderVehicle(forklift,traffic.Fork,0f);
             SetForks(traffic.Fork.X,ForkClearance,traffic.Fork.SurfaceY+TruckDeck-RoadSurface,
                 traffic.Fork.Depth<.04f);
         }
         else
         {
-            RestoreVehicle(crewBus,99f,39f);
-            RestoreVehicle(cargoTruck,86f,37f);
-            RestoreVehicle(forklift,43f,46f);
+            RestoreVehicle(crewBus);
+            RestoreVehicle(cargoTruck);
+            RestoreVehicle(forklift);
         }
 
-        static void RestoreVehicle(RawImage vehicle,float width,float height)
+        static void RestoreVehicle(RawImage vehicle)
         {
             vehicle.rectTransform.localScale=Vector3.one;
-            vehicle.rectTransform.sizeDelta=new Vector2(width,height);
         }
 
-        static void RenderVehicle(RawImage vehicle,VehiclePose pose,float wheelInset,float width,float height)
+        static void RenderVehicle(RawImage vehicle,VehiclePose pose,float wheelInset)
         {
-            float turn=Mathf.Sin(Mathf.PI*Mathf.Clamp01(pose.Depth));
-            float scale=1f-.23f*pose.Depth;
-            float scaleX=scale*(1f-.16f*turn);
-            float left=pose.X-width*scaleX*.5f;
-            float fraction=pose.Depth>0f?Mathf.Clamp01((GarageInteriorEdge-left)/(width*scaleX)):1f;
-            vehicle.rectTransform.sizeDelta=new Vector2(width*fraction,height);
-            vehicle.uvRect=new Rect(0f,0f,fraction,1f);
-            Pose(vehicle,new Vector2(left+width*fraction*scaleX*.5f,pose.SurfaceY-wheelInset*scale),fraction>.001f,-5f*turn);
-            vehicle.rectTransform.localScale=new Vector3(scaleX,scale,1f);
+            float scale=1f-.10f*pose.Depth;
+            vehicle.uvRect=new Rect(0f,0f,1f,1f);
+            Pose(vehicle,new Vector2(pose.X,pose.SurfaceY-wheelInset*scale),!pose.InGarage,0f);
+            vehicle.rectTransform.localScale=Vector3.one*scale;
         }
     }
 
