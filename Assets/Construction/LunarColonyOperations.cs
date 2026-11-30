@@ -1092,13 +1092,12 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
         }
         if(delivery.State==LunarDelivery.Stage.Holding)
         {
-            var pad=delivery.Small?PrepareFieldLanding():Find(BuildingKind.LandingPad);
-            if(pad==null)
+            var pad=delivery.Small?PrepareFieldLanding():FindFreeLandingPad();
+            if(pad==null || delivery.Small && !LandingZoneFree(pad))
             {
                 if(!delivery.Small && !delivery.HasTouchedDown) StartEmergencyDescent();
                 return;
             }
-            if(!LandingZoneFree(pad)) return;
             launchPad=pad;
             if(delivery.Small && rocket.root==transportRocket.root)
             {

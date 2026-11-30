@@ -220,7 +220,14 @@ internal sealed class LunarVehicleModels
         nickel.SetFloat("_Metallic",.62f);
         var hull=new ExpeditionMesh(5);
         const int sides=32;
-        var rings=new (float y,float r,int finish)[]
+        var rings=compact?new (float y,float r,int finish)[]
+        {
+            (2.18f,1.92f,4),(2.77f,2.50f,4),(3.33f,2.54f,1),(4.38f,2.54f,1),
+            (4.44f,2.56f,4),(5.70f,2.50f,0),(8.86f,2.50f,0),(9.18f,2.66f,4),
+            (10.04f,2.86f,0),(12.95f,3.24f,0),(14.84f,3.35f,0),(16.15f,3.25f,0),
+            (17.28f,3.07f,0),(18.48f,2.79f,0),(19.50f,2.39f,4),(20.38f,1.89f,0),
+            (20.95f,1.34f,0),(21.27f,.73f,0),(21.41f,.012f,0)
+        }:new (float y,float r,int finish)[]
         {
             (2.18f,2.22f,4),(2.77f,2.50f,4),(3.33f,2.54f,1),(4.38f,2.54f,1),
             (4.44f,2.51f,4),(5.70f,2.51f,0),(8.86f,2.50f,0),(9.18f,2.50f,1),
@@ -233,7 +240,8 @@ internal sealed class LunarVehicleModels
         {
             if((j==3 || j==4) && i>=6 && i<10) continue;
             if(j==6 && i>=14 && i<18) continue;
-            bool window=j==13 && (i is 5 or 7 or 9 or 11);
+            bool window=compact?j==13 && (i is 4 or 5 or 7 or 8 or 10 or 11 or 20 or 21 or 23 or 24 or 26 or 27):
+                j==13 && (i is 5 or 7 or 9 or 11);
             hull.Quad(window?3:rings[j].finish,R(j-1,i),R(j,i),R(j,i+1),R(j-1,i+1));
         }
         for(int i=0;i<sides;i++) hull.Face(1,Vector3.up*rings[0].y,R(0,i),R(0,i+1));
@@ -241,7 +249,6 @@ internal sealed class LunarVehicleModels
         {
             float angle=i*Mathf.PI*2f/sides;
             float radius=rings[j].r;
-            if(compact && j>=9) radius*=1f-.16f*(j-8)/10f;
             return new Vector3(radius*Mathf.Cos(angle),rings[j].y,radius*Mathf.Sin(angle));
         }
         // Pressurised freight recess behind the curved hatch; the lift meets this floor.
@@ -259,6 +266,23 @@ internal sealed class LunarVehicleModels
             hull.Box(2,turn*new Vector3(0f,10.52f,2.508f),new Vector3(1.15f,.18f,.044f),turn);
         }
 
+        if(compact)
+        {
+            for(int sector=0;sector<sides;sector++)
+            {
+                hull.Quad(2,R(10,sector)*1.003f,R(11,sector)*1.003f,
+                    R(11,sector+1)*1.003f,R(10,sector+1)*1.003f);
+                // A narrow panel seam separates the equipment belt from the lower shell.
+                Vector3 a=R(9,sector), b=R(9,sector+1);
+                hull.Tube(4,a*1.002f,b*1.002f,.018f,.018f,5);
+            }
+            for(int i=0;i<4;i++)
+            {
+                Quaternion bearing=Quaternion.Euler(0,45f+i*90f,0);
+                hull.Box(4,bearing*new Vector3(0,2.95f,2.48f),new Vector3(.92f,1.35f,.63f),bearing);
+                hull.Tube(2,bearing*new Vector3(0,3.24f,2.84f),bearing*new Vector3(0,4.09f,2.65f),.11f,.12f,10);
+            }
+        }
         Transform cabinHatch=Root(root,"Passenger hatch");
         var door=new ExpeditionMesh(3);
         for(int sector=14;sector<18;sector++)
@@ -332,7 +356,7 @@ internal sealed class LunarVehicleModels
             strut.Box(1,foot+Vector3.up*.31f,new Vector3(.52f,.14f,.59f),Quaternion.identity);
             MeshPart(leg,strut.Build("Damper and landing foot"),new[]{white,graphite,nickel});
         }
-        Part(root,PrimitiveType.Cube,new Vector3(0,12.2f,2.495f),new Vector3(.55f,.28f,.023f),FlagMaterial());
+        Part(root,PrimitiveType.Cube,new Vector3(0,12.2f,compact?3.18f:2.495f),new Vector3(compact?.84f:.55f,compact?.39f:.28f,.023f),FlagMaterial());
         MeshPart(root,hull.Build("Rocket body and engine assembly"),new[]{white,graphite,marking,glazing,nickel});
         Light glow=exhaust.gameObject.AddComponent<Light>();
         glow.color=new Color(1f,.58f,.26f);

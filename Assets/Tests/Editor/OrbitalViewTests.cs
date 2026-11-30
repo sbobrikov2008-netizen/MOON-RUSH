@@ -102,6 +102,18 @@ public sealed class OrbitalViewTests
     }
 
     [Test]
+    public void ExpeditionCargoBridgeConnectsAtTheLowerHatchWithoutAJump()
+    {
+        var method=ViewMath("SampleCargoMoveForVehicle");
+        object Sample(float t,bool small)=>method.Invoke(null,new object[]{t,small});
+        Vector2 Crate(float t,bool small)=>(Vector2)Field(Sample(t,small),"Crate");
+        Assert.That(Crate(.85f,true).y,Is.LessThan(Crate(.85f,false).y));
+        foreach(bool small in new[]{true,false})
+        foreach(float handoff in new[]{.32f,.57f,.77f,.90f})
+            Assert.That(Vector2.Distance(Crate(handoff-.00001f,small),Crate(handoff+.00001f,small)),Is.LessThan(.08f));
+    }
+
+    [Test]
     public void GarageTrafficWaitsAtStopLinesAndCrossesOnlyThroughTheOpenGate()
     {
         var sample=ViewMath("SampleGarageTraffic");

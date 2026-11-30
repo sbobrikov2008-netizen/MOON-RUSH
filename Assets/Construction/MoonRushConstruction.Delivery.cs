@@ -76,9 +76,9 @@ public sealed partial class MoonRushConstruction
         rocketSelected=false;
         delivery.RoverBatteryKwh=colonyBalance.roverBatteryKwh;
         delivery.AvailableGroundCrew=()=>staffingTotal[0]+staffingTotal[1]+staffingTotal[2];
-        delivery.CargoUnloaded+=item=>
+        delivery.CargoUnloaded+=box=>
         {
-            if(item.Supply>=0) reserves[item.Supply]+=item.ResourceQuantity;
+            if(box.Contents.Supply>=0) reserves[box.Contents.Supply]+=box.ResourceQuantity;
         };
         delivery.Journey=Mathf.Max(1f,transitSeconds);
         AddManifests();
@@ -215,7 +215,7 @@ public sealed partial class MoonRushConstruction
         followFlight=TravelButton(portView,"Следить за полётом",1040,150,362,45,()=>ShowTravel(1));
         launchRisk=TravelPanel(portView,"Launch risk",495,530,450,208);
         TravelLabel(launchRisk,"Посадочная площадка отсутствует",22,184,407,35,20,Light);
-        var risk=TravelLabel(launchRisk,"Без площадки к моменту прибытия ракета потерпит крушение.",
+        var risk=TravelLabel(launchRisk,"Если к моменту прибытия нет готовой свободной площадки, ракета потерпит крушение.",
             22,139,405,60,17,Light);
         WrapText(risk);
         TravelButton(launchRisk,"Отмена",22,50,123,35,()=>launchRisk.gameObject.SetActive(false));
@@ -280,7 +280,6 @@ public sealed partial class MoonRushConstruction
 
     string RocketSelectionIssue(bool small)
     {
-        if(!small && LandingPad()==null) return "Для большой ракеты нужна готовая посадочная станция.";
         int seats=small?colonyBalance.smallSeats:colonyBalance.largeSeats;
         int modules=small?colonyBalance.smallModules:colonyBalance.largeModules;
         int mass=small?colonyBalance.smallMass:colonyBalance.largeMass;
@@ -314,7 +313,7 @@ public sealed partial class MoonRushConstruction
         ClosePayloadCard();
         loadPanel.gameObject.SetActive(false);
         manifestPanel.gameObject.SetActive(false);
-        rocketWarning.text=LandingPad()==null?RocketSelectionIssue(false):"";
+        rocketWarning.text="";
         rocketPicker.SetAsLastSibling();
         rocketPicker.gameObject.SetActive(true);
         RefreshTravel();
@@ -539,7 +538,7 @@ public sealed partial class MoonRushConstruction
             LunarDelivery.Stage.Countdown=>$"Старт через {Mathf.CeilToInt(LunarDelivery.CountdownDuration-delivery.Elapsed)} с",
             LunarDelivery.Stage.Launch=>"Старт с Земли",
             LunarDelivery.Stage.Transit=>$"Перелёт · {delivery.Progress:P0} · до Луны {Mathf.CeilToInt(delivery.Journey-delivery.Elapsed)} с",
-            LunarDelivery.Stage.Holding=>"Ожидание свободной посадочной площадки",
+            LunarDelivery.Stage.Holding=>delivery.Small?"Поиск места посадки на грунт":"Проверка посадочной площадки",
             LunarDelivery.Stage.Landing=>"Снижение над лунной базой",
             LunarDelivery.Stage.Crashing=>"Связь нестабильна · аварийное снижение",
             LunarDelivery.Stage.Unloading=>$"Разгрузка · {delivery.Delivered} из {delivery.Containers} контейнеров",
@@ -557,8 +556,8 @@ public sealed partial class MoonRushConstruction
             {
                 string operation=progress<.22f?"Доставка груза":progress<.57f?"Разгрузка грузовика":
                     progress<.77f?"Подъём контейнера":progress<.90f?"Передача контейнера в ракету":"Возврат техники";
-                var parcel=delivery.PackedCargo(container)?.Contents;
-                string contents=parcel==null?string.Empty:$" · {parcel.Name} · контейнер {container+1:N0}";
+                var parcel=delivery.PackedCargo(container);
+                string contents=parcel==null?string.Empty:$" · {parcel.Contents.Name} × {parcel.Quantity}";
                 return $"{operation} · {container+1}/{delivery.Containers}{contents}";
             }
             return phase switch

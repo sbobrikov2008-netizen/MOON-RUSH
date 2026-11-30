@@ -31,11 +31,24 @@ internal sealed class LunarDelivery
         internal int Supply=-1;
     }
 
+    internal static UnityEngine.Color ContainerTint(Cargo cargo) => (cargo?.Supply ?? -1) switch
+    {
+        0 => new UnityEngine.Color(.97f,.68f,.30f),
+        1 => new UnityEngine.Color(.39f,.75f,1f),
+        2 => new UnityEngine.Color(.72f,.91f,.49f),
+        _ => UnityEngine.Color.white
+    };
+
     internal sealed class Container
     {
         internal readonly Cargo Contents;
         internal readonly int Number;
-        internal Container(Cargo contents,int number) { Contents=contents; Number=number; }
+        internal readonly int Quantity;
+        internal int Mass => Contents.Kilograms*Quantity;
+        internal double ResourceQuantity => Contents.ResourceQuantity*Quantity;
+
+        internal Container(Cargo contents,int number,int quantity=1)
+        { Contents=contents; Number=number; Quantity=quantity; }
     }
 
     internal sealed class CrashReport
@@ -95,7 +108,7 @@ internal sealed class LunarDelivery
     internal float BootstrapBattery { get; private set; }
     internal void UseAssemblyEnergy(float amount)=>BootstrapBattery=Math.Max(0f,BootstrapBattery-amount);
     internal double ColonyDay;
-    internal event Action<Cargo> CargoUnloaded;
+    internal event Action<Container> CargoUnloaded;
     internal int ModuleCount { get { int n=0; foreach(var item in Items) if(item.Kind==Category.Modules) n+=item.Count; return n; } }
     internal int Robots
     {
@@ -118,7 +131,16 @@ internal sealed class LunarDelivery
     internal int Mass { get { int sum=0; foreach(var item in Items) sum+=item.Count*item.Kilograms; return sum; } }
     internal int Passengers { get { int sum=0; foreach(var item in Items) if(item.Kind==Category.Crew) sum+=item.Count; return sum; } }
     internal int Freight { get { int sum=0; foreach(var item in Items) if(item.Kind!=Category.Crew) sum+=item.Count; return sum; } }
-    internal int Containers => State==Stage.Planning?Freight:manifest.Count;
+    internal int Containers => State==Stage.Planning?CountContainers():manifest.Count;
+    int CountContainers()
+    {
+        int count=0;
+        foreach(var item in Items)
+            if(item.Kind!=Category.Crew && item.Count>0)
+                count+=item.Supply>=0?1:item.Count;
+        return count;
+    }
+
     internal int ModuleStock(BuildingKind kind) => unloadedModules.TryGetValue(kind,out int count)?count:0;
 
     internal bool UseModule(BuildingKind kind)
@@ -185,9 +207,14 @@ internal sealed class LunarDelivery
         delivered.Clear();
         manifest.Clear();
         foreach(var item in Items)
-            if(item.Kind!=Category.Crew)
+        {
+            if(item.Kind==Category.Crew || item.Count==0) continue;
+            if(item.Supply>=0)
+                manifest.Add(new Container(item,manifest.Count+1,item.Count));
+            else
                 for(int unit=0;unit<item.Count;unit++)
                     manifest.Add(new Container(item,manifest.Count+1));
+        }
         Enter(Stage.Loading);
         AssignCrew();
         return true;
@@ -251,7 +278,7 @@ internal sealed class LunarDelivery
             ConstructionRobots++;
             BootstrapBattery+=RoverBatteryKwh;
         }
-        CargoUnloaded?.Invoke(box.Contents);
+        CargoUnloaded?.Invoke(box);
         if(box.Contents.Module is BuildingKind kind)
         {
             unloadedModules[kind]=ModuleStock(kind)+1;
@@ -270,6 +297,7 @@ internal sealed class LunarDelivery
         if(State!=Stage.Crashing) return null;
         var modules=new Dictionary<string,int>();
         var supplies=new Dictionary<string,int>();
+        var netResources=new Dictionary<string,(double amount,string unit)>();
         int destroyed=0;
         foreach(var box in manifest)
         {
@@ -277,12 +305,17 @@ internal sealed class LunarDelivery
             destroyed++;
             var losses=box.Contents.Kind==Category.Modules?modules:supplies;
             string name=box.Contents.Name;
-            losses[name]=losses.TryGetValue(name,out int count)?count+1:1;
+            losses[name]=losses.TryGetValue(name,out int count)?count+box.Quantity:box.Quantity;
+            if(box.Contents.Supply>=0)
+            {
+                netResources.TryGetValue(name,out var previous);
+                netResources[name]=(previous.amount+box.ResourceQuantity,box.Contents.Supply==1?"л":"кг");
+            }
         }
         var lossesText=new StringBuilder($"Рейс {Flight}\nРакета: «Селена»\nПогибших членов экипажа: {CrewManifest.Count}");
         foreach(var passenger in CrewManifest)
             lossesText.Append($"\n• {passenger.Name} — {passenger.Role}");
-        lossesText.Append($"\nУничтожено контейнеров: {destroyed}\nПотерянные здания: {Format(modules)}\nПотерянные ресурсы: {Format(supplies)}");
+        lossesText.Append($"\nУничтожено контейнеров: {destroyed}\nПотерянные здания: {Format(modules)}\nПотерянные ресурсы: {Format(supplies,netResources)}");
         foreach(var passenger in CrewManifest)
             if(passenger.Person!=null)
             {
@@ -293,11 +326,16 @@ internal sealed class LunarDelivery
         Complete();
         return report;
 
-        static string Format(Dictionary<string,int> quantities)
+        static string Format(Dictionary<string,int> quantities,Dictionary<string,(double amount,string unit)> resources=null)
         {
             if(quantities.Count==0) return "нет";
             var values=new List<string>(quantities.Count);
-            foreach(var loss in quantities) values.Add($"{loss.Key} × {loss.Value}");
+            foreach(var loss in quantities)
+            {
+                string amount=resources!=null && resources.TryGetValue(loss.Key,out var resource)?
+                    $" ({resource.amount:N0} {resource.unit})":"";
+                values.Add($"{loss.Key} × {loss.Value}{amount}");
+            }
             return string.Join(", ",values);
         }
     }

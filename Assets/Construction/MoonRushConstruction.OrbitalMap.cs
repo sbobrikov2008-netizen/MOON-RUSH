@@ -20,6 +20,8 @@ public sealed partial class MoonRushConstruction
     bool arrivalRefined;
     float orbitZoom=1f, orbitZoomGoal=1f;
     bool trackVehicle;
+    RawImage trackedShip;
+    Texture2D expeditionIcon, transportIcon;
 
     void CreateOrbitView()
     {
@@ -38,7 +40,9 @@ public sealed partial class MoonRushConstruction
 
         tracker=Rect("Flight marker",orbitalWorld,Vector2.zero,Middle,Vector2.zero,new Vector2(51,51));
         MakeButton(tracker,Color.clear,ShowManifest);
-        Thumbnail(Stretch("Transport icon",tracker,12,7,12,7),PortTexture("TransferVehicle"));
+        transportIcon=PortTexture("TransferVehicle");
+        expeditionIcon=PortTexture("ExpeditionVehicle");
+        trackedShip=Thumbnail(Stretch("Transport icon",tracker,12,7,12,7),transportIcon);
         var shader=Resources.Load<Shader>("Sideport/OrbitalGlobe");
         orbitalShader=shader;
         Globe("Земля","EarthAlbedo",EarthCenter,EarthDiameter,shader,()=>SelectPlanet(planets[3]),out earthSurface);
@@ -172,6 +176,8 @@ public sealed partial class MoonRushConstruction
         float progress=delivery.Progress;
         if(active)
         {
+            var icon=delivery.Small?expeditionIcon:transportIcon;
+            if(trackedShip.texture!=icon) ShowThumbnail(trackedShip,icon);
             Vector2 where=TransferPoint(progress,arrivalMoon);
             tracker.anchoredPosition=where;
             Vector2 axis=TransferPoint(Mathf.Min(1,progress+.01f),arrivalMoon)-

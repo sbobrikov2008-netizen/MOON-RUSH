@@ -98,6 +98,15 @@ internal sealed partial class LunarColonyOperations
     bool WorkingCargo(Agent agent) => agent!=null && (transfers[0].Worker==agent || transfers[1].Worker==agent);
     Mesh shippingMesh;
     Material[] shippingMaterials;
+    readonly Material[][] resourceShippingMaterials=new Material[3][];
+
+    BuildingInstance FindFreeLandingPad()
+    {
+        foreach(var building in buildings)
+            if(building!=null && building.Kind==BuildingKind.LandingPad && LandingZoneFree(building))
+                return building;
+        return null;
+    }
 
     bool LandingZoneFree(BuildingInstance pad)
     {
@@ -323,7 +332,7 @@ internal sealed partial class LunarColonyOperations
                 {
                     Root=transfer.Crate, Name=item.Name, Description=item.Description, Flight=delivery.Flight,
                     Type=item.Kind==LunarDelivery.Category.Modules?"Модульный комплект":"Ресурсы и оборудование",
-                    Quantity=1, Mass=item.Kilograms, Number=box.Number, Image=item.Image
+                    Quantity=box.Quantity, Mass=box.Mass, Number=box.Number, Image=item.Image
                 });
                 transfer.Crate=null;
                 if(transfer.Cart!=null) transfer.Cart.gameObject.SetActive(false);
@@ -360,7 +369,7 @@ internal sealed partial class LunarColonyOperations
         transfer.Crate.localPosition=onLift;
         float handoff=Mathf.SmoothStep(0,1,(liftClock-2.80f)/1.35f);
         var hand=transfer.Worker==constructionBot?transfer.Worker.Model.Tool.TransformPoint(new Vector3(0,-.145f,.24f)):
-            transfer.Worker.Model.Root.TransformPoint(HeavyContainer(transfer.Cargo.Contents)?
+            transfer.Worker.Model.Root.TransformPoint(HeavyContainer(transfer.Cargo)?
                 new Vector3(0,.21f,.74f):new Vector3(0,.82f,.48f));
         transfer.Crate.position=Vector3.Lerp(rocket.root.TransformPoint(onLift),hand,handoff);
         var ship=rocket.root.localScale;
@@ -374,7 +383,7 @@ internal sealed partial class LunarColonyOperations
         Vector3 handPosition=transfer.Crate.position;
         transfer.Crate.SetParent(transfer.Worker==constructionBot?transfer.Worker.Model.Tool:transfer.Worker.Model.Root,true);
         transfer.Crate.position=handPosition;
-        if(transfer.Worker==constructionBot || !HeavyContainer(transfer.Cargo.Contents)) return;
+        if(transfer.Worker==constructionBot || !HeavyContainer(transfer.Cargo)) return;
         if(transfer.Cart==null) transfer.Cart=BuildCargoCart();
         transfer.Cart.SetParent(transfer.Worker.Model.Root,false);
         transfer.Cart.localPosition=new Vector3(0,.10f,.74f);
@@ -382,7 +391,7 @@ internal sealed partial class LunarColonyOperations
         transfer.Cart.gameObject.SetActive(true);
     }
 
-    static bool HeavyContainer(LunarDelivery.Cargo item)=>item.Count*(long)item.Kilograms>=700L;
+    static bool HeavyContainer(LunarDelivery.Container box)=>box.Mass>=700;
 
     Transform BuildCargoCart()
     {
@@ -433,7 +442,7 @@ internal sealed partial class LunarColonyOperations
         if(worker.Route.Count==0) return false;
         worker.OnRamp=true;
         bool rover=worker==constructionBot;
-        Step(worker,rover?1.25f:transfer.Crate!=null?(HeavyContainer(transfer.Cargo.Contents)?.62f:.74f):1.02f,true,rover);
+        Step(worker,rover?1.25f:transfer.Crate!=null?(HeavyContainer(transfer.Cargo)?.62f:.74f):1.02f,true,rover);
         worker.OnRamp=false;
         Vector3 current=worker.Model.Root.position;
         if((current-transfer.LastWalkPosition).sqrMagnitude>.09f)
@@ -557,13 +566,24 @@ internal sealed partial class LunarColonyOperations
                 shape.Box(1,new Vector3(x*.42f,.94f,z*.36f),new Vector3(.21f,.11f,.19f),Quaternion.identity);
             }
             shape.Box(1,new Vector3(0,.55f,-.443f),new Vector3(.3f,.105f,.06f),Quaternion.identity);
-            shape.Box(2,new Vector3(.21f,.27f,-.436f),new Vector3(.27f,.085f,.025f),Quaternion.identity);
+            for(int face=-1;face<=1;face+=2)
+            {
+                shape.Box(2,new Vector3(0,.27f,face*.433f),new Vector3(.62f,.12f,.025f),Quaternion.identity);
+                shape.Box(2,new Vector3(face*.507f,.27f,0),new Vector3(.025f,.12f,.57f),Quaternion.identity);
+            }
             shippingMesh=shape.Build("Reusable freight container");
         }
         var root=new GameObject(cargo.Name,typeof(MeshFilter),typeof(MeshRenderer)).transform;
         root.SetParent(parent,false);
         root.GetComponent<MeshFilter>().sharedMesh=shippingMesh;
-        root.GetComponent<MeshRenderer>().sharedMaterials=shippingMaterials;
+        var palette=shippingMaterials;
+        if(cargo.Supply>=0 && cargo.Supply<resourceShippingMaterials.Length)
+        {
+            palette=resourceShippingMaterials[cargo.Supply] ??= new[]{
+                shippingMaterials[0],shippingMaterials[1],
+                deliveryMaterials("Resource freight band "+cargo.Supply,LunarDelivery.ContainerTint(cargo))};
+        }
+        root.GetComponent<MeshRenderer>().sharedMaterials=palette;
         root.localScale=ShippingScale(cargo);
         return root;
     }
