@@ -184,9 +184,11 @@ public sealed class LunarDeliveryTests
         AddResource("Продовольствие",0,6,30);
         AddResource("Кислород",2,6,20);
         Assert.That(Value("Containers"),Is.EqualTo(5));
+        Assert.That(Value("SupplyContainers"),Is.EqualTo(3));
         Assert.That(Value("Mass"),Is.EqualTo(2000));
         Arrive();
         Assert.That(Value("Containers"),Is.EqualTo(5));
+        Assert.That(Value("SupplyContainers"),Is.EqualTo(3));
         Assert.That(Call("ModuleStock",kind),Is.EqualTo(0));
         var first=Call("PackedCargo",0);
         var second=Call("PackedCargo",1);

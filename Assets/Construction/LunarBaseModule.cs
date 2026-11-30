@@ -631,11 +631,11 @@ public sealed class LunarBaseModule : MonoBehaviour
                 Box(Frame,new Vector3(side*15.19f,7.44f,end*10.14f),
                     new Vector3(2.29f,.31f,.60f),Quaternion.Euler(0f,-side*end*43f,0f));
             }
-            Box(Shell,new Vector3(side*11.08f,1.42f,10.91f),new Vector3(7.09f,1.62f,.27f));
-            Box(Shell,new Vector3(side*11.08f,6.16f,10.91f),new Vector3(7.09f,3.02f,.27f));
+            Box(Shell,new Vector3(side*11.24f,1.42f,10.91f),new Vector3(6.77f,1.62f,.27f));
+            Box(Shell,new Vector3(side*11.24f,6.16f,10.91f),new Vector3(6.77f,3.02f,.27f));
             for (int column = 0; column <= 4; column++)
             {
-                float facadeX = side * (7.58f + column * 1.79f);
+                float facadeX = side * (7.90f + column * 1.79f);
                 Box(Frame, new Vector3(facadeX, 3.44f, 10.94f), new Vector3(.19f, 2.48f, .27f));
                 if (column == 4) continue;
                 Vector3 a = new Vector3(facadeX, 2.22f, 11.04f);
@@ -643,16 +643,16 @@ public sealed class LunarBaseModule : MonoBehaviour
                 if (side > 0) Pane(a,b,b+Vector3.up*2.44f,a+Vector3.up*2.44f);
                 else Pane(b,a,a+Vector3.up*2.44f,b+Vector3.up*2.44f);
             }
-            Box(Frame,new Vector3(side*7.61f,4.54f,11.0f),new Vector3(.36f,7.85f,.46f));
-            Box(Window,new Vector3(side*8.02f,7.77f,11.08f),new Vector3(.62f,.23f,.11f));
+            Box(Frame,new Vector3(side*7.93f,4.54f,11.0f),new Vector3(.36f,7.85f,.46f));
+            Box(Window,new Vector3(side*8.34f,7.77f,11.08f),new Vector3(.62f,.23f,.11f));
             Box(Shell,new Vector3(side*8.06f,4.13f,-10.91f),new Vector3(13.30f,7.08f,.27f));
             Box(Frame,new Vector3(side*1.51f,2.03f,-11.0f),new Vector3(.18f,2.81f,.28f));
             Beam(Frame,new Vector3(side*5.3f,floor+.018f,-8.8f),new Vector3(side*5.3f,floor+.018f,10.4f),.045f);
             Equipment(new Vector3(side*13.1f,floor,1.69f),2.09f,2.69f);
             Box(Window,new Vector3(side*13.1f,1.70f,3.10f),new Vector3(.53f,.24f,.055f));
         }
-        Box(Frame,new Vector3(0f,8.91f,11.0f),new Vector3(15.27f,.35f,.52f));
-        Box(Shell,new Vector3(0f,9.2f,10.94f),new Vector3(15.34f,.47f,.29f));
+        Box(Frame,new Vector3(0f,8.91f,11.0f),new Vector3(15.91f,.35f,.52f));
+        Box(Shell,new Vector3(0f,9.2f,10.94f),new Vector3(15.98f,.47f,.29f));
         Box(Shell,new Vector3(0f,4.12f,-10.99f),new Vector3(3.12f,7.14f,.31f));
 
         for (int i=frameStart;i<vertices.Count;i++) vertices[i]=Raise(vertices[i]);
@@ -745,9 +745,9 @@ public sealed class LunarBaseModule : MonoBehaviour
         for(int i=frameStart;i<vertices.Count;i++) vertices[i]=HangarPlan(vertices[i]);
         for(int i=paneStart;i<glassVertices.Count;i++) glassVertices[i]=HangarPlan(glassVertices[i]);
         for(int side=-1;side<=1;side+=2)
-        for(int bay=-1;bay<=1;bay++)
+        for(int bay=0;bay<2;bay++)
         {
-            float z=bay*13.55f-1.5f;
+            float z=LunarColonyOperations.ParkingPoint(bay*2).y;
             float x=side*14.4f;
             Box(Dark,new Vector3(x,.626f,z),new Vector3(10.6f,.018f,12.25f));
             for(int edge=-1;edge<=1;edge+=2)
@@ -766,8 +766,8 @@ public sealed class LunarBaseModule : MonoBehaviour
         // The separate gate mesh starts raised. A later controller can lower it on the guide rails.
         CargoGate=Machinery("Cargo gate (open)",HangarPlan(new Vector3(0f,10.22f,11.03f)),()=>{
             for(int blade=0;blade<6;blade++)
-                Box(Frame,new Vector3(0f,blade*.16f,0f),new Vector3(26.075f,.135f,.34f));
-            Box(Frame,new Vector3(0f,.02f,.16f),new Vector3(25.76f,.045f,.061f));
+                Box(Frame,new Vector3(0f,blade*.16f,0f),new Vector3(27.19f,.135f,.34f));
+            Box(Frame,new Vector3(0f,.02f,.16f),new Vector3(26.88f,.045f,.061f));
         });
     }
 

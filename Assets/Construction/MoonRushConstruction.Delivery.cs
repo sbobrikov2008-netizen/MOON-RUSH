@@ -18,8 +18,7 @@ public sealed partial class MoonRushConstruction
     LunarDelivery.Cargo inspectedPayload;
     bool rocketSelected;
     int selectedForFlight;
-    TextMeshProUGUI banner, manifest, capacityLabel, launchLabel, fuelGauge;
-    RectTransform fuelFill;
+    TextMeshProUGUI banner, manifest, capacityLabel, launchLabel;
     RectTransform cargoMeter;
     Button launchControl, launchFromPad, followFlight, smallRocketButton, largeRocketButton;
     readonly List<(LunarDelivery.Cargo item,TextMeshProUGUI quantity,Button less,Button more)> cargoRows=
@@ -205,12 +204,7 @@ public sealed partial class MoonRushConstruction
             }
             panel.sizeDelta=new Vector2(0f,y+14f);
         }
-        fuelGauge=TravelLabel(loadPanel,"",20,153,516,28,15,Light);
-        var fuelTrack=Rect("Fuel readout",loadPanel,TopLeft,TopLeft,new Vector2(22,-462),new Vector2(506,5));
-        Fill(fuelTrack,HudTile).raycastTarget=false;
-        fuelFill=Rect("Fuel volume",fuelTrack,new Vector2(0,.5f),new Vector2(0,.5f),Vector2.zero,new Vector2(0,5));
-        Fill(fuelFill,Accent).raycastTarget=false;
-        capacityLabel=TravelLabel(loadPanel,"",20,116,516,45,15,Light);
+        capacityLabel=TravelLabel(loadPanel,"",20,153,516,78,14,Light);
         var bar=Rect("Cargo capacity",loadPanel,TopLeft,TopLeft,new Vector2(22,-526),new Vector2(506,6));
         Fill(bar,HudTile);
         cargoMeter=Rect("Cargo used",bar,new Vector2(0f,.5f),new Vector2(0f,.5f),Vector2.zero,new Vector2(0,6));
@@ -260,7 +254,7 @@ public sealed partial class MoonRushConstruction
                 Kilograms=Mathf.RoundToInt(item.footprintRadius*340f),Kind=LunarDelivery.Category.Modules,Module=item.kind,Image=item.thumbnail});
         }
         void Add(string name,string detail,int tare,double quantity,string image,int supply) =>
-            delivery.Items.Add(new LunarDelivery.Cargo{Name=name,Description=detail,Kilograms=SupplyPackageMass(quantity,tare),ResourceQuantity=quantity,Kind=LunarDelivery.Category.Supplies,Supply=supply,Image=PortTexture(LunarDelivery.SupplyArtwork(supply)) ?? FlightPicture(image)});
+            delivery.Items.Add(new LunarDelivery.Cargo{Name=name,Description=detail,Kilograms=SupplyPackageMass(quantity,tare),ResourceQuantity=quantity,Kind=LunarDelivery.Category.Supplies,Supply=supply,Image=FlightPicture(image)});
     }
 
     readonly Dictionary<ColonyPersonnel.Member,TextMeshProUGUI> personnelLabels=new Dictionary<ColonyPersonnel.Member,TextMeshProUGUI>();
@@ -382,13 +376,13 @@ public sealed partial class MoonRushConstruction
                 $"\nВыработка электроэнергии: до {definition.solarCapacityKw:0.#} кВт":
                 definition.powerDemandKw>0?$"\nПотребление электроэнергии: {definition.powerDemandKw:0.#} кВт":"";
             string dispatch=kind==BuildingKind.CommandPost?
-                $"\n\nДиспетчеры:\n• 1 диспетчер на каждые 3 работающих здания с персоналом.\n• 1 диспетчер на каждые {colonyBalance.roversPerDispatcher} работающих лунохода.":"";
+                "\n\nОдин диспетчер управляет тремя зданиями или двумя луноходами. Командный пункт также учитывается в количестве зданий.":"";
             payloadDetails.text=CatalogText(definition.description)+"\n"+energy+
-                $"\nНеобходимый персонал: {crew}"+(definition.capacity>0?$"\nВместимость: {definition.capacity}":"")+
+                $"\nНеобходимый персонал: {crew}"+(kind==BuildingKind.CargoHangar?"\nВместимость: 4 лунохода.\nБез ангара луноходы не могут работать.":definition.capacity>0?$"\nВместимость: {definition.capacity}":"")+
                 PayloadProduction(kind,definition)+dispatch+(industry.CanOrder(kind)?"":"\n"+ColonyIndustry.OrderRequirement(kind));
         }
         else if(item.Robot)
-            payloadDetails.text=$"Разгружает контейнеры и строит без диспетчера, пока заряжен монтажный аккумулятор.\n\nМест в ракете: 2\nМасса: {item.Kilograms:N0} кг"+
+            payloadDetails.text=$"Выполняет задачи при наличии работающего ангара и диспетчера.\n\nМест в ракете: 2\nМасса: {item.Kilograms:N0} кг"+
                 $"\nМонтажный аккумулятор: {colonyBalance.roverBatteryKwh:F0} кВт·ч\nДля исследований: 1 диспетчер на {colonyBalance.roversPerDispatcher} лунохода";
         else
         {
@@ -605,9 +599,10 @@ public sealed partial class MoonRushConstruction
         smallRocketButton.targetGraphic.color=delivery.Small?new Color(.15f,.47f,.5f):HudTile;
         largeRocketButton.targetGraphic.color=delivery.Small?HudTile:new Color(.15f,.47f,.5f);
         int mass=delivery.Mass, passengers=delivery.Passengers;
-        fuelGauge.text=$"Топливо · {delivery.FuelFraction:P0}";
-        fuelFill.sizeDelta=new Vector2(506f*delivery.FuelFraction,5);
-        capacityLabel.text=$"Груз {mass:N0} / {delivery.MassLimit:N0} кг · Осталось {delivery.MassLimit-mass:N0} кг\nМеста {passengers+delivery.Robots*2}/{delivery.SeatLimit} · Сооружения {delivery.ModuleCount}/{delivery.ModuleLimit} · Контейнеры {delivery.Containers}";
+        capacityLabel.text=$"Масса груза: {mass:N0} / {delivery.MassLimit:N0} кг"+
+            $"\nПассажиры: {passengers} / {delivery.SeatLimit-delivery.Robots*2}"+
+            $"\nКомплекты зданий: {delivery.ModuleCount} / {delivery.ModuleLimit}"+
+            $"\nКонтейнеры с припасами: {delivery.SupplyContainers}";
         cargoMeter.sizeDelta=new Vector2(506f*mass/delivery.MassLimit,6);
         foreach(var row in cargoRows)
         {

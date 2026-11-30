@@ -296,7 +296,6 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
             float assemblyKwh=AssemblyEnergy(selection.kind);
             state.AssemblyEnergySpent=assemblyKwh;
             delivery.UseAssemblyEnergy(assemblyKwh);
-            if(assemblyKwh>0) operations?.QueueBootstrapAssembly(state);
             delivery.UseModule(selection.kind);
             AddPortCaps(state);
             AddIndustrySockets(state);

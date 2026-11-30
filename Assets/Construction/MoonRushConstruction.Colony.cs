@@ -207,7 +207,7 @@ public sealed partial class MoonRushConstruction
             staffingNeed[1]+=rule.engineers;
             staffingNeed[2]+=rule.scientists;
             if(rule.count>0) managed++;
-            if(site.Kind==BuildingKind.CargoHangar && site.HasPower) rovers+=2;
+            if(site.Kind==BuildingKind.CargoHangar && site.HasPower) rovers+=LunarColonyOperations.HangarCapacity;
         }
 
         // Start the command post with its engineer alone. Dispatch capacity gates other staffed sites.
@@ -229,6 +229,7 @@ public sealed partial class MoonRushConstruction
             activeManaged++;
             if(kind==BuildingKind.CommandPost) command=true;
         }
+        rovers=Math.Min(rovers,delivery.ConstructionRobots);
         int perDispatcher=Math.Max(1,colonyBalance.roversPerDispatcher);
         staffingNeed[0]=(managed+2)/3+(rovers+perDispatcher-1)/perDispatcher;
         int siteDispatchers=Math.Min(staffingTotal[0],(activeManaged+2)/3);

@@ -88,7 +88,7 @@ internal sealed class LunarVehicleModels
 
     internal Model Rover(Transform parent)
     {
-        var root=Root(parent,"Восьмиколёсный исследовательский луноход");
+        var root=Root(parent,"Исследовательский луноход VIPER");
         root.localScale=Vector3.one*RoverScale;
         Material chassis=Mat("Rover alloy",new Color(.69f,.72f,.73f));
         Material dark=Mat("Rover structure",new Color(.14f,.17f,.20f));
@@ -412,12 +412,15 @@ internal sealed class LunarVehicleModels
         var vertices=new List<Vector3>();
         var uv=new List<Vector2>();
         var triangles=new List<int>();
+        var normals=new List<Vector3>();
         for(int i=0;i<=sections;i++)
         {
             float t=i/(float)sections, angle=(t-.5f)*1.61f;
             float x=Mathf.Sin(angle), z=Mathf.Cos(angle);
             vertices.Add(new Vector3(x*bottomRadius,level,z*bottomRadius));
             vertices.Add(new Vector3(x*topRadius,level+1.02f,z*topRadius));
+            var normal=new Vector3(x,(bottomRadius-topRadius)/1.02f,z).normalized;
+            normals.Add(normal); normals.Add(normal);
             uv.Add(new Vector2(t,0)); uv.Add(new Vector2(t,1));
             if(i==sections) continue;
             int j=2*i;
@@ -428,7 +431,7 @@ internal sealed class LunarVehicleModels
         mesh.SetVertices(vertices);
         mesh.SetUVs(0,uv);
         mesh.SetTriangles(triangles,0);
-        mesh.RecalculateNormals();
+        mesh.normals=normals.ToArray();
         mesh.RecalculateBounds();
         MeshPart(root,mesh,new[]{material});
     }

@@ -27,8 +27,8 @@ public sealed partial class MoonRushConstruction
     const float TruckSlotPitch=32f, FreightPlatformWidth=100f, FreightPlatformOffset=-30f;
     internal static float TruckCrateOffset(int slot) => TruckCargoOffset-slot*TruckSlotPitch;
     readonly RawImage[] waitingFreight=new RawImage[TruckBatchSize];
-    RawImage freightTrailer, carrierNameplate;
-    Texture2D falconNameplate, starshipNameplate;
+    RawImage freightTrailer;
+    Texture2D falconBooster, starshipBooster;
     readonly Material[] jetSurfaces=new Material[6];
     static readonly float[] CoreNozzles={-20.48f,-8.32f,8.32f,19.84f};
     Vector2 portPan, portPanGoal;
@@ -138,9 +138,8 @@ public sealed partial class MoonRushConstruction
         for(int i=0;i<36;i++)
             launchVapor.Add(PlacePortImage(sideportWorld,"Pooled launch vapor",PortTexture("VaporPuff"),Vector2.zero,new Vector2(110,77)));
         heavyStage=RocketPart("HeavyStage","Booster",HeavyLength);
-        falconNameplate=PortTexture("FalconName");
-        starshipNameplate=PortTexture("StarshipName");
-        carrierNameplate=PlacePortImage(sideportWorld,"Main hull lettering",starshipNameplate,Vector2.zero,new Vector2(70,16));
+        falconBooster=PortTexture("FalconBooster");
+        starshipBooster=PortTexture("StarshipBooster");
         leftBooster=PortObject(sideportWorld,"SideBooster","Port booster",Vector2.zero,new Vector2(29,205));
         rightBooster=PortObject(sideportWorld,"SideBooster","Starboard booster",Vector2.zero,new Vector2(29,205));
         orbitalStage=RocketPart("OrbitalStage","Orbital insertion stage",OrbitalLength);
@@ -263,8 +262,7 @@ public sealed partial class MoonRushConstruction
         heavyStage.rectTransform.sizeDelta=new Vector2(161*StageScale,HeavyLength*stackScale);
         orbitalStage.rectTransform.sizeDelta=new Vector2(161*StageScale,OrbitalLength*stackScale);
         Pose(heavyStage,climb,launchVisible,0);
-        carrierNameplate.texture=delivery.Small?falconNameplate:starshipNameplate;
-        Pose(carrierNameplate,climb+Vector2.up*(102f*stackScale),launchVisible,0);
+        heavyStage.texture=delivery.Small?falconBooster:starshipBooster;
         float release=LunarDelivery.BoostersRelease;
         float roll=Ease(0,28,release,LunarDelivery.LaunchDuration,seconds);
         bool boosters=launchVisible && !delivery.Small;

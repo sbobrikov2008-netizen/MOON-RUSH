@@ -21,67 +21,6 @@ internal sealed partial class LunarColonyOperations
     LunarDelivery.Container automaticBox;
     float freightReadyAt;
     const float BayFloor=2.79f;
-    readonly Queue<BuildingInstance> bootstrapJobs=new Queue<BuildingInstance>();
-    BuildingInstance assemblySite;
-    Vector3 assemblyTarget;
-    float nextAssemblyPlan,assemblyFinish,assemblyDeadline;
-    int failedAssemblyPlans;
-
-    internal void QueueBootstrapAssembly(BuildingInstance site)
-    {
-        if(constructionBot!=null) bootstrapJobs.Enqueue(site);
-    }
-
-    void TickBootstrapAssembly()
-    {
-        if(constructionBot==null ||
-            delivery.State==LunarDelivery.Stage.Unloading) return;
-        var robot=constructionBot;
-        if(assemblySite==null)
-        {
-            if(bootstrapJobs.Count==0) return;
-            assemblySite=bootstrapJobs.Dequeue();
-            if(assemblySite==null) return;
-            var home=assemblySite.transform.position;
-            var direction=PressureCorridor.Horizontal(robot.Model.Root.position-home);
-            if(direction==Vector3.zero) direction=Vector3.forward;
-            assemblyTarget=Grounded(home+direction*(assemblySite.Definition.footprintRadius+5f));
-            robot.Route.Clear();
-            assemblyFinish=0f;
-            assemblyDeadline=Time.time+90f;
-            failedAssemblyPlans=0;
-        }
-        if(Time.time>=assemblyDeadline)
-        {
-            robot.Route.Clear();
-            robot.HasWork=false;
-            assemblySite=null;
-            return;
-        }
-        if(robot.Route.Count>0)
-        {
-            Step(robot,3f,true,true);
-            return;
-        }
-        if(Vector3.Distance(robot.Model.Root.position,assemblyTarget)<2f)
-        {
-            if(assemblyFinish==0)
-            {
-                robot.WorkTime=Time.time;
-                assemblyFinish=Time.time+6f;
-            }
-            robot.HasWork=Time.time<assemblyFinish;
-            robot.Task=1;
-            Animate(robot,0f,true,true);
-            if(!robot.HasWork) assemblySite=null;
-            return;
-        }
-        if(Time.time<nextAssemblyPlan || planFrame==Time.frameCount) return;
-        planFrame=Time.frameCount;
-        nextAssemblyPlan=Time.time+.65f;
-        if(!FindStep(robot,assemblyTarget,true) && ++failedAssemblyPlans>=5) assemblySite=null;
-    }
-
     Mesh shippingMesh;
     readonly Mesh[] supplyMeshes=new Mesh[3];
     readonly Material[] supplyLabels=new Material[3];
@@ -181,7 +120,7 @@ internal sealed partial class LunarColonyOperations
                 automaticCrate.gameObject.SetActive(false);
                 Destroy(automaticCrate.gameObject);
             }
-            else
+            else if(!item.Robot)
             {
                 deliveredCargo.Add(new DeliveredCargo
                 {
@@ -191,11 +130,11 @@ internal sealed partial class LunarColonyOperations
                 });
             }
             delivery.Deposit(box);
-            if(item.Robot && constructionBot==null)
+            if(item.Robot)
             {
-                constructionBot=new Agent { Model=models.Rover(transform) };
-                constructionBot.Model.Root.gameObject.name="Луноход-монтажник";
-                constructionBot.Model.Root.position=Grounded(Local(launchPad,-10,0,10));
+                RegisterDeliveredRover(automaticCrate.position,launchPad.transform.rotation);
+                automaticCrate.gameObject.SetActive(false);
+                Destroy(automaticCrate.gameObject);
             }
             automaticCrate=null;
             automaticBox=null;
@@ -231,7 +170,9 @@ internal sealed partial class LunarColonyOperations
             for(int i=0;i<hits && !blocked;i++)
                 blocked=movementHits[i]!=null && !(movementHits[i] is TerrainCollider);
             if(blocked || !IsOutsideClear(spot,Vector3.forward,false,null)) continue;
-            if(constructionBot!=null && Vector3.Distance(spot,constructionBot.Model.Root.position)<4.5f) continue;
+            for(int rover=0;rover<deliveredRovers && !blocked;rover++)
+                blocked=Vector3.Distance(spot,rovers[rover].Model.Root.position)<9f;
+            if(blocked) continue;
             foreach(var cargo in deliveredCargo)
             {
                 if(cargo.Root==null) continue;

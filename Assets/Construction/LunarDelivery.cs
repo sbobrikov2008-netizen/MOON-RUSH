@@ -152,6 +152,16 @@ internal sealed class LunarDelivery
     internal int Passengers { get { int sum=0; foreach(var item in Items) if(item.Kind==Category.Crew) sum+=item.Count; return sum; } }
     internal int Freight { get { int sum=0; foreach(var item in Items) if(item.Kind!=Category.Crew) sum+=item.Count; return sum; } }
     internal int Containers => State==Stage.Planning?CountContainers():manifest.Count;
+    internal int SupplyContainers
+    {
+        get
+        {
+            int count=0;
+            foreach(var cargo in Items) if(cargo.Supply>=0 && cargo.Count>0) count++;
+            return count;
+        }
+    }
+
     int CountContainers()
     {
         int count=0;
