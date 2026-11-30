@@ -6,6 +6,47 @@ using NUnit.Framework;
 public sealed class LunarDeliveryTests
 {
     [Test]
+    public void TouchdownReleasesEarthPlanningWithoutLosingLandedBuildingStock()
+    {
+        const BindingFlags access=BindingFlags.Instance|BindingFlags.NonPublic;
+        var game=Assembly.Load("Assembly-CSharp");
+        var missionType=game.GetType("LunarDelivery",true);
+        var earth=Activator.CreateInstance(missionType,true);
+        var cargoType=missionType.GetNestedType("Cargo",BindingFlags.NonPublic);
+        var cargo=Activator.CreateInstance(cargoType,true);
+        var building=Enum.Parse(game.GetType("BuildingKind",true),"Habitat");
+        cargoType.GetField("Name",access).SetValue(cargo,"Жилой комплекс");
+        cargoType.GetField("Kilograms",access).SetValue(cargo,100);
+        cargoType.GetField("Module",access).SetValue(cargo,building);
+        var category=missionType.GetNestedType("Category",BindingFlags.NonPublic);
+        cargoType.GetField("Kind",access).SetValue(cargo,Enum.Parse(category,"Modules"));
+        ((IList)missionType.GetField("Items",access).GetValue(earth)).Add(cargo);
+        object Call(object target,string name,params object[] args)=>missionType.GetMethod(name,access).Invoke(target,args);
+
+        Assert.That(Call(earth,"Adjust",cargo,1),Is.True);
+        Assert.That(Call(earth,"Begin"),Is.True);
+        Call(earth,"Tick",missionType.GetProperty("LoadingTime",access).GetValue(earth));
+        Call(earth,"Launch");
+        Call(earth,"Tick",10f);
+        Call(earth,"Tick",16f);
+        Call(earth,"Tick",30f);
+        Call(earth,"Land");
+        Call(earth,"Touchdown");
+        var landed=Call(earth,"DetachLandedMission");
+
+        Assert.That(Call(earth,"Adjust",cargo,1),Is.True);
+        Assert.That(Call(earth,"Begin"),Is.True);
+        var box=Call(landed,"PackedCargo",0);
+        Call(landed,"Deposit",box);
+        Call(landed,"Deposit",box);
+        Assert.That(Call(earth,"ModuleStock",building),Is.EqualTo(1));
+        Assert.That(Call(earth,"UseModule",building),Is.True);
+        Assert.That(Call(earth,"UseModule",building),Is.False);
+        Call(earth,"ReturnModule",building,0f);
+        Assert.That(Call(earth,"ModuleStock",building),Is.EqualTo(1));
+    }
+
+    [Test]
     public void ManifestLocksForFlightAndDeliveryIsCountedOnce()
     {
         const BindingFlags instance=BindingFlags.Instance|BindingFlags.NonPublic;

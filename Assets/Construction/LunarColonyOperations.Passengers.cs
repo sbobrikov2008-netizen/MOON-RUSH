@@ -34,12 +34,6 @@ internal sealed partial class LunarColonyOperations
     string ArrivalActivity(Agent agent)
     {
         if(agent.Disembarking) return "Спускается с борта";
-        foreach(var transfer in transfers)
-        {
-            if(transfer.Worker!=agent) continue;
-            return transfer.Leg==2?"Переносит контейнер к месту хранения":
-                liftOwner==transfer?"Управляет грузовым подъёмником":"Идёт к грузовому люку";
-        }
         if(agent.CarryingSample) return "Несёт образец в пункт приёма";
         var duty=agent.Arrival;
         if(duty==null || !duty.Assigned) return "Выбирает рабочий участок";
@@ -59,7 +53,7 @@ internal sealed partial class LunarColonyOperations
     {
         foreach(var agent in arrivedCrew)
         {
-            if(agent.Disembarking || WorkingCargo(agent)) continue;
+            if(agent.Disembarking) continue;
             var duty=agent.Arrival;
             if(duty==null) continue;
             if(StaffingEnabled && agent.Passenger?.Person is ColonyPersonnel.Member && TickAssignedCrew(agent)) continue;
@@ -441,13 +435,6 @@ internal sealed partial class LunarColonyOperations
         }
         passengerStairs.localScale=new Vector3(Mathf.Max(.01f,extension),Mathf.Max(.01f,extension),1);
         passengerStairs.gameObject.SetActive(extension>.01f);
-    }
-
-    bool ChooseArrivalWorker(Agent candidate)
-    {
-        if(candidate==null || candidate.OnRamp || candidate.Disembarking || candidate.CarryingSample || WorkingCargo(candidate)) return false;
-        return delivery.CrewManifest.Count==0 || candidate.Passenger!=null &&
-            candidate.Passenger.Flight==delivery.Flight;
     }
 
     void ResetPassengerAccess()

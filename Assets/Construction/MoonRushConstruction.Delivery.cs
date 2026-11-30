@@ -75,7 +75,6 @@ public sealed partial class MoonRushConstruction
         ChooseRocket(true);
         rocketSelected=false;
         delivery.RoverBatteryKwh=colonyBalance.roverBatteryKwh;
-        delivery.AvailableGroundCrew=()=>staffingTotal[0]+staffingTotal[1]+staffingTotal[2];
         delivery.CargoUnloaded+=box=>
         {
             if(box.Contents.Supply>=0) reserves[box.Contents.Supply]+=box.ResourceQuantity;
@@ -83,8 +82,8 @@ public sealed partial class MoonRushConstruction
         delivery.Journey=Mathf.Max(1f,transitSeconds);
         AddManifests();
         delivery.StockChanged+=RefreshButtons;
-        delivery.CargoDelivered+=()=>Notify(NoticeKind.Positive,
-            $"Центр управления полётами\nРейс {delivery.Flight}: груз доставлен на Луну.");
+        delivery.CargoDelivered+=flight=>Notify(NoticeKind.Positive,
+            $"Центр управления полётами\nРейс {flight}: груз доставлен на Луну.");
         delivery.ModuleUsed+=kind=>
         {
             operations?.ConsumeDeliveredModule(kind);
@@ -542,7 +541,7 @@ public sealed partial class MoonRushConstruction
         var s=delivery.State;
         return s switch
         {
-            LunarDelivery.Stage.Planning=>delivery.Containers>0 && !delivery.CanBegin?"Некому разгружать контейнеры":"Подготовка манифеста",
+            LunarDelivery.Stage.Planning=>"Подготовка манифеста",
             LunarDelivery.Stage.Loading=>$"Загрузка · {delivery.Elapsed/delivery.LoadingTime:P0}",
             LunarDelivery.Stage.Ready=>"Груз на борту. Ракета готова к запуску",
             LunarDelivery.Stage.Countdown when delivery.CountdownHeld=>"Отсчёт приостановлен · освобождение стартовой зоны",

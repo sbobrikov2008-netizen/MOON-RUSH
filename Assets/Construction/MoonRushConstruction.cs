@@ -294,6 +294,7 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
             state.StaffEfficiency=state.RequiredWorkers>0?0f:1f;
             placed.Add(state);
             float assemblyKwh=AssemblyEnergy(selection.kind);
+            state.AssemblyEnergySpent=assemblyKwh;
             delivery.UseAssemblyEnergy(assemblyKwh);
             if(assemblyKwh>0) operations?.QueueBootstrapAssembly(state);
             delivery.UseModule(selection.kind);
@@ -572,6 +573,7 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
         if (pipe != null) DeletePipe(pipe);
         if (building != null)
         {
+            operations?.PreserveLandingDuringPadRemoval(building);
             for (int i = corridors.Count - 1; i >= 0; i--)
             {
                 PressureCorridor corridor = corridors[i];
@@ -607,7 +609,8 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
             foreach (BuildingInstance key in detached) powerCables.Remove(key);
             irradiance.Remove(building);
             disabledSolar.Remove(building);
-            placed.Remove(building);
+            if(placed.Remove(building) && RequiresDelivery(building.Kind))
+                delivery.ReturnModule(building.Kind,building.AssemblyEnergySpent);
             inspectionImages.Remove(building);
             building.gameObject.SetActive(false);
             Destroy(building.gameObject);
@@ -617,6 +620,7 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
         }
         RefreshCableCrossings();
         RefreshPower();
+        if(building!=null) TickColony(0f);
         RefreshButtons();
     }
 
@@ -1245,7 +1249,7 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
 
     float AssemblyEnergy(BuildingKind kind)
     {
-        if(staffingTotal[0]+staffingTotal[1]+staffingTotal[2]>0) return 0;
+        if(delivery.ConstructionRobots==0 || staffingTotal[0]+staffingTotal[1]+staffingTotal[2]>0) return 0;
         return kind==BuildingKind.LandingPad?colonyBalance.padAssemblyKwh:
             kind==BuildingKind.CommandPost?colonyBalance.commandAssemblyKwh:0;
     }

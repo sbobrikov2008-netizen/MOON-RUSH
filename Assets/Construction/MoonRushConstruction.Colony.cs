@@ -21,6 +21,7 @@ public sealed partial class MoonRushConstruction
     DashboardCard powerCard,populationCard,roverCard,infrastructureCard;
     TextMeshProUGUI dayReadout;
     RectTransform dashboardContent;
+    ScrollRect dashboardScroll;
     float dashboardHeight;
 
     sealed class DashboardCard
@@ -43,9 +44,6 @@ public sealed partial class MoonRushConstruction
 
     void CreateColonyDashboard(Transform canvas)
     {
-        reserves[0]=colonyBalance.foodReserve;
-        reserves[1]=colonyBalance.waterReserve;
-        reserves[2]=colonyBalance.oxygenReserve;
         var button=Rect("Colony statistics",canvas,TopLeft,TopLeft,new Vector2(18,-18),new Vector2(224,43));
         HudButton(button,()=>SetDashboardOpen(!colonyPanel.gameObject.activeSelf));
         Centered(button,"Статистика колонии",16,Light);
@@ -55,25 +53,26 @@ public sealed partial class MoonRushConstruction
             "Статистика колонии",26,Light,FontStyles.Bold);
         dayReadout=Label(Rect("Colony day",colonyPanel,TopLeft,TopLeft,new Vector2(780,-20),new Vector2(145,32)),"",15,Muted);
 
-        dashboardContent=TravelScroll(colonyPanel,22,20,22,70,out _);
+        dashboardContent=TravelScroll(colonyPanel,22,20,22,70,out dashboardScroll);
         const float width=966, gap=12;
         const float third=(width-gap*2)/3f;
         float y=10;
         Section("Ресурсы");
-        var resources=new[]{("Еда · кг","Food"),("Вода · л","Water"),("Кислород · кг","Oxygen")};
+        var resources=new[]{("Продовольствие · кг","Food"),("Вода · л","Water"),("Кислород · кг","Oxygen")};
         for(int i=0;i<3;i++)
-            resourceCards[i]=DashboardTile(resources[i].Item1,resources[i].Item2,i*(third+gap),y,third,105,
+            resourceCards[i]=DashboardTile(resources[i].Item1,resources[i].Item2,0,y+i*94,width,84,
                 "Запас","Выпуск/сут.","Расход/сут.","Обеспечивает","Дней");
-        y+=119;
+        y+=282;
         Section("Электроэнергия");
         powerCard=DashboardTile("Электросеть","Power",0,y,width,99,"Выработка · кВт","Потребность · кВт","Баланс · кВт","Зданий без питания");
         y+=113;
         Section("Персонал");
-        populationCard=DashboardTile("Население","Population",0,y,width,91,"Всего","Заняты","Свободны","Требуется","Дефицит");
+        populationCard=DashboardTile("Население","Population",0,y,width,91,"Всего","Заняты","Требуется","Дефицит");
         y+=103;
+        string[] professionTitles={"Диспетчеры","Инженеры","Учёные"};
         for(int i=0;i<3;i++)
-            professionCards[i]=DashboardTile(ColonyPersonnel.RoleName((CrewProfession)i),"Personnel",i*(third+gap),y,third,105,
-                "Всего","Заняты","Свободны","Нужно","Дефицит");
+            professionCards[i]=DashboardTile(professionTitles[i],"Personnel",i*(third+gap),y,third,105,
+                "Всего","Заняты","Требуется","Дефицит");
         y+=119;
         Section("Инфраструктура");
         roverCard=DashboardTile("Луноходы","Rover",0,y,third,99,"Активны","Лимит управления");
@@ -98,7 +97,13 @@ public sealed partial class MoonRushConstruction
     void SetDashboardOpen(bool open)
     {
         colonyPanel.gameObject.SetActive(open);
-        if(open) RefreshColonyDashboard();
+        if(open)
+        {
+            RefreshColonyDashboard();
+            dashboardScroll.StopMovement();
+            dashboardContent.anchoredPosition=Vector2.zero;
+            dashboardScroll.verticalNormalizedPosition=1f;
+        }
     }
 
     DashboardCard DashboardTile(string title,string icon,float x,float y,float width,float height,params string[] labels)
@@ -113,13 +118,15 @@ public sealed partial class MoonRushConstruction
         var caption=Label(Rect("Caption",root,TopLeft,TopLeft,new Vector2(icon==null?14:44,-8),new Vector2(width-52,28)),
             title,15,Light,FontStyles.Bold);
         var values=new TextMeshProUGUI[labels.Length];
+        caption.textWrappingMode=TextWrappingModes.NoWrap;
         float cell=(width-24)/labels.Length;
         for(int i=0;i<labels.Length;i++)
         {
             float at=12+i*cell;
             var label=Label(Rect("Metric",root,TopLeft,TopLeft,new Vector2(at,-37),new Vector2(cell-3,17)),labels[i],11,Muted);
             FitHudText(label,9,11);
-            values[i]=Label(Rect("Value",root,TopLeft,TopLeft,new Vector2(at,-55),new Vector2(cell-3,32)),"—",24,Light,FontStyles.Bold);
+            label.textWrappingMode=TextWrappingModes.NoWrap;
+            values[i]=Label(Rect("Value",root,TopLeft,TopLeft,new Vector2(at,-54),new Vector2(cell-3,28)),"—",24,Light,FontStyles.Bold);
             FitHudText(values[i],15,24);
         }
         return new DashboardCard{Root=root,Caption=caption,Values=values};
@@ -356,9 +363,8 @@ public sealed partial class MoonRushConstruction
     {
         Display(card,0,total.ToString());
         Display(card,1,used.ToString());
-        Display(card,2,(total-used).ToString());
-        Display(card,3,need.ToString());
-        Display(card,4,deficit.ToString(),deficit>0?NoticeRed:Light);
+        Display(card,2,need.ToString());
+        Display(card,3,deficit.ToString(),deficit>0?NoticeRed:Light);
     }
 
     static void Display(DashboardCard card,int index,string text,Color? tint=null)

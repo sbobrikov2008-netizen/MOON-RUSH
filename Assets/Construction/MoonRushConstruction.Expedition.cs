@@ -17,7 +17,7 @@ public sealed partial class MoonRushConstruction
         SetCatalogOpen(false);
         expeditionSelection=selection;
         inspectionTitle.text=selection.Kind==ExpeditionObject.Rocket && selection.Index==1?"Falcon 9":ExpeditionDossier.Title(selection);
-        inspectionDescription.text=selection.Kind==ExpeditionObject.Rocket?(operations.ParkedExpeditionManifest(selection.Root)??delivery.Manifest()):
+        inspectionDescription.text=selection.Kind==ExpeditionObject.Rocket?(operations.ParkedExpeditionManifest(selection.Root)??operations.ActiveRocketManifest()):
             ExpeditionDossier.Description(selection);
         inspectionPower.text="";
         inspectionCharacteristics.text="";

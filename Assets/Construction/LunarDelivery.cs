@@ -100,21 +100,33 @@ internal sealed class LunarDelivery
     internal int Number { get; private set; }
     readonly List<Container> manifest=new List<Container>();
     readonly HashSet<Container> delivered=new HashSet<Container>();
-    readonly Dictionary<BuildingKind,int> unloadedModules=new Dictionary<BuildingKind,int>();
+    sealed class ColonyStock
+    {
+        internal readonly Dictionary<BuildingKind,int> Modules=new Dictionary<BuildingKind,int>();
+        internal int ConstructionRobots;
+        internal float Battery;
+    }
+
+    ColonyStock stock=new ColonyStock();
+    Dictionary<BuildingKind,int> unloadedModules=>stock.Modules;
     internal event Action StockChanged;
-    internal event Action CargoDelivered;
+    internal event Action<string> CargoDelivered;
     internal event Action<BuildingKind> ModuleUsed;
     internal int Delivered => delivered.Count;
     internal int MassLimit=48000, SeatLimit=8, ModuleLimit=int.MaxValue;
     internal bool Small;
     internal UnityEngine.Vector3? RequestedLanding;
-    internal Func<int> AvailableGroundCrew;
-    internal bool CanBegin=>Mass>0 && (Freight==0 || Passengers>0 || Robots>0 || ConstructionRobots>0 ||
-        AvailableGroundCrew==null || AvailableGroundCrew()>0);
-    internal int ConstructionRobots { get; private set; }
+    internal bool CanBegin=>Mass>0;
+    internal int ConstructionRobots=>stock.ConstructionRobots;
     internal float RoverBatteryKwh=12;
-    internal float BootstrapBattery { get; private set; }
-    internal void UseAssemblyEnergy(float amount)=>BootstrapBattery=Math.Max(0f,BootstrapBattery-amount);
+    internal float BootstrapBattery=>stock.Battery;
+    internal void UseAssemblyEnergy(float amount)=>stock.Battery=Math.Max(0f,stock.Battery-amount);
+    internal void ReturnModule(BuildingKind kind,float assemblyEnergy)
+    {
+        unloadedModules[kind]=ModuleStock(kind)+1;
+        stock.Battery+=assemblyEnergy;
+        StockChanged?.Invoke();
+    }
     internal double ColonyDay;
     internal event Action<Container> CargoUnloaded;
     internal int ModuleCount { get { int n=0; foreach(var item in Items) if(item.Kind==Category.Modules) n+=item.Count; return n; } }
@@ -266,6 +278,28 @@ internal sealed class LunarDelivery
             }
         Enter(Stage.Unloading);
     }
+    // Earth keeps the roster objects bound to its UI. The landed flight owns its frozen manifest.
+    internal LunarDelivery DetachLandedMission()
+    {
+        if(State!=Stage.Unloading) return null;
+        var landed=new LunarDelivery
+        {
+            State=State, Number=Number, Small=Small, Elapsed=Elapsed, HasTouchedDown=true,
+            RequestedLanding=RequestedLanding, stock=stock, RoverBatteryKwh=RoverBatteryKwh,
+            CargoUnloaded=CargoUnloaded, CargoDelivered=CargoDelivered, StockChanged=StockChanged
+        };
+        foreach(var item in Items)
+            if(item.Count>0) landed.Items.Add(new Cargo
+            {
+                Name=item.Name, Kilograms=item.Kilograms, Kind=item.Kind, Count=item.Count,
+                Person=item.Person, Robot=item.Robot, Module=item.Module
+            });
+        landed.manifest.AddRange(manifest);
+        landed.CrewManifest.AddRange(CrewManifest);
+        Complete();
+        return landed;
+    }
+
     internal void LosePad()
     {
         if(State==Stage.Landing || State==Stage.Unloading) Enter(Stage.Holding);
@@ -284,8 +318,8 @@ internal sealed class LunarDelivery
         if(State!=Stage.Unloading || box==null || !manifest.Contains(box) || !delivered.Add(box)) return;
         if(box.Contents.Robot)
         {
-            ConstructionRobots++;
-            BootstrapBattery+=RoverBatteryKwh;
+            stock.ConstructionRobots++;
+            stock.Battery+=RoverBatteryKwh;
         }
         CargoUnloaded?.Invoke(box);
         if(box.Contents.Module is BuildingKind kind)
@@ -353,7 +387,7 @@ internal sealed class LunarDelivery
     {
         if(State!=Stage.Unloading || Delivered<Containers) return;
         Enter(Stage.Departure);
-        if(Containers>0) CargoDelivered?.Invoke();
+        if(Containers>0) CargoDelivered?.Invoke(Flight);
     }
     internal void Complete()
     {

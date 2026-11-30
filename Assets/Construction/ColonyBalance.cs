@@ -5,7 +5,6 @@ internal sealed class ColonyBalance
 {
     public float secondsPerDay=120, expeditionDays=730;
     public float foodPerPerson=.8f, waterPerPerson=2f, oxygenPerPerson=.85f;
-    public float foodReserve=144, waterReserve=360, oxygenReserve=153;
     public float greenhouseCapacity=12, waterCapacity=15, oxygenCapacity=15;
     public int roversPerDispatcher=2;
     public int smallMass=30000, largeMass=48000, smallModules=2, largeModules=4, smallSeats=2, largeSeats=6;

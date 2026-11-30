@@ -117,6 +117,7 @@ public sealed partial class MoonRushConstruction
             operations.Initialize(terrain, placed, corridors, OperationsMaterial, industry.CollectSample, delivery, industry.CollectSample);
             operations.CrashRecorded=ReportLunarImpact;
             operations.StaffingEnabled=true;
+            operations.OverlapEarthPreparation=true;
             operations.RoverLimit=0;
             operations.SurveyStopSeconds=Mathf.Max(1f,colonyBalance.surveyStopSeconds);
             operations.FindRoverFreight=()=>industry.RoverFreight(placed);
