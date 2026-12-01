@@ -138,6 +138,19 @@ public sealed partial class MoonRushConstruction
         ShowMessageHistory(true);
     }
 
+    void DeleteMessage(RectTransform card)
+    {
+        int index=messageCards.FindIndex(entry=>entry.root==card);
+        if(index<0) return;
+        if(index>=messageArchive.Count-unreadMessages) unreadMessages--;
+        messageArchive.RemoveAt(index);
+        messageCards.RemoveAt(index);
+        card.gameObject.SetActive(false);
+        Destroy(card.gameObject);
+        RenderMessageHistory();
+        SyncMessageBadge();
+    }
+
     void RenderMessageHistory(bool scrollToTop=false)
     {
         RectTransform content=messageScroll.content;
@@ -157,7 +170,7 @@ public sealed partial class MoonRushConstruction
             var card=Rect("Message card",content,TopLeft,TopLeft,Vector2.zero,Vector2.zero);
             card.anchorMax=Vector2.one;
             Round(Fill(card,Color.Lerp(HudTile,color,.10f)));
-            Label(Stretch("Sender",card,12f,0f,12f,6f),entry.sender,15,color,FontStyles.Bold)
+            Label(Stretch("Sender",card,12f,0f,43f,6f),entry.sender,15,color,FontStyles.Bold)
                 .alignment=TextAlignmentOptions.TopLeft;
             var body=Label(Stretch("Message",card,12f,8f,12f,30f),entry.message,15,color);
             body.alignment=TextAlignmentOptions.TopLeft;
@@ -166,6 +179,12 @@ public sealed partial class MoonRushConstruction
             float width=Mathf.Max(1f,viewport.width-24f-body.margin.x-body.margin.z);
             float cardHeight=Mathf.Ceil(body.GetPreferredValues(entry.message,width,float.PositiveInfinity).y)+40f;
             card.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical,cardHeight);
+            var delete=Rect("Delete message",card,Vector2.one,Vector2.one,new Vector2(-7f,-4f),new Vector2(30f,26f));
+            HudButton(delete,()=>DeleteMessage(card));
+            var bin=Fill(Rect("Bin",delete,Middle,Middle,new Vector2(0f,-2f),new Vector2(10f,9f)),Light);
+            var lid=Fill(Rect("Lid",delete,Middle,Middle,new Vector2(0f,4f),new Vector2(13f,2f)),Light);
+            var grip=Fill(Rect("Handle",delete,Middle,Middle,new Vector2(0f,6f),new Vector2(5f,2f)),Light);
+            bin.raycastTarget=lid.raycastTarget=grip.raycastTarget=false;
             messageCards.Add((card,cardHeight));
         }
         emptyHistory.gameObject.SetActive(messageCards.Count==0);
@@ -186,6 +205,7 @@ public sealed partial class MoonRushConstruction
 
     void ReportLunarImpact(LunarDelivery.CrashReport report)
     {
+        SaveCrewMemorials();
         Notify(NoticeKind.Emergency,
             "Связь с ракетой потеряна\n\n"+report.Losses);
     }

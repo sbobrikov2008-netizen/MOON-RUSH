@@ -14,12 +14,12 @@ public sealed partial class MoonRushConstruction
     TextMeshProUGUI rocketWarning;
     bool returnToLoadPanel;
     TextMeshProUGUI payloadTitle,payloadDetails;
-    RawImage payloadPhoto;
+    RawImage payloadPhoto, payloadFlag;
     LunarDelivery.Cargo inspectedPayload;
     bool rocketSelected, pendingLandingRisk;
     long flightBudget;
     int quotedCancellationFee;
-    TextMeshProUGUI readyNotice, cancellationCost;
+    TextMeshProUGUI cancellationCost;
     int selectedForFlight;
     TextMeshProUGUI manifest, capacityLabel, launchLabel, cargoRocketTitle;
     RectTransform cargoMeter;
@@ -81,6 +81,7 @@ public sealed partial class MoonRushConstruction
             if(box.Contents.Supply>=0) reserves[box.Contents.Supply]+=box.ResourceQuantity;
         };
         delivery.Journey=Mathf.Max(1f,transitSeconds);
+        LoadCrewMemorials();
         AddManifests();
         delivery.StockChanged+=RefreshButtons;
         delivery.CargoDelivered+=flight=>Notify(NoticeKind.Positive,
@@ -142,6 +143,9 @@ public sealed partial class MoonRushConstruction
         payloadCard=TravelPanel(portView,"Payload specifications",471,654,347,496);
         payloadTitle=TravelLabel(payloadCard,"",18,476,266,62,19,Light);
         WrapText(payloadTitle);
+        payloadFlag=Picture(Rect("Personnel dossier flag",payloadCard,TopLeft,TopLeft,
+            new Vector2(260f,-30f),new Vector2(26f,15f)),PortTexture(nation.Flag));
+        payloadFlag.gameObject.SetActive(false);
         payloadPhoto=Thumbnail(Rect("Item image",payloadCard,TopLeft,TopLeft,new Vector2(18,-79),new Vector2(310,131)),null);
         payloadDetails=TravelLabel(payloadCard,"",18,270,310,248,15,Muted);
         FitHudText(payloadDetails,12,15);
@@ -178,13 +182,16 @@ public sealed partial class MoonRushConstruction
                 if((int)item.Kind!=tab) continue;
                 const float height=83f;
                 var row=Rect(item.Name,panel,TopLeft,TopLeft,new Vector2(0,-y),new Vector2(509,height));
-                Round((Image)MakeButton(row,HudTile,()=>ShowPayloadCard(item)).targetGraphic);
+                var background=(Image)MakeButton(row,HudTile,()=>ShowPayloadCard(item)).targetGraphic;
+                Round(background);
                 var photoFrame=Rect("Cargo photo",row,TopLeft,TopLeft,new Vector2(8,-8),new Vector2(90,65));
                 var cargoPhoto=Thumbnail(photoFrame,item.Image);
+                RawImage flag=null;
                 if(item.Person!=null)
-                    Picture(Rect("Country flag",row,TopLeft,TopLeft,new Vector2(305,-52),new Vector2(27,15)),PortTexture(nation.Flag));
+                    flag=Picture(Rect("Country flag",row,TopLeft,TopLeft,new Vector2(305,-52),new Vector2(27,15)),PortTexture(nation.Flag));
                 var info=Rect("Payload information",row,TopLeft,TopLeft,new Vector2(343,-49),new Vector2(26,26));
-                Round((Image)MakeButton(info,Accent,()=>ShowPayloadCard(item)).targetGraphic);
+                var infoBackground=(Image)MakeButton(info,Accent,()=>ShowPayloadCard(item)).targetGraphic;
+                Round(infoBackground);
                 Centered(info,"i",16,Panel);
                 if(item.Robot || item.Image==null && item.Module.HasValue)
                     StartCoroutine(RenderStudio(item.Name,parent=>item.Robot?new LunarVehicleModels(OperationsMaterial).Rover(parent).Root:
@@ -200,7 +207,7 @@ public sealed partial class MoonRushConstruction
                 var qtd=TravelLabel(row,"0",420,57,41,30,16,Light);
                 var more=TravelButton(row,"+",463,65,30,47,()=>{if(!item.Module.HasValue || industry.CanOrder(item.Module.Value)) delivery.Adjust(item,1);RefreshTravel();});
                 cargoRows.Add((item,qtd,less,more));
-                if(item.Person!=null) personnelLabels[item.Person]=details;
+                if(item.Person!=null) personnelRows.Add((item.Person,row,details,cargoPhoto,flag,background,infoBackground));
                 y+=height+8f;
             }
             panel.sizeDelta=new Vector2(0f,y+14f);
@@ -216,7 +223,6 @@ public sealed partial class MoonRushConstruction
         portRocketTypeControl=TravelButton(portView,"Выбрать ракету",1040,198,362,45,OpenRocketPicker);
         launchFromPad=TravelButton(portView,"Запустить ракету",1040,94,362,45,FlightAction);
         loadRocketControl=TravelButton(portView,"Начать загрузку",1040,94,362,45,FlightAction);
-        readyNotice=TravelLabel(portView,"Ракета готова к запуску",1040,146,362,40,22,Accent);
         cancelFlightControl=TravelButton(portView,"Отменить полёт",1040,42,362,37,ShowFlightCancellation);
         cancelFlightPanel=TravelPanel(portView,"Flight cancellation",460,540,520,212);
         TravelLabel(cancelFlightPanel,"Отменить полёт?",22,188,470,40,23,Light);
@@ -266,7 +272,57 @@ public sealed partial class MoonRushConstruction
             delivery.Items.Add(new LunarDelivery.Cargo{Name=name,Description=detail,Kilograms=SupplyPackageMass(quantity,tare),ResourceQuantity=quantity,Kind=LunarDelivery.Category.Supplies,Supply=supply,Image=FlightPicture(image)});
     }
 
-    readonly Dictionary<ColonyPersonnel.Member,TextMeshProUGUI> personnelLabels=new Dictionary<ColonyPersonnel.Member,TextMeshProUGUI>();
+    readonly List<(ColonyPersonnel.Member member,RectTransform root,TextMeshProUGUI details,RawImage portrait,RawImage flag,Image background,Image infoBackground)>
+        personnelRows=new List<(ColonyPersonnel.Member,RectTransform,TextMeshProUGUI,RawImage,RawImage,Image,Image)>();
+    Material memorialMaterial;
+    static readonly Color MemorialBackground=new Color32(46,47,50,255);
+
+    static string MemorialKey(ColonyPersonnel.Member member)=>"moon-rush.crew-memorial."+member.Name;
+
+    void LoadCrewMemorials()
+    {
+        foreach(var member in personnel.Members)
+        {
+            string[] record=PlayerPrefs.GetString(MemorialKey(member),"").Split(new[]{'|'},3);
+            if(record.Length!=3) continue;
+            member.DeathDate=record[0];
+            member.DeathFlight=record[1];
+            member.DeathCause=record[2];
+            member.Lost=true;
+        }
+    }
+
+    void SaveCrewMemorials()
+    {
+        foreach(var member in personnel.Members)
+            if(member.Lost && !string.IsNullOrEmpty(member.DeathDate))
+                PlayerPrefs.SetString(MemorialKey(member),member.DeathDate+"|"+member.DeathFlight+"|"+member.DeathCause);
+        PlayerPrefs.Save();
+    }
+
+    Material MemorialMaterial()
+    {
+        if(memorialMaterial==null && Resources.Load<Shader>("Flight/MemorialGrayscale") is Shader shader)
+            memorialMaterial=new Material(shader);
+        return memorialMaterial;
+    }
+
+    void RefreshCrewRoster()
+    {
+        int living=0;
+        foreach(var row in personnelRows) if(!row.member.Lost) living++;
+        int nextLiving=0, nextMemorial=living;
+        foreach(var row in personnelRows)
+        {
+            bool lost=row.member.Lost;
+            row.root.anchoredPosition=new Vector2(0f,-91f*(lost?nextMemorial++:nextLiving++));
+            row.details.text=RosterStatus(row.member)+(lost?" · Погиб":"");
+            if(!lost || row.background.color==MemorialBackground) continue;
+            row.portrait.material=row.flag.material=MemorialMaterial();
+            row.background.color=MemorialBackground;
+            row.infoBackground.color=new Color32(120,122,126,255);
+        }
+    }
     Button RocketOption(bool small,int x)
     {
         var card=Rect("Rocket option",rocketPicker,TopLeft,TopLeft,new Vector2(x,-72),new Vector2(384,345));
@@ -371,9 +427,16 @@ public sealed partial class MoonRushConstruction
         var item=inspectedPayload;
         if(item==null) return;
         payloadTitle.text=item.Name;
+        bool lost=item.Person?.Lost==true;
+        payloadPhoto.material=lost?MemorialMaterial():null;
+        payloadFlag.material=lost?memorialMaterial:null;
+        payloadFlag.gameObject.SetActive(item.Person!=null);
+        payloadCard.GetComponent<Image>().color=lost?MemorialBackground:HudSurface;
         ShowThumbnail(payloadPhoto,item.Image);
         if(item.Person!=null)
-            payloadDetails.text=$"{item.Person.Profile}\nСрок экспедиции: {colonyBalance.expeditionDays:F0} суток.";
+            payloadDetails.text=lost?
+                $"Погиб\nПричина: {item.Person.DeathCause}\nДата: {item.Person.DeathDate}\nРейс: {item.Person.DeathFlight}\n\n{item.Person.Profile}":
+                $"{item.Person.Profile}\nСрок экспедиции: {colonyBalance.expeditionDays:F0} суток.";
         else if(item.Module is BuildingKind kind && catalogBuildings.TryGetValue(kind,out var definition))
         {
             var rule=CrewRequirement(kind);
@@ -660,14 +723,13 @@ public sealed partial class MoonRushConstruction
             row.less.interactable=planning && row.item.Count>0;
             row.more.interactable=rocketSelected && delivery.CanAdd(row.item) &&
                 (!row.item.Module.HasValue || industry.CanOrder(row.item.Module.Value));
-            if(row.item.Person!=null)
-                personnelLabels[row.item.Person].text=RosterStatus(row.item.Person);
+
         }
+        RefreshCrewRoster();
         bool ready=delivery.State==LunarDelivery.Stage.Ready && !pendingLandingRisk;
         loadRocketControl.gameObject.SetActive(configuringRocket);
         loadRocketControl.interactable=configuringRocket && delivery.CanBegin;
         launchFromPad.gameObject.SetActive(ready && showRocketControls);
-        readyNotice.gameObject.SetActive(ready && showRocketControls);
         cancelFlightControl.gameObject.SetActive(rocketSelected && delivery.State<=LunarDelivery.Stage.Ready && showRocketControls);
         RefreshPayloadCard();
         launchControl.interactable=planning?rocketSelected && delivery.CanBegin:ready;

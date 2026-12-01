@@ -27,6 +27,7 @@ internal sealed class ColonyPersonnel
         internal readonly CrewProfession Profession;
         internal double Arrival=-1;
         internal bool InFlight, Lost;
+        internal string DeathDate, DeathFlight, DeathCause;
         internal string Assignment;
         internal BuildingKind? Workplace;
         internal Member(string name,int age,CrewProfession profession,string home,string university)

@@ -378,6 +378,9 @@ internal sealed class LunarDelivery
             {
                 passenger.Person.InFlight=false;
                 passenger.Person.Lost=true;
+                passenger.Person.DeathDate=DateTime.UtcNow.ToString("yyyy-MM-dd",System.Globalization.CultureInfo.InvariantCulture);
+                passenger.Person.DeathFlight=Flight;
+                passenger.Person.DeathCause=collision?"Столкновение на посадочной площадке":"Крушение при посадке без свободной площадки";
             }
         var report=new CrashReport(Flight,lossesText.ToString());
         Complete();

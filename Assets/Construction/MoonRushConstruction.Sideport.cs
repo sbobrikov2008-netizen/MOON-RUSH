@@ -1,4 +1,3 @@
-using TMPro;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
@@ -17,8 +16,7 @@ public sealed partial class MoonRushConstruction
     RawImage hatchApproachCrate;
     readonly RawImage[] exhaustWash=new RawImage[2];
     RawImage boardingCrew;
-    TextMeshProUGUI towerNumber;
-    UnityEngine.UI.Image towerDisplay;
+    RawImage towerNumber;
     int lastTowerSeconds=int.MinValue;
     RawImage crewBus, busDoor, passengerLift, liftDoor, lowerLiftDoor;
     readonly RawImage[] towerRestraints=new RawImage[2];
@@ -91,12 +89,8 @@ public sealed partial class MoonRushConstruction
         Facility("Pad","Concrete launch deck",LaunchCenter,105,310,75);
         PortObject(sideportWorld,"Road","Foreground freight service lane",new Vector2(736f,91f),new Vector2(340f,17f));
         Facility("Tower","Service tower",897,143,129,475);
-        var display=Rect("Tower countdown",sideportWorld,Vector2.zero,Middle,
-            new Vector2(900f,587f),new Vector2(88f,27f));
-        towerDisplay=Fill(display,Color.clear);
-        Round(towerDisplay);
-        towerDisplay.raycastTarget=false;
-        towerNumber=Centered(display,"06",18,Light);
+        towerNumber=PortObject(sideportWorld,"TowerDigits","Painted tower countdown",
+            new Vector2(900.3f,579.3f),new Vector2(20.64f,11.78f));
         gantryArm=PortObject(sideportWorld,"CrewGallery","Hinged crew gallery",new Vector2(879,PassengerDeck+10f),new Vector2(879-HatchLip,24));
         gantryArm.rectTransform.pivot=new Vector2(1,.5f);
 
@@ -164,7 +158,7 @@ public sealed partial class MoonRushConstruction
 
         cargoTruck=PortObject(freightFront,"Flatbed","Assigned cargo vehicle",Vector2.zero,new Vector2(130f,37f));
         cargoTruck.rectTransform.pivot=new Vector2(80f/130f,0f);
-        boardingCrew=PortObject(freightFront,"GroundCrew","Boarding passenger",Vector2.zero,new Vector2(17f,23f));
+        boardingCrew=PortObject(freightFront,"BoardingAstronaut","Boarding passenger",Vector2.zero,new Vector2(17f,23f));
         boardingCrew.gameObject.SetActive(false);
         for(int slot=0;slot<TruckBatchSize;slot++)
             waitingFreight[slot]=PlacePortImage(freightFront,"Container on truck",FlightPicture("Crate"),Vector2.zero,new Vector2(32,26));
@@ -251,13 +245,11 @@ public sealed partial class MoonRushConstruction
         var stage=delivery.State;
         bool countdown=stage==LunarDelivery.Stage.Countdown;
         int towerSeconds=countdown?Mathf.Max(0,Mathf.CeilToInt(LunarDelivery.CountdownDuration-delivery.Elapsed)):
-            stage==LunarDelivery.Stage.Launch?0:-1;
+            stage==LunarDelivery.Stage.Launch?0:10;
         if(towerSeconds!=lastTowerSeconds)
         {
             lastTowerSeconds=towerSeconds;
-            towerNumber.text=towerSeconds<0?"06":$"00:{towerSeconds:00}";
-            towerNumber.color=towerSeconds<0?Light:new Color32(131,246,255,255);
-            towerDisplay.color=towerSeconds<0?Color.clear:new Color32(9,43,56,237);
+            towerNumber.uvRect=new Rect(towerSeconds/11f,0f,1f/11f,1f);
         }
         bool launching=stage==LunarDelivery.Stage.Launch;
         bool launchVisible=rocketSelected && stage<=LunarDelivery.Stage.Launch;
