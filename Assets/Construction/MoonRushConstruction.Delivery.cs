@@ -84,8 +84,7 @@ public sealed partial class MoonRushConstruction
         LoadCrewMemorials();
         AddManifests();
         delivery.StockChanged+=RefreshButtons;
-        delivery.CargoDelivered+=flight=>Notify(NoticeKind.Positive,
-            $"Центр управления полётами\nРейс {flight}: груз доставлен на Луну.");
+        delivery.CargoDelivered+=flight=>Notify(NoticeKind.Positive,flight.DeliverySummary());
         delivery.ModuleUsed+=kind=>
         {
             operations?.ConsumeDeliveredModule(kind);
@@ -98,6 +97,11 @@ public sealed partial class MoonRushConstruction
         icon.color=Accent;
         Label(Rect("Map title",toggle,TopLeft,TopLeft,new Vector2(58,-12),new Vector2(145,34)),
             "Карта",21,Light,FontStyles.Bold);
+
+        var earthShortcut=Rect("Direct Earth shortcut",canvas,Vector2.one,Vector2.one,
+            new Vector2(-28f,-75f),new Vector2(216f,44f));
+        HudButton(earthShortcut,()=>ShowTravel(2));
+        Centered(earthShortcut,"На Землю",17,Light);
 
         travelOverlay=Stretch("Earth and Moon screens",canvas,0,0,0,0);
         Fill(travelOverlay,new Color32(3,7,15,255));

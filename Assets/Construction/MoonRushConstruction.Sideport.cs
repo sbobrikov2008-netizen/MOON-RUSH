@@ -15,7 +15,7 @@ public sealed partial class MoonRushConstruction
     RawImage gantryArm, upperBridge, hoist, liftCrate, cargoTrolley, cargoTruck, forklift, forkTines, forkMast, fuelLine, ignitionGlow;
     RawImage hatchApproachCrate;
     readonly RawImage[] exhaustWash=new RawImage[2];
-    RawImage boardingCrew;
+    RawImage boardingCrew, lowerFuelSocket;
     RawImage towerNumber;
     int lastTowerSeconds=int.MinValue;
     RawImage crewBus, busDoor, passengerLift, liftDoor, lowerLiftDoor;
@@ -145,6 +145,9 @@ public sealed partial class MoonRushConstruction
         leftBooster=PortObject(sideportWorld,"SideBooster","Port booster",Vector2.zero,new Vector2(29,205));
         rightBooster=PortObject(sideportWorld,"SideBooster","Starboard booster",Vector2.zero,new Vector2(29,205));
         heavyStage=RocketPart("HeavyStage","Booster",HeavyLength);
+        lowerFuelSocket=PortObject(sideportWorld,"BusDoor","First stage refuelling socket",
+            Vector2.zero,new Vector2(6f,8f));
+        lowerFuelSocket.color=new Color32(143,164,177,255);
         orbitalStage=RocketPart("OrbitalStage","Orbital insertion stage",OrbitalLength);
         transferVehicle=RocketPart("TransferVehicle","Transfer vehicle",180*StageScale);
         largeShipSprite=PortTexture("TransferVehicle");
@@ -573,7 +576,13 @@ public sealed partial class MoonRushConstruction
             phase==LunarDelivery.GroundPhase.Checks || evacuation && progress<.38f);
         float connected=servicing?(phase==LunarDelivery.GroundPhase.Connect?Ease(0,1,0,1,progress):
             evacuation?Ease(1,0,0,.38f,progress):1f):0f;
-        Pose(fuelLine,new Vector2(887,ServiceHeight(328,small)),true,-78f*(1-connected));
+        float couplingY=ServiceHeight(328f,small);
+        float couplingX=LaunchCenter+45.5f*StageScale*(small?FalconBeam:1f);
+        const float hingeX=887f;
+        const float connectorInset=4f/160f;
+        fuelLine.rectTransform.sizeDelta=new Vector2((hingeX-couplingX)/(1f-connectorInset),20f);
+        Pose(fuelLine,new Vector2(hingeX,couplingY),true,-78f*(1-connected));
+        Pose(lowerFuelSocket,new Vector2(couplingX-1f,couplingY-8f),!padEmpty && stage<LunarDelivery.Stage.Launch,0f);
         Pose(upperFuelLine,new Vector2(887,ServiceHeight(457,small)),true,-73f*(1-connected));
         AnimateCrewTransport(boarding,progress);
         AnimateEvacuation(stage);

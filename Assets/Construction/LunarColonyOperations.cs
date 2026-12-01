@@ -966,6 +966,13 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
         if(!ClearGroup(rovers,true) || !ClearGroup(suited,false)) return false;
         foreach(var other in arrivedCrew)
             if(!ClearAgent(other,false)) return false;
+        if(agent.Arrival!=null && !agent.OnRamp && rocket.root!=null && rocket.root.gameObject.activeSelf &&
+            Mathf.Abs(rocket.root.position.y-to.y)<3f)
+        {
+            Vector3 before=Vector3.ProjectOnPlane(from-rocket.root.position,Vector3.up);
+            Vector3 after=Vector3.ProjectOnPlane(to-rocket.root.position,Vector3.up);
+            if(after.sqrMagnitude<64f && after.sqrMagnitude<before.sqrMagnitude) return false;
+        }
         foreach(var parked in parkedExpeditions)
         {
             if(parked.root==null) continue;

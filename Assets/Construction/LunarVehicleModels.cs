@@ -460,14 +460,41 @@ internal sealed class LunarVehicleModels
         var metal=Mat("Flagpole alloy",new Color(.68f,.72f,.75f));
         var fabric=FlagMaterial();
         var support=new ExpeditionMesh(1);
-        support.Tube(0,Vector3.zero,Vector3.up*.19f,.27f,.19f,12);
-        support.Tube(0,Vector3.up*.12f,Vector3.up*2.62f,.033f,.023f,10);
+        support.Tube(0,Vector3.down*.24f,Vector3.up*.14f,.075f,.071f,12);
+        support.Tube(0,Vector3.down*.24f,Vector3.up*2.62f,.033f,.033f,12);
         support.Tube(0,Vector3.up*2.49f,new Vector3(1.62f,2.49f,0),.023f,.022f,10);
         var mesh=flag.gameObject.AddComponent<MeshFilter>();
         mesh.sharedMesh=support.Build("Stationary flagpole with horizontal bar");
         flag.gameObject.AddComponent<MeshRenderer>().sharedMaterials=new[]{metal};
 
-        Part(flag,PrimitiveType.Cube,new Vector3(.84f,2.04f,0),new Vector3(1.56f,.86f,.029f),fabric);
+        var vertices=new List<Vector3>();
+        var uv=new List<Vector2>();
+        var triangles=new List<int>();
+        const int columns=20, rows=8;
+        const float width=1.56f, height=width/1.9f;
+        for(int side=0;side<2;side++)
+        {
+            int offset=vertices.Count;
+            for(int y=0;y<=rows;y++)
+            for(int x=0;x<=columns;x++)
+            {
+                float u=x/(float)columns, v=y/(float)rows;
+                float fold=.026f*Mathf.Sin(u*19f)*Mathf.Sin(u*Mathf.PI*.85f)*(1f-v);
+                vertices.Add(new Vector3(.04f+width*u,2.49f-height*(1f-v),fold));
+                uv.Add(new Vector2(u,v));
+                if(x==columns || y==rows) continue;
+                int a=offset+y*(columns+1)+x, b=a+columns+1;
+                triangles.Add(a); triangles.Add(side==0?a+1:b); triangles.Add(side==0?b:a+1);
+                triangles.Add(a+1); triangles.Add(side==0?b+1:b); triangles.Add(side==0?b:b+1);
+            }
+        }
+        var cloth=new Mesh{name="Fixed flag cloth"};
+        cloth.SetVertices(vertices);
+        cloth.SetUVs(0,uv);
+        cloth.SetTriangles(triangles,0);
+        cloth.RecalculateNormals();
+        cloth.RecalculateBounds();
+        MeshPart(flag,cloth,new[]{fabric},false);
         var select=flag.gameObject.AddComponent<BoxCollider>();
         select.center=new Vector3(.65f,1.32f,0);
         select.size=new Vector3(1.78f,2.62f,.35f);

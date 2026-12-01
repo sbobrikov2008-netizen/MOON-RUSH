@@ -96,8 +96,8 @@ public sealed partial class MoonRushConstruction
         var flag=ScriptableObject.CreateInstance<BuildingDefinition>();
         flag.kind=BuildingKind.UnitedStatesFlag;
         flag.title="Флаг США";
-        flag.description=flag.inspectionDescription="Со времён программы «Аполлон» установка флага на Луне стала символом научных достижений и освоения космоса. Продолжите эту традицию, оставив свой след в истории лунных экспедиций.";
-        flag.characteristics="Неподвижное полотнище на горизонтальной перекладине.";
+        flag.description=flag.inspectionDescription="Национальный флаг, символизирующий присутствие страны на Луне";
+        flag.characteristics="";
         flag.footprintRadius=1.4f;
         flag.maximumSlope=9f;
         flag.maximumRelief=.35f;

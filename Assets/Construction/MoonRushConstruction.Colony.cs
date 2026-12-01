@@ -42,8 +42,9 @@ public sealed partial class MoonRushConstruction
     static readonly Nation UnitedStates=new Nation("США","Флорида","Космический центр Кеннеди","","UsFlag");
     Nation nation=UnitedStates;
     bool countryChosen, flagUnlocked, expeditionComplete;
-    readonly bool[] lowReserve=new bool[3];
-    static readonly string[] resourceNames={"продовольствия","воды","кислорода"};
+    readonly int[] reserveAlertLevels=new int[3];
+    readonly double[] reserveDays=new double[3];
+    static readonly string[] resourceNames={"Продовольствие","Вода","Кислород"};
 
     void CreateColonyDashboard(Transform canvas)
     {
@@ -267,16 +268,30 @@ public sealed partial class MoonRushConstruction
         dailyDemand[0]=population*colonyBalance.foodPerPerson;
         dailyDemand[1]=population*colonyBalance.waterPerPerson;
         dailyDemand[2]=population*colonyBalance.oxygenPerPerson;
+        int escalation=0;
         for(int i=0;i<3;i++)
         {
             double deficit=dailyDemand[i]-dailyOutput[i];
             reserves[i]=ForecastReserve(reserves[i],-deficit,days);
-            bool low=deficit>.001 && reserves[i]/deficit<7;
-            if(low && !lowReserve[i])
-                Notify(NoticeKind.Warning,i==2?
-                    "Главный инженер\nЗапасы кислорода заканчиваются. Рекомендуем организовать дополнительную поставку с Земли.":
-                    $"Главный инженер\nЗапасов {resourceNames[i]} осталось менее чем на семь суток. Рекомендуем организовать поставку с Земли.");
-            lowReserve[i]=low;
+            reserveDays[i]=deficit>.001?reserves[i]/deficit:double.PositiveInfinity;
+            int next=ReserveAlertLevel(reserveDays[i],reserveAlertLevels[i]);
+            if(next>reserveAlertLevels[i]) escalation=Math.Max(escalation,next);
+            reserveAlertLevels[i]=next;
+        }
+        if(escalation>0)
+        {
+            var alert=new System.Text.StringBuilder("Главный инженер\n");
+            alert.Append(escalation==2?"Критически низкие запасы.":"Запасы подходят к концу.");
+            for(int i=0;i<reserveAlertLevels.Length;i++)
+                if(reserveAlertLevels[i]>0)
+                {
+                    double remaining=reserveDays[i];
+                    string duration=remaining<=0?"запас исчерпан":
+                        remaining<1d/24d?$"{Math.Ceiling(remaining*1440):0} мин":
+                        remaining<1?$"{remaining*24:0.#} ч":$"{remaining:0.#} сут.";
+                    alert.Append($"\n• {resourceNames[i]} — {duration}");
+                }
+            Notify(escalation==2?NoticeKind.Emergency:NoticeKind.Warning,alert.ToString());
         }
         RefreshColonyDashboard();
 
@@ -480,7 +495,13 @@ public sealed partial class MoonRushConstruction
                     break;
                 }
         if(!hangar || delivery.ConstructionRobots==0)
-            Advise("rover","Рекомендуем построить ангар и доставить луноход. Ангар нужен для обслуживания техники, которая исследует поверхность Луны.");
+            Advise("rover","Рекомендуем построить ангар и доставить луноход. Без ангара луноход не сможет работать, а без лунохода ангар не будет выполнять свою основную функцию.");
+    }
+
+    internal static int ReserveAlertLevel(double days,int current)
+    {
+        if(days<1 || current==2 && days<1.25) return 2;
+        return days<7 || current>0 && days<7.5?1:0;
     }
 
     void Advise(string key,string message)

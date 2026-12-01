@@ -11,7 +11,7 @@ public sealed partial class MoonRushConstruction
     bool confirmClearMessages;
     RectTransform messageHistory;
     ScrollRect messageScroll;
-    const float HistoryWidth=478f, MessageGap=8f;
+    const float HistoryWidth=574f, MessageGap=8f;
     readonly List<(RectTransform root,float height)> messageCards=new List<(RectTransform,float)>();
     TextMeshProUGUI emptyHistory,messageBadge,clearMessagesLabel;
 
@@ -39,7 +39,7 @@ public sealed partial class MoonRushConstruction
         messageBadge=Centered(counter,"",12,Panel);
         counter.gameObject.SetActive(false);
 
-        messageHistory=Rect("Message history",canvas,Vector2.one,Vector2.one,new Vector2(-28f,-69f),new Vector2(HistoryWidth,336f));
+        messageHistory=Rect("Message history",canvas,Vector2.one,Vector2.one,new Vector2(-28f,-69f),new Vector2(HistoryWidth,538f));
         Round(Fill(messageHistory,HudSurface));
         Label(Rect("Messages heading",messageHistory,TopLeft,TopLeft,new Vector2(14f,-12f),new Vector2(290f,34f)),
             "История сообщений",20,Light,FontStyles.Bold);
@@ -169,10 +169,16 @@ public sealed partial class MoonRushConstruction
             };
             var card=Rect("Message card",content,TopLeft,TopLeft,Vector2.zero,Vector2.zero);
             card.anchorMax=Vector2.one;
-            Round(Fill(card,Color.Lerp(HudTile,color,.10f)));
-            Label(Stretch("Sender",card,12f,0f,43f,6f),entry.sender,15,color,FontStyles.Bold)
+            Round(Fill(card,Color.Lerp(HudTile,color,.64f)));
+            var surface=Fill(Stretch("Message surface",card,1.5f,1.5f,1.5f,1.5f),HudTile);
+            Round(surface);
+            surface.raycastTarget=false;
+            var marker=Fill(Rect("Message severity",card,TopLeft,Middle,new Vector2(18f,-15f),new Vector2(8f,8f)),color);
+            Round(marker);
+            marker.raycastTarget=false;
+            Label(Stretch("Sender",card,32f,0f,43f,6f),entry.sender,15,color,FontStyles.Bold)
                 .alignment=TextAlignmentOptions.TopLeft;
-            var body=Label(Stretch("Message",card,12f,8f,12f,30f),entry.message,15,color);
+            var body=Label(Stretch("Message",card,12f,8f,12f,30f),entry.message,15,Color.white);
             body.alignment=TextAlignmentOptions.TopLeft;
             WrapText(body);
             body.overflowMode=TextOverflowModes.Overflow;

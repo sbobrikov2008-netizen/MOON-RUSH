@@ -110,7 +110,7 @@ internal sealed class LunarDelivery
     ColonyStock stock=new ColonyStock();
     Dictionary<BuildingKind,int> unloadedModules=>stock.Modules;
     internal event Action StockChanged;
-    internal event Action<string> CargoDelivered;
+    internal event Action<LunarDelivery> CargoDelivered;
     internal event Action<BuildingKind> ModuleUsed;
     internal int Delivered => delivered.Count;
     internal int MassLimit=48000, SeatLimit=8, ModuleLimit=int.MaxValue;
@@ -404,8 +404,45 @@ internal sealed class LunarDelivery
     {
         if(State!=Stage.Unloading || Delivered<Containers) return;
         Enter(Stage.Departure);
-        if(Containers>0) CargoDelivered?.Invoke(Flight);
+        if(Delivered>0 || CrewManifest.Count>0) CargoDelivered?.Invoke(this);
     }
+    internal string DeliverySummary()
+    {
+        var modules=new Dictionary<string,int>();
+        var equipment=new Dictionary<string,int>();
+        var resources=new double[3];
+        foreach(var box in manifest)
+        {
+            if(!delivered.Contains(box)) continue;
+            var cargo=box.Contents;
+            if(cargo.Supply>=0 && cargo.Supply<resources.Length)
+                resources[cargo.Supply]+=box.ResourceQuantity;
+            else
+            {
+                var group=cargo.Kind==Category.Modules?modules:equipment;
+                group.TryGetValue(cargo.Name,out int count);
+                group[cargo.Name]=count+box.Quantity;
+            }
+        }
+
+        var text=new StringBuilder($"Рейс {Flight} · {(Small?"Falcon 9":"Starship")}\nДоставка на Луну завершена.");
+        text.Append("\n\nПрибывшие сотрудники:");
+        if(CrewManifest.Count==0) text.Append(" нет");
+        foreach(var passenger in CrewManifest) text.Append($"\n• {passenger.Name} — {passenger.Role}");
+        AppendCargo("Сооружения",modules);
+        text.Append($"\n\nЗапасы:\n• Продовольствие — {resources[0]:0.##} кг"+
+            $"\n• Вода — {resources[1]:0.##} л\n• Кислород — {resources[2]:0.##} кг");
+        AppendCargo("Техника",equipment);
+        return text.ToString();
+
+        void AppendCargo(string title,Dictionary<string,int> group)
+        {
+            text.Append($"\n\n{title}:");
+            if(group.Count==0) text.Append(" нет");
+            foreach(var entry in group) text.Append($"\n• {entry.Key} × {entry.Value}");
+        }
+    }
+
     internal bool TryCancel()
     {
         if(State>Stage.Ready) return false;

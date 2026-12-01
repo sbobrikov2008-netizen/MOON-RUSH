@@ -925,6 +925,14 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
     void RefreshInspectionPower()
     {
         if (inspectedBuilding == null) return;
+        if(inspectedBuilding.Kind==BuildingKind.UnitedStatesFlag)
+        {
+            inspectionDescription.text=inspectedBuilding.Definition.inspectionDescription;
+            inspectionPower.text="Флаг установлен";
+            inspectionStock.text="";
+            inspectionStock.gameObject.SetActive(false);
+            return;
+        }
         string description = CatalogText(inspectedBuilding.Definition.inspectionDescription);
         string stock = industry.Stock(inspectedBuilding);
         bool missingCommand=BuildingMissingCommand(inspectedBuilding);
@@ -1696,7 +1704,8 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
         }
         if(catalogBuildings!=null && catalogBuildings.TryGetValue(BuildingKind.UnitedStatesFlag,out var flag))
         {
-            if(flag.prefab!=null) Destroy(flag.prefab.GetComponent<MeshFilter>().sharedMesh);
+            if(flag.prefab!=null)
+                foreach(var mesh in flag.prefab.GetComponentsInChildren<MeshFilter>(true)) Destroy(mesh.sharedMesh);
             Destroy(flag);
         }
         DisposeSolarSystem();

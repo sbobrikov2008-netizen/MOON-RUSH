@@ -73,9 +73,11 @@ public sealed partial class MoonRushConstruction
         if(expeditionSelection.Passenger?.Person is ColonyPersonnel.Member member && member.Arrival>=0)
         {
             double spent=System.Math.Max(0,colonyDay-member.Arrival);
+            string currentActivity=activity;
             activity=$"{member.Profile}\nНа Луне {spent:F1} сут. · срок {colonyBalance.expeditionDays:F0} сут."+
                 $" · осталось {System.Math.Max(0,colonyBalance.expeditionDays-spent):F1} сут.";
             if(member.Assignment!=null) activity+="\nНазначение: "+member.Assignment;
+            activity+="\nТекущее занятие: "+currentActivity;
         }
         if(inspectionStock.text!=activity) inspectionStock.text=activity;
         inspectionStock.gameObject.SetActive(activity.Length>0);
