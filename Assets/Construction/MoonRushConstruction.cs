@@ -1402,6 +1402,7 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
         CreateColonyHud(canvas.transform);
         CreateColonyDashboard(canvas.transform);
         CreateTravel(canvas.transform);
+        foreach(var notice in noticeRows) notice.Rect.SetAsLastSibling();
         CreateMessageHistory(canvas.transform);
         CreateCountrySelection(canvas.transform);
     }

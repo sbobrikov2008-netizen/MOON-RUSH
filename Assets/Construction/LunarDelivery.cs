@@ -4,7 +4,7 @@ using System.Text;
 
 internal sealed class LunarDelivery
 {
-    internal const float CountdownDuration=8f, LaunchDuration=15.3f;
+    internal const float CountdownDuration=10f, LaunchDuration=15.3f;
     internal const float BoostersRelease=11.7f, HoldDownRelease=1.15f;
     internal const float EvacuationHold=4.9f, GroundShelterTime=6.45f;
     internal bool HasTouchedDown { get; private set; }
@@ -403,6 +403,15 @@ internal sealed class LunarDelivery
         Enter(Stage.Departure);
         if(Containers>0) CargoDelivered?.Invoke(Flight);
     }
+    internal bool TryCancel()
+    {
+        if(State>Stage.Ready) return false;
+        foreach(var passenger in CrewManifest)
+            if(passenger.Person!=null) passenger.Person.InFlight=false;
+        Complete();
+        return true;
+    }
+
     internal void Complete()
     {
         foreach(var item in Items) item.Count=0;

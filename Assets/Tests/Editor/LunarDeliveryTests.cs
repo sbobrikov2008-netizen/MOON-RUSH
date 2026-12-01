@@ -27,7 +27,7 @@ public sealed class LunarDeliveryTests
         Assert.That(Call(earth,"Begin"),Is.True);
         Call(earth,"Tick",missionType.GetProperty("LoadingTime",access).GetValue(earth));
         Call(earth,"Launch");
-        Call(earth,"Tick",10f);
+        Call(earth,"Tick",12f);
         Call(earth,"Tick",16f);
         Call(earth,"Tick",30f);
         Call(earth,"Land");
@@ -87,7 +87,7 @@ public sealed class LunarDeliveryTests
         Assert.That(Value("Elapsed"),Is.EqualTo(4.9f).Within(.001f));
         Call("Tick",1.5f);
         Assert.That(Value("CountdownHeld"),Is.False);
-        Call("Tick",3f);
+        Call("Tick",5f);
         Assert.That(Stage(),Is.EqualTo("Launch"));
         Call("Tick",15f);
         Assert.That(Stage(),Is.EqualTo("Launch"));
@@ -172,7 +172,7 @@ public sealed class LunarDeliveryTests
             Assert.That(Call("Begin"),Is.True);
             Call("Tick",Value("LoadingTime"));
             Call("Launch");
-            Call("Tick",10f);
+            Call("Tick",12f);
             Call("Tick",16f);
             Call("Tick",30f);
             Assert.That(Value("State").ToString(),Is.EqualTo("Holding"));

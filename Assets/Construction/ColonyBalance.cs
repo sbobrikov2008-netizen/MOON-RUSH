@@ -8,6 +8,7 @@ internal sealed class ColonyBalance
     public float greenhouseCapacity=12, waterCapacity=15, oxygenCapacity=15;
     public int roversPerDispatcher=2;
     public int smallMass=30000, largeMass=48000, smallModules=2, largeModules=4, smallSeats=2, largeSeats=6;
+    public int startingFlightBudget=100000, flightCancellationPenalty=5000;
     public float roverBatteryKwh=12, padAssemblyKwh=6, commandAssemblyKwh=4;
     public float surveyStopSeconds=6, lunariteDiscoverySeconds=26, rawAnalysisSeconds=45, concentrateAnalysisSeconds=60;
     public float refineryPerMinute=2f, fuelPerMinute=1.25f;

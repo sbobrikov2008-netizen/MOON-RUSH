@@ -20,7 +20,7 @@ public sealed partial class MoonRushConstruction
     }
 
     readonly NoticeRow[] noticeRows=new NoticeRow[3];
-    readonly Queue<string> emergencyNotices=new Queue<string>();
+    readonly Queue<(NoticeKind kind,string message)> emergencyNotices=new Queue<(NoticeKind,string)>();
 
     readonly Dictionary<BuildingInstance,BuildingPowerStatus> observedPower=new Dictionary<BuildingInstance,BuildingPowerStatus>();
     readonly List<BuildingInstance> removedPowerSites=new List<BuildingInstance>();
@@ -42,9 +42,10 @@ public sealed partial class MoonRushConstruction
             var icon=Label(Rect("Event icon",rect,new Vector2(0f,.5f),new Vector2(0f,.5f),
                 new Vector2(17f,0f),new Vector2(29f,30f)),"!",21,Light,FontStyles.Bold);
             icon.alignment=TextAlignmentOptions.Center;
-            var caption=Label(Stretch("Event message",rect,53f,6f,13f,6f),"",16,Light,FontStyles.Bold);
-            caption.alignment=TextAlignmentOptions.MidlineLeft;
-            FitHudText(caption,13f,16f);
+            var caption=Label(Stretch("Event message",rect,54f,12f,16f,12f),"",16,Light);
+            caption.alignment=TextAlignmentOptions.TopLeft;
+            WrapText(caption);
+            caption.overflowMode=TextOverflowModes.Overflow;
             noticeRows[i]=new NoticeRow{Rect=rect,Fade=fade,Text=caption,Icon=icon,AccentBar=rail};
             rect.gameObject.SetActive(false);
         }
@@ -111,9 +112,7 @@ public sealed partial class MoonRushConstruction
     void Notify(NoticeKind kind,string message)
     {
         ArchiveNotice(kind,message);
-        if(kind==NoticeKind.Emergency)
-            emergencyNotices.Enqueue(message.Length<=146?message:
-                message.Substring(0,Mathf.Max(6,message.LastIndexOf(' ',125)))+"… Полный список в истории");
+        if(kind is NoticeKind.Emergency or NoticeKind.Warning) emergencyNotices.Enqueue((kind,message));
     }
 
     void TickHud()
@@ -135,21 +134,28 @@ public sealed partial class MoonRushConstruction
             }
             if(row.Message==null && emergencyNotices.Count>0)
             {
-                row.Message=row.Text.text=emergencyNotices.Dequeue();
+                var (kind,message)=emergencyNotices.Dequeue();
+                var (sender,body)=NoticeContent(message);
+                row.Message=message;
+                row.Text.text=$"<b>{sender}</b>\n{body.Trim()}";
+                float textWidth=640f-54f-16f-row.Text.margin.x-row.Text.margin.z;
+                float height=row.Text.GetPreferredValues(row.Text.text,textWidth,float.PositiveInfinity).y;
+                row.Rect.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical,Mathf.Max(60f,Mathf.Ceil(height)+28f));
                 row.Started=time;
                 row.Icon.text="!";
-                row.Icon.color=row.AccentBar.color=NoticeRed;
+                row.Icon.color=row.AccentBar.color=kind==NoticeKind.Emergency?NoticeRed:NoticeYellow;
                 row.Rect.gameObject.SetActive(true);
             }
         }
-        int depth=0;
+        float offset=19f;
         foreach(NoticeRow row in noticeRows)
         {
             if(row.Message==null) continue;
             float age=time-row.Started;
             float enter=Mathf.Clamp01(age/.22f);
             row.Fade.alpha=enter*Mathf.Clamp01((5.9f-age)/.7f);
-            row.Rect.anchoredPosition=new Vector2(0f,-19f-66f*depth++ + 8f*(1f-enter));
+            row.Rect.anchoredPosition=new Vector2(0f,-offset+8f*(1f-enter));
+            offset+=row.Rect.rect.height+6f;
         }
     }
 }

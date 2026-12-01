@@ -75,7 +75,7 @@ public sealed partial class MoonRushConstruction
         messageHistory.gameObject.SetActive(false);
     }
 
-    void ArchiveNotice(NoticeKind kind,string message)
+    static (string sender,string body) NoticeContent(string message)
     {
         string sender="Центр управления полётами";
         int firstBreak=message.IndexOf('\n');
@@ -88,7 +88,13 @@ public sealed partial class MoonRushConstruction
                 message=message.Substring(firstBreak+1);
             }
         }
-        messageArchive.Add((kind,sender,message));
+        return (sender,message);
+    }
+
+    void ArchiveNotice(NoticeKind kind,string message)
+    {
+        var (sender,body)=NoticeContent(message);
+        messageArchive.Add((kind,sender,body));
         if(messageHistory!=null && messageHistory.gameObject.activeSelf) RenderMessageHistory();
         else unreadMessages++;
         SyncMessageBadge();

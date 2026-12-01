@@ -1,3 +1,4 @@
+using TMPro;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
@@ -16,6 +17,9 @@ public sealed partial class MoonRushConstruction
     RawImage hatchApproachCrate;
     readonly RawImage[] exhaustWash=new RawImage[2];
     RawImage boardingCrew;
+    TextMeshProUGUI towerNumber;
+    UnityEngine.UI.Image towerDisplay;
+    int lastTowerSeconds=int.MinValue;
     RawImage crewBus, busDoor, passengerLift, liftDoor, lowerLiftDoor;
     readonly RawImage[] towerRestraints=new RawImage[2];
     readonly List<RawImage> cryoVapor=new List<RawImage>();
@@ -87,6 +91,12 @@ public sealed partial class MoonRushConstruction
         Facility("Pad","Concrete launch deck",LaunchCenter,105,310,75);
         PortObject(sideportWorld,"Road","Foreground freight service lane",new Vector2(736f,91f),new Vector2(340f,17f));
         Facility("Tower","Service tower",897,143,129,475);
+        var display=Rect("Tower countdown",sideportWorld,Vector2.zero,Middle,
+            new Vector2(900f,587f),new Vector2(88f,27f));
+        towerDisplay=Fill(display,Color.clear);
+        Round(towerDisplay);
+        towerDisplay.raycastTarget=false;
+        towerNumber=Centered(display,"06",18,Light);
         gantryArm=PortObject(sideportWorld,"CrewGallery","Hinged crew gallery",new Vector2(879,PassengerDeck+10f),new Vector2(879-HatchLip,24));
         gantryArm.rectTransform.pivot=new Vector2(1,.5f);
 
@@ -240,6 +250,15 @@ public sealed partial class MoonRushConstruction
     {
         var stage=delivery.State;
         bool countdown=stage==LunarDelivery.Stage.Countdown;
+        int towerSeconds=countdown?Mathf.Max(0,Mathf.CeilToInt(LunarDelivery.CountdownDuration-delivery.Elapsed)):
+            stage==LunarDelivery.Stage.Launch?0:-1;
+        if(towerSeconds!=lastTowerSeconds)
+        {
+            lastTowerSeconds=towerSeconds;
+            towerNumber.text=towerSeconds<0?"06":$"00:{towerSeconds:00}";
+            towerNumber.color=towerSeconds<0?Light:new Color32(131,246,255,255);
+            towerDisplay.color=towerSeconds<0?Color.clear:new Color32(9,43,56,237);
+        }
         bool launching=stage==LunarDelivery.Stage.Launch;
         bool launchVisible=rocketSelected && stage<=LunarDelivery.Stage.Launch;
         float seconds=launching?delivery.Elapsed:0f;
@@ -248,7 +267,7 @@ public sealed partial class MoonRushConstruction
         float lift=LaunchHeight(seconds);
         float now=Time.time;
         float dt=Time.unscaledDeltaTime;
-        bool free=!rocketPicker.gameObject.activeSelf && !payloadCard.gameObject.activeSelf && !loadPanel.gameObject.activeSelf && !manifestPanel.gameObject.activeSelf && !launchRisk.gameObject.activeSelf;
+        bool free=!rocketPicker.gameObject.activeSelf && !payloadCard.gameObject.activeSelf && !loadPanel.gameObject.activeSelf && !manifestPanel.gameObject.activeSelf && !launchRisk.gameObject.activeSelf && !cancelFlightPanel.gameObject.activeSelf;
         if(free)
             NavigateTravel(ref portPanGoal,ref portZoomGoal,.92f,2.25f,new Vector2(480f,125f),!launching && !countdown);
         bool framing=countdown || launching;
