@@ -369,18 +369,17 @@ internal sealed class LunarDelivery
                 netResources[name]=(previous.amount+box.ResourceQuantity,box.Contents.Supply==1?"л":"кг");
             }
         }
-        var lossesText=new StringBuilder($"Рейс {Flight}\nРакета: «{(Small?"Falcon 9":"Starship")}»\nПогибших членов экипажа: {CrewManifest.FindAll(p=>stillAboard==null || stillAboard(p)).Count}");
+        bool IsNewCasualty(Passenger passenger) =>
+            passenger.Person?.Lost!=true && (stillAboard==null || stillAboard(passenger));
+        var lossesText=new StringBuilder($"Рейс {Flight}\nРакета: «{(Small?"Falcon 9":"Starship")}»\nПогибших членов экипажа: {CrewManifest.FindAll(IsNewCasualty).Count}");
         foreach(var passenger in CrewManifest)
-            if(stillAboard==null || stillAboard(passenger)) lossesText.Append($"\n• {passenger.Name} — {passenger.Role}");
+            if(IsNewCasualty(passenger)) lossesText.Append($"\n• {passenger.Name} — {passenger.Role}");
         lossesText.Append($"\nУничтожено контейнеров: {destroyed}\nПотерянные здания: {Format(modules)}\nПотерянные ресурсы: {Format(supplies,netResources)}\nПотерянные луноходы: {lostRovers}");
         foreach(var passenger in CrewManifest)
-            if(passenger.Person!=null && (stillAboard==null || stillAboard(passenger)))
+            if(passenger.Person!=null && IsNewCasualty(passenger))
             {
-                passenger.Person.InFlight=false;
-                passenger.Person.Lost=true;
-                passenger.Person.DeathDate=DateTime.UtcNow.ToString("yyyy-MM-dd",System.Globalization.CultureInfo.InvariantCulture);
-                passenger.Person.DeathFlight=Flight;
-                passenger.Person.DeathCause=collision?"Столкновение на посадочной площадке":"Крушение при посадке без свободной площадки";
+                passenger.Person.RecordDeath(collision?"Столкновение на посадочной площадке":
+                    "Крушение при посадке без свободной площадки",Flight);
             }
         var report=new CrashReport(Flight,lossesText.ToString());
         Complete();

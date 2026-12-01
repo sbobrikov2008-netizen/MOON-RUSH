@@ -28,6 +28,20 @@ internal sealed class ColonyPersonnel
         internal double Arrival=-1;
         internal bool InFlight, Lost;
         internal string DeathDate, DeathFlight, DeathCause;
+        internal readonly double[] DaysWithoutSupply=new double[3];
+
+        internal bool RecordDeath(string cause,string flight=null)
+        {
+            if(Lost) return false;
+            Lost=true;
+            InFlight=false;
+            Assignment=null;
+            Workplace=null;
+            DeathDate=DateTime.UtcNow.ToString("yyyy-MM-dd",System.Globalization.CultureInfo.InvariantCulture);
+            DeathFlight=flight;
+            DeathCause=cause;
+            return true;
+        }
         internal string Assignment;
         internal BuildingKind? Workplace;
         internal Member(string name,int age,CrewProfession profession,string home,string university)

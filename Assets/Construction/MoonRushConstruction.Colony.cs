@@ -170,13 +170,6 @@ public sealed partial class MoonRushConstruction
     void TickColony(float seconds)
     {
         double days=seconds/Math.Max(1,colonyBalance.secondsPerDay);
-        colonyDay+=days;
-        delivery.ColonyDay=colonyDay;
-        if(!expeditionComplete && flagUnlocked && colonyDay-expeditionStarted>=colonyBalance.expeditionDays)
-        {
-            expeditionComplete=true;
-            Notify(NoticeKind.Positive,"Центр управления полётами\nЗавершён двухлетний этап американской лунной экспедиции.");
-        }
         Array.Clear(staffingNeed,0,3);
         Array.Clear(staffingTotal,0,3);
         Array.Clear(staffingUsed,0,3);
@@ -268,11 +261,70 @@ public sealed partial class MoonRushConstruction
         dailyDemand[0]=population*colonyBalance.foodPerPerson;
         dailyDemand[1]=population*colonyBalance.waterPerPerson;
         dailyDemand[2]=population*colonyBalance.oxygenPerPerson;
+        double requestedDays=days;
+        if(days>0)
+            for(int i=0;i<3;i++)
+            {
+                double deficit=dailyDemand[i]-dailyOutput[i];
+                if(deficit<=1e-8) continue;
+                double stockDays=reserves[i]/deficit;
+                if(stockDays>days) continue;
+                foreach(var member in personnel.Members)
+                {
+                    if(member.Arrival<0 || member.Lost || i==2 && operations!=null && operations.HasSuitOxygen(member)) continue;
+                    double limit=i==2?0d:i==1?2d:6d;
+                    double previous=stockDays>0?0:member.DaysWithoutSupply[i];
+                    double exposureStarts=Math.Max(stockDays,member.Arrival-colonyDay);
+                    days=Math.Min(days,exposureStarts+Math.Max(0d,limit-previous));
+                }
+            }
+        colonyDay+=days;
+        delivery.ColonyDay=colonyDay;
+        if(!expeditionComplete && flagUnlocked && colonyDay-expeditionStarted>=colonyBalance.expeditionDays)
+        {
+            expeditionComplete=true;
+            Notify(NoticeKind.Positive,"Центр управления полётами\nЗавершён двухлетний этап американской лунной экспедиции.");
+        }
+        bool casualties=false;
+        for(int i=2;i>=0;i--)
+        {
+            double deficit=dailyDemand[i]-dailyOutput[i];
+            double covered=deficit>1e-8?Math.Min(days,reserves[i]/deficit):days;
+            if(requestedDays>0)
+                foreach(var member in personnel.Members)
+                {
+                    if(member.Arrival<0 || member.Lost) continue;
+                    if(covered>0 || deficit<=1e-8) member.DaysWithoutSupply[i]=0d;
+                    if(deficit<=1e-8 || reserves[i]>days*deficit+1e-10 || i!=2 && covered>=days) continue;
+                    double shortage=colonyDay-Math.Max(member.Arrival,colonyDay-days+covered);
+                    if(shortage<0) continue;
+                    bool oxygenReserve=i==2 && operations!=null && operations.HasSuitOxygen(member);
+                    if(oxygenReserve)
+                    {
+                        member.DaysWithoutSupply[i]=0d;
+                        continue;
+                    }
+                    member.DaysWithoutSupply[i]+=shortage;
+                    double limit=i==2?0d:i==1?2d:6d;
+                    if(member.DaysWithoutSupply[i]+1e-8<limit) continue;
+                    casualties|=ReportSurvivalDeath(member,i switch
+                    {
+                        2=>"Нехватка кислорода",
+                        1=>"Обезвоживание",
+                        _=>"Истощение из-за нехватки продовольствия"
+                    });
+                }
+            reserves[i]=ForecastReserve(reserves[i],-deficit,days);
+        }
+        if(casualties)
+        {
+            TickColony((float)((requestedDays-days)*Math.Max(1,colonyBalance.secondsPerDay)));
+            return;
+        }
         int escalation=0;
         for(int i=0;i<3;i++)
         {
             double deficit=dailyDemand[i]-dailyOutput[i];
-            reserves[i]=ForecastReserve(reserves[i],-deficit,days);
             reserveDays[i]=deficit>.001?reserves[i]/deficit:double.PositiveInfinity;
             int next=ReserveAlertLevel(reserveDays[i],reserveAlertLevels[i]);
             if(next>reserveAlertLevels[i]) escalation=Math.Max(escalation,next);
@@ -496,6 +548,14 @@ public sealed partial class MoonRushConstruction
                 }
         if(!hangar || delivery.ConstructionRobots==0)
             Advise("rover","Рекомендуем построить ангар и доставить луноход. Без ангара луноход не сможет работать, а без лунохода ангар не будет выполнять свою основную функцию.");
+    }
+
+    bool ReportSurvivalDeath(ColonyPersonnel.Member member,string cause)
+    {
+        if(!member.RecordDeath(cause)) return false;
+        SaveCrewMemorials();
+        Notify(NoticeKind.Emergency,$"Главный инженер\nПогиб сотрудник: {member.Name} — {member.Role}.\nПричина: {cause}. Дата: {member.DeathDate}.");
+        return true;
     }
 
     internal static int ReserveAlertLevel(double days,int current)

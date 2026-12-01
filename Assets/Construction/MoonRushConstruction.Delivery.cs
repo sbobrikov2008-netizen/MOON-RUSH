@@ -439,7 +439,7 @@ public sealed partial class MoonRushConstruction
         ShowThumbnail(payloadPhoto,item.Image);
         if(item.Person!=null)
             payloadDetails.text=lost?
-                $"Погиб\nПричина: {item.Person.DeathCause}\nДата: {item.Person.DeathDate}\nРейс: {item.Person.DeathFlight}\n\n{item.Person.Profile}":
+                $"Погиб\nПричина: {item.Person.DeathCause}\nДата: {item.Person.DeathDate}{(string.IsNullOrEmpty(item.Person.DeathFlight)?"":$"\nРейс: {item.Person.DeathFlight}")}\n\n{item.Person.Profile}":
                 $"{item.Person.Profile}\nСрок экспедиции: {colonyBalance.expeditionDays:F0} суток.";
         else if(item.Module is BuildingKind kind && catalogBuildings.TryGetValue(kind,out var definition))
         {

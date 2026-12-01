@@ -1182,7 +1182,7 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
             return;
         }
         if (definition.kind == BuildingKind.SolarStation) ShowSolarZone();
-        Vector3 towardPlayer = -mapCamera.transform.forward;
+        Vector3 towardPlayer = definition.kind==BuildingKind.UnitedStatesFlag?mapCamera.transform.forward:-mapCamera.transform.forward;
         towardPlayer.y = 0f;
         defaultPlacementFacing = towardPlayer.sqrMagnitude > .001f ? Quaternion.LookRotation(towardPlayer) : Quaternion.identity;
         placementFacing = defaultPlacementFacing;

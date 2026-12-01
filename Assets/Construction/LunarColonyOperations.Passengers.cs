@@ -69,8 +69,27 @@ internal sealed partial class LunarColonyOperations
         return duty.Working?label:"Идёт к рабочему участку";
     }
 
+    internal System.Func<bool> SuitRefillAvailable;
+    internal System.Action<ColonyPersonnel.Member> SuitOxygenExhausted;
+
+    internal bool HasSuitOxygen(ColonyPersonnel.Member member)
+    {
+        foreach(var agent in arrivedCrew)
+            if(agent.Passenger?.Person==member && !agent.IndoorArrival && agent.Arrival!=null)
+                return agent.Arrival.Oxygen>0f;
+        return false;
+    }
+
     void TickArrivalDuties()
     {
+        for(int i=arrivedCrew.Count-1;i>=0;i--)
+        {
+            var agent=arrivedCrew[i];
+            if(agent.Passenger?.Person?.Lost!=true) continue;
+            agent.Model.Root.gameObject.SetActive(false);
+            Destroy(agent.Model.Root.gameObject);
+            arrivedCrew.RemoveAt(i);
+        }
         foreach(var agent in arrivedCrew)
         {
             if(agent.Disembarking) continue;
@@ -78,11 +97,17 @@ internal sealed partial class LunarColonyOperations
             if(duty==null) continue;
             float now=Time.time;
             Vector3 position=agent.Model.Root.position;
-            if(StaffingEnabled && agent.Passenger?.Person is ColonyPersonnel.Member)
+            if(StaffingEnabled && agent.Passenger?.Person is ColonyPersonnel.Member member)
             {
                 if(!agent.IndoorArrival && duty.HasVisitedTerrain && !agent.EnteringBase)
                 {
                     duty.Oxygen=Mathf.Max(0f,duty.Oxygen-Time.deltaTime);
+                    if(duty.Oxygen<=0f && !(duty.RefillAt>0f && SuitRefillAvailable?.Invoke()==true))
+                    {
+                        SuitOxygenExhausted?.Invoke(member);
+                        if(member.Lost) agent.Model.Root.gameObject.SetActive(false);
+                        continue;
+                    }
                     if(!duty.Returning && duty.Oxygen<=ReturnSeconds(position,SupplyPoint(agent))+EvaReserveSeconds)
                     {
                         FinishArrivalDuty(agent,duty,now);
@@ -391,7 +416,7 @@ internal sealed partial class LunarColonyOperations
             agent.Route.Clear();
             agent.Speed=0f;
             Animate(agent,0f,true,false);
-            if(now>=duty.RefillAt)
+            if(now>=duty.RefillAt && (SuitRefillAvailable==null || SuitRefillAvailable()))
             {
                 duty.Oxygen=SuitOxygenSeconds;
                 duty.Returning=false;
@@ -598,6 +623,7 @@ internal sealed partial class LunarColonyOperations
         if(hatchClear && departedSeats<delivery.CrewManifest.Count && stepTime>=3.2f)
         {
             var passenger=delivery.CrewManifest[departedSeats++];
+            if(passenger.Person?.Lost==true) return cargoCrewReady;
             var agent=new Agent
             {
                 Model=models.Person(transform,true,(passenger.Seat-1)%3), Passenger=passenger,
