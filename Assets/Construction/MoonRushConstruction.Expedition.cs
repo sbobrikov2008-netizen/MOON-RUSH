@@ -25,7 +25,7 @@ public sealed partial class MoonRushConstruction
         var key=(selection.Kind,selection.Index);
         expeditionPortraits.TryGetValue(key,out Texture photo);
         if(selection.Passenger?.Person is ColonyPersonnel.Member member)
-            photo=FlightPicture("Portrait"+System.Array.IndexOf(personnel.Members,member));
+            photo=CrewPortrait(member);
         ShowThumbnail(inspectionImage,photo);
         inspectionImage.enabled=photo!=null;
         if(photo==null && selection.Kind!=ExpeditionObject.Wreck && pendingPortraits.Add(key))

@@ -102,7 +102,12 @@ internal sealed partial class LunarColonyOperations
                 if(!agent.IndoorArrival && duty.HasVisitedTerrain && !agent.EnteringBase)
                 {
                     duty.Oxygen=Mathf.Max(0f,duty.Oxygen-Time.deltaTime);
-                    if(duty.Oxygen<=0f && !(duty.RefillAt>0f && SuitRefillAvailable?.Invoke(member)==true))
+                    if(duty.Oxygen<=0f && SuitRefillAvailable?.Invoke(member)==true)
+                    {
+                        // Station oxygen remains available while the worker returns for a refill.
+                        duty.Oxygen=Mathf.Min(EvaReserveSeconds,Time.deltaTime*2f);
+                    }
+                    else if(duty.Oxygen<=0f)
                     {
                         SuitOxygenExhausted?.Invoke(member);
                         if(member.Lost) agent.Model.Root.gameObject.SetActive(false);

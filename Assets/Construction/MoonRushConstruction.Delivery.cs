@@ -15,6 +15,9 @@ public sealed partial class MoonRushConstruction
     bool returnToLoadPanel;
     TextMeshProUGUI payloadTitle,payloadDetails;
     RawImage payloadPhoto, payloadFlag;
+    RectTransform dossierCrew;
+    string dossierCrewKey;
+    readonly List<RectTransform> dossierPortraitRows=new();
     LunarDelivery.Cargo inspectedPayload;
     bool rocketSelected, pendingLandingRisk;
     long flightBudget;
@@ -75,6 +78,9 @@ public sealed partial class MoonRushConstruction
     {
         travelControls=mapCamera.GetComponent<MoonRushCamera>();
         flightBudget=colonyBalance.startingFlightBudget;
+        delivery.SupplySecondsPerDay=colonyBalance.secondsPerDay;
+        delivery.Ration=DailyRation;
+        delivery.FlightCasualty=(member,flight,resource)=>ReportSurvivalDeath(member,SupplyDeathCause(resource),flight);
         delivery.RoverBatteryKwh=colonyBalance.roverBatteryKwh;
         delivery.CargoUnloaded+=box=>
         {
@@ -128,6 +134,8 @@ public sealed partial class MoonRushConstruction
         var flow=dossierContent.gameObject.AddComponent<VerticalLayoutGroup>();
         flow.childControlHeight=true; flow.childControlWidth=true; flow.childForceExpandHeight=false;
         dossierContent.gameObject.AddComponent<ContentSizeFitter>().verticalFit=ContentSizeFitter.FitMode.PreferredSize;
+        dossierCrew=Rect("Crew portraits",dossierContent,TopLeft,TopLeft,Vector2.zero,Vector2.zero);
+        AddVerticalFlow(dossierCrew,0,6f);
         TravelButton(manifestPanel,"×",346,524,44,36,()=>manifestPanel.gameObject.SetActive(false));
         manifestPanel.gameObject.SetActive(false);
         travelOverlay.gameObject.SetActive(false);
@@ -268,7 +276,7 @@ public sealed partial class MoonRushConstruction
         {
             var member=personnel.Members[i];
             delivery.Items.Add(new LunarDelivery.Cargo{Name=member.Name,Description=member.Role,Person=member,
-                Kilograms=150,Kind=LunarDelivery.Category.Crew,Image=FlightPicture("Portrait"+i)});
+                Kilograms=150,Kind=LunarDelivery.Category.Crew,Image=CrewPortrait(member)});
         }
         delivery.Items.Add(new LunarDelivery.Cargo{Name="Луноход",Description="Лунный монтаж и разгрузка",
             Robot=true,Kilograms=950,Kind=LunarDelivery.Category.Supplies,Image=FlightPicture("Crate")});
@@ -602,6 +610,41 @@ public sealed partial class MoonRushConstruction
         else AnimatePort();
     }
 
+    Texture CrewPortrait(ColonyPersonnel.Member member)
+    {
+        int index=System.Array.IndexOf(personnel.Members,member);
+        return index>=0?FlightPicture("Portrait"+index):null;
+    }
+
+    void RefreshDossierPortraits()
+    {
+        var selected=new List<ColonyPersonnel.Member>();
+        if(rocketSelected)
+            foreach(var item in delivery.Items)
+                if(item.Count>0 && item.Person!=null) selected.Add(item.Person);
+        string key=string.Join("|",selected.ConvertAll(member=>member.Name+(member.Lost?"!":"")));
+        if(key==dossierCrewKey) return;
+        dossierCrewKey=key;
+        foreach(var old in dossierPortraitRows)
+        {
+            old.gameObject.SetActive(false);
+            Destroy(old.gameObject);
+        }
+        dossierPortraitRows.Clear();
+        foreach(var member in selected)
+        {
+            var row=Rect(member.Name,dossierCrew,TopLeft,TopLeft,Vector2.zero,new Vector2(350f,58f));
+            row.gameObject.AddComponent<LayoutElement>().preferredHeight=58f;
+            var photo=Thumbnail(Rect("Crew portrait",row,TopLeft,TopLeft,new Vector2(4f,-4f),new Vector2(64f,50f)),
+                CrewPortrait(member));
+            if(member.Lost) photo.material=MemorialMaterial();
+            var name=Label(Stretch("Crew member",row,78f,4f,5f,4f),
+                member.Name+(member.Lost?" · Погиб":""),16,Light);
+            WrapText(name);
+            dossierPortraitRows.Add(row);
+        }
+    }
+
     void ShowManifest()
     {
         manifestPanel.gameObject.SetActive(true);
@@ -716,8 +759,11 @@ public sealed partial class MoonRushConstruction
     {
         bool planning=delivery.State==LunarDelivery.Stage.Planning;
         if(manifestPanel.gameObject.activeSelf)
+        {
             manifest.text=planning && !rocketSelected?"Ракета не выбрана":
                 delivery.Manifest()+"\n\n"+(travelScreen==2?SpaceportStatus():DeliveryStatus());
+            RefreshDossierPortraits();
+        }
         smallRocketButton.interactable=planning;
         largeRocketButton.interactable=planning;
         bool showRocketControls=!loadPanel.gameObject.activeSelf && !rocketPicker.gameObject.activeSelf &&

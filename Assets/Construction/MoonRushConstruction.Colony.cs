@@ -261,7 +261,15 @@ public sealed partial class MoonRushConstruction
             for(int i=0;i<3;i++)
             {
                 double rate=population>0?(dailyDemand[i]-dailyOutput[i])/population:0d;
-                AllocateSupplies(i,DailyRation(i)+Math.Max(0d,rate)*requestedDays);
+                double cap=DailyRation(i)+Math.Max(0d,rate)*requestedDays;
+                if(operations!=null && population>0)
+                {
+                    double needed=0d;
+                    foreach(var member in personnel.Members)
+                        if(member.Arrival>=0 && !member.Lost) needed+=Math.Max(0d,cap-member.Supplies[i]);
+                    reserves[i]+=operations.DrawLandedSupply(i,Math.Max(0d,needed-reserves[i]));
+                }
+                AllocateSupplies(i,cap);
                 if(rate<=1e-8) continue;
                 foreach(var member in supplyRecipients)
                 {
@@ -303,12 +311,7 @@ public sealed partial class MoonRushConstruction
                     member.DaysWithoutSupply[i]+=Math.Max(0d,days-available);
                     if(member.DaysWithoutSupply[i]+1e-8<SurvivalDays(i)) continue;
                     casualties??=new Dictionary<ColonyPersonnel.Member,string>();
-                    casualties.Add(member,i switch
-                    {
-                        2=>"Нехватка кислорода",
-                        1=>"Обезвоживание",
-                        _=>"Истощение из-за нехватки продовольствия"
-                    });
+                    casualties.Add(member,SupplyDeathCause(i));
                 }
             }
         if(casualties!=null)
@@ -571,16 +574,24 @@ public sealed partial class MoonRushConstruction
         return total;
     }
 
-    bool ReportSurvivalDeath(ColonyPersonnel.Member member,string cause)
+    static string SupplyDeathCause(int resource)=>resource switch
     {
-        if(!member.RecordDeath(cause)) return false;
+        2=>"Нехватка кислорода",
+        1=>"Обезвоживание",
+        _=>"Истощение из-за нехватки продовольствия"
+    };
+
+    bool ReportSurvivalDeath(ColonyPersonnel.Member member,string cause,string flight=null)
+    {
+        if(!member.RecordDeath(cause,flight)) return false;
+        member.DeathDate=$"Сутки {(int)Math.Floor(colonyDay)+1}";
         for(int i=0;i<member.Supplies.Length;i++)
         {
             reserves[i]+=member.Supplies[i];
             member.Supplies[i]=0d;
         }
         SaveCrewMemorials();
-        Notify(NoticeKind.Emergency,$"Служба снабжения\nПогиб сотрудник: {member.Name} — {member.Role}.\nПричина: {cause}. Дата: {member.DeathDate}.");
+        Notify(NoticeKind.Emergency,$"Служба снабжения\nПогиб сотрудник: {member.Name} — {member.Role}.\nПричина: {cause}. {member.DeathDate}.");
         return true;
     }
 

@@ -118,7 +118,7 @@ public sealed partial class MoonRushConstruction
             operations.CrashRecorded=ReportLunarImpact;
             operations.PadCollisionImpact=DestroyCollisionArea;
             operations.StaffingEnabled=true;
-            operations.SuitRefillAvailable=member=>member.Supplies[2]>0d || reserves[2]>0d || dailyOutput[2]>0d && dailyOutput[2]>=dailyDemand[2];
+            operations.SuitRefillAvailable=member=>CanAccessOxygen(member);
             operations.SuitOxygenExhausted=member=>ReportSurvivalDeath(member,"Кислород в скафандре исчерпан");
             operations.OverlapEarthPreparation=true;
             operations.RoverLimit=0;
@@ -127,6 +127,16 @@ public sealed partial class MoonRushConstruction
             operations.LoadRoverFreight=industry.LoadRover;
             operations.UnloadRoverFreight=industry.UnloadRover;
         }
+        operations.UseIndustrialObstacles=industry.Pipes.Count>0;
+    }
+
+    bool CanAccessOxygen(ColonyPersonnel.Member member)
+    {
+        if(member.Supplies[2]>0d || dailyOutput[2]>0d && dailyOutput[2]>=dailyDemand[2]) return true;
+        if(reserves[2]<=0d) reserves[2]+=operations.DrawLandedSupply(2,DailyRation(2));
+        if(reserves[2]<=0d) return false;
+        AllocateSupplies(2,DailyRation(2));
+        return member.Supplies[2]>0d;
     }
 
     void ClearRemovalSelection()

@@ -176,6 +176,7 @@ public sealed partial class MoonRushConstruction
         cargoTrolley=PortObject(approach,"LiftCar","Powered cargo trolley",Vector2.zero,new Vector2(36,9));
         hatchApproachCrate=PlacePortImage(approach,"Container outside cargo hatch",FlightPicture("Crate"),
             Vector2.zero,new Vector2(32,26));
+        liftCrate.rectTransform.SetAsLastSibling();
         earthShipFlag=PortObject(transferVehicle.rectTransform,nation.Flag,"US flight insignia",new Vector2(56,43),new Vector2(15,8));
         for(int i=0;i<towerRestraints.Length;i++)
         {
@@ -446,8 +447,7 @@ public sealed partial class MoonRushConstruction
         float reach=time<PickCargo?Ease(ForkClearance,pickupReach,.22f,PickCargo,time):
             time<LoadLift?Ease(pickupReach,CarryReach,.355f,ForkTravel,time):
             Ease(CarryReach,ForkClearance,LoadLift,.60f,time);
-        float height=time<ForkAtLift?Ease(TruckDeck,LiftDeckLower+7f,PickCargo,.38f,time):
-            time<LoadLift?Ease(LiftDeckLower+7f,LiftDeckLower,ForkAtLift,LoadLift,time):
+        float height=time<LoadLift?Ease(TruckDeck,LiftDeckLower,.485f,LoadLift,time):
             Ease(LiftDeckLower,TruckDeck,LoadLift,.68f,time);
 
         // Every position is calculated from its active support, including at the four hand-off points.

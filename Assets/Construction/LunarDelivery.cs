@@ -50,10 +50,11 @@ internal sealed class LunarDelivery
         internal readonly int Number;
         internal readonly int Quantity;
         internal int Mass => Contents.Kilograms*Quantity;
-        internal double ResourceQuantity => Contents.ResourceQuantity*Quantity;
+        internal double ResourceQuantity { get; set; }
+        internal double LandedDrawn;
 
         internal Container(Cargo contents,int number,int quantity=1)
-        { Contents=contents; Number=number; Quantity=quantity; }
+        { Contents=contents; Number=number; Quantity=quantity; ResourceQuantity=contents.ResourceQuantity*quantity; }
     }
 
     internal sealed class CrashReport
@@ -251,8 +252,63 @@ internal sealed class LunarDelivery
     }
     internal void Launch() { if(State==Stage.Ready && FuelFraction>=1f) Enter(Stage.Countdown); }
 
+    internal double SupplySecondsPerDay;
+    internal Func<int,double> Ration;
+    internal Action<ColonyPersonnel.Member,string,int> FlightCasualty;
+
+    internal double DrawUndeliveredSupply(int resource,double requested)
+    {
+        double remaining=requested;
+        foreach(var box in manifest)
+        {
+            if(box.Contents.Supply!=resource || delivered.Contains(box)) continue;
+            double drawn=Math.Min(remaining,box.ResourceQuantity);
+            box.ResourceQuantity-=drawn;
+            if(HasTouchedDown) box.LandedDrawn+=drawn;
+            remaining-=drawn;
+            if(remaining<=0d) break;
+        }
+        return requested-remaining;
+    }
+
+    void ConsumeFlightSupplies(float dt)
+    {
+        if(Ration==null || SupplySecondsPerDay<=0 || HasTouchedDown || CrewManifest.Count==0) return;
+        int alive=LivingPassengers();
+        if(alive==0) return;
+        double days=dt/SupplySecondsPerDay;
+        for(int resource=2;resource>=0;resource--)
+        {
+            double rate=Ration(resource);
+            if(rate<=0d) continue;
+            double amount=DrawUndeliveredSupply(resource,days*rate*alive);
+            double covered=amount/(rate*alive);
+            foreach(var passenger in CrewManifest)
+            {
+                var member=passenger.Person;
+                if(member==null || member.Lost) continue;
+                if(covered>0d) member.DaysWithoutSupply[resource]=0d;
+                if(covered>=days-1e-8) continue;
+                member.DaysWithoutSupply[resource]+=days-covered;
+                if(member.DaysWithoutSupply[resource]+1e-8>=(resource==2?0:resource==1?2:6))
+                    FlightCasualty?.Invoke(member,Flight,resource);
+            }
+            alive=LivingPassengers();
+            if(alive==0) break;
+        }
+    }
+
+    int LivingPassengers()
+    {
+        int count=0;
+        foreach(var passenger in CrewManifest)
+            if(passenger.Person!=null && !passenger.Person.Lost) count++;
+        return count;
+    }
+
     internal void Tick(float dt)
     {
+        if(dt>0f && State is Stage.Transit or Stage.Holding or Stage.Landing) ConsumeFlightSupplies(dt);
         if(State==Stage.Countdown)
         {
             // The evacuation clock keeps running while the launch clock is stopped.
@@ -280,7 +336,7 @@ internal sealed class LunarDelivery
         if(State!=Stage.Landing) return;
         HasTouchedDown=true;
         foreach(var passenger in CrewManifest)
-            if(passenger.Person!=null)
+            if(passenger.Person!=null && !passenger.Person.Lost)
             {
                 passenger.Person.Arrival=ColonyDay;
                 passenger.Person.InFlight=false;
@@ -294,7 +350,7 @@ internal sealed class LunarDelivery
         var landed=new LunarDelivery
         {
             State=State, Number=Number, Small=Small, Elapsed=Elapsed, HasTouchedDown=true,
-            stock=stock, RoverBatteryKwh=RoverBatteryKwh,
+            stock=stock, RoverBatteryKwh=RoverBatteryKwh, ColonyDay=ColonyDay,
             CargoUnloaded=CargoUnloaded, CargoDelivered=CargoDelivered, StockChanged=StockChanged
         };
         foreach(var item in Items)
@@ -371,7 +427,7 @@ internal sealed class LunarDelivery
         }
         bool IsNewCasualty(Passenger passenger) =>
             passenger.Person?.Lost!=true && (stillAboard==null || stillAboard(passenger));
-        var lossesText=new StringBuilder($"Рейс {Flight}\nРакета: «{(Small?"Falcon 9":"Starship")}»\nПогибших членов экипажа: {CrewManifest.FindAll(IsNewCasualty).Count}");
+        var lossesText=new StringBuilder($"Рейс {Flight} · Сутки {(int)Math.Floor(ColonyDay)+1}\nРакета: «{(Small?"Falcon 9":"Starship")}»\nПогибших членов экипажа: {CrewManifest.FindAll(IsNewCasualty).Count}");
         foreach(var passenger in CrewManifest)
             if(IsNewCasualty(passenger)) lossesText.Append($"\n• {passenger.Name} — {passenger.Role}");
         lossesText.Append($"\nУничтожено контейнеров: {destroyed}\nПотерянные здания: {Format(modules)}\nПотерянные ресурсы: {Format(supplies,netResources)}\nПотерянные луноходы: {lostRovers}");
@@ -380,6 +436,7 @@ internal sealed class LunarDelivery
             {
                 passenger.Person.RecordDeath(collision?"Столкновение на посадочной площадке":
                     "Крушение при посадке без свободной площадки",Flight);
+                passenger.Person.DeathDate=$"Сутки {(int)Math.Floor(ColonyDay)+1}";
             }
         var report=new CrashReport(Flight,lossesText.ToString());
         Complete();
@@ -415,7 +472,7 @@ internal sealed class LunarDelivery
             if(!delivered.Contains(box)) continue;
             var cargo=box.Contents;
             if(cargo.Supply>=0 && cargo.Supply<resources.Length)
-                resources[cargo.Supply]+=box.ResourceQuantity;
+                resources[cargo.Supply]+=box.ResourceQuantity+box.LandedDrawn;
             else
             {
                 var group=cargo.Kind==Category.Modules?modules:equipment;
@@ -426,8 +483,9 @@ internal sealed class LunarDelivery
 
         var text=new StringBuilder($"Рейс {Flight} · {(Small?"Falcon 9":"Starship")}\nДоставка на Луну завершена.");
         text.Append("\n\nПрибывшие сотрудники:");
-        if(CrewManifest.Count==0) text.Append(" нет");
-        foreach(var passenger in CrewManifest) text.Append($"\n• {passenger.Name} — {passenger.Role}");
+        if(!CrewManifest.Exists(passenger=>passenger.Person?.Lost!=true)) text.Append(" нет");
+        foreach(var passenger in CrewManifest)
+            if(passenger.Person?.Lost!=true) text.Append($"\n• {passenger.Name} — {passenger.Role}");
         AppendCargo("Сооружения",modules);
         text.Append($"\n\nЗапасы:\n• Продовольствие — {resources[0]:0.##} кг"+
             $"\n• Вода — {resources[1]:0.##} л\n• Кислород — {resources[2]:0.##} кг");
