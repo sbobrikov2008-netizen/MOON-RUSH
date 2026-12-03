@@ -30,22 +30,22 @@ public sealed class ColonyPlanningTests
         Assert.That(counts[2],Is.GreaterThanOrEqualTo(10));
     }
 
-    [TestCase("CommandPost",1,0)]
-    [TestCase("Greenhouse",1,0)]
-    [TestCase("WaterStation",1,0)]
-    [TestCase("OxygenStation",1,0)]
-    [TestCase("MaterialsStation",2,2)]
-    [TestCase("Refinery",2,2)]
-    [TestCase("FuelWorks",2,2)]
-    [TestCase("ScienceLab",2,4)]
-    [TestCase("Habitat",0,0)]
-    [TestCase("SolarStation",0,0)]
-    [TestCase("LandingPad",0,0)]
-    public void StaffRequirementIsDefinedPerProfession(string name,int engineers,int scientists)
+    [TestCase("CommandPost",1)]
+    [TestCase("Greenhouse",1)]
+    [TestCase("WaterStation",1)]
+    [TestCase("OxygenStation",1)]
+    [TestCase("MaterialsStation",4)]
+    [TestCase("Refinery",4)]
+    [TestCase("FuelWorks",4)]
+    [TestCase("ScienceLab",6)]
+    [TestCase("Habitat",0)]
+    [TestCase("SolarStation",0)]
+    [TestCase("LandingPad",0)]
+    public void StaffRequirementUsesTheOriginalTotal(string name,int workers)
     {
         var kind=Enum.Parse(Game.GetType("BuildingKind",true),name);
         var method=Game.GetType("MoonRushConstruction",true).GetMethod("CrewRequirement",BindingFlags.Static|BindingFlags.NonPublic);
-        Assert.That(method.Invoke(null,new[]{kind}),Is.EqualTo((engineers,scientists,engineers+scientists)));
+        Assert.That(method.Invoke(null,new[]{kind}),Is.EqualTo(workers));
     }
 
     [Test]

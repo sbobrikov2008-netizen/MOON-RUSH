@@ -78,7 +78,10 @@ public sealed partial class MoonRushConstruction
         delivery.RoverBatteryKwh=colonyBalance.roverBatteryKwh;
         delivery.CargoUnloaded+=box=>
         {
-            if(box.Contents.Supply>=0) reserves[box.Contents.Supply]+=box.ResourceQuantity;
+            int resource=box.Contents.Supply;
+            if(resource<0) return;
+            reserves[resource]+=box.ResourceQuantity;
+            AllocateSupplies(resource,DailyRation(resource));
         };
         delivery.Journey=Mathf.Max(1f,transitSeconds);
         LoadCrewMemorials();
@@ -207,11 +210,23 @@ public sealed partial class MoonRushConstruction
                 var details=Label(Rect("Payload item details",row,TopLeft,TopLeft,new Vector2(105,-40),new Vector2(232,height-42f)),
                     $"{item.Description}\n{item.Kilograms:N0} кг",13,Muted);
                 WrapText(details);
-                var less=TravelButton(row,"−",383,65,30,47,()=>{delivery.Adjust(item,-1);RefreshTravel();});
-                var qtd=TravelLabel(row,"0",420,57,41,30,16,Light);
-                var more=TravelButton(row,"+",463,65,30,47,()=>{if(!item.Module.HasValue || industry.CanOrder(item.Module.Value)) delivery.Adjust(item,1);RefreshTravel();});
-                cargoRows.Add((item,qtd,less,more));
-                if(item.Person!=null) personnelRows.Add((item.Person,row,details,cargoPhoto,flag,background,infoBackground));
+                if(item.Person!=null)
+                {
+                    var toggle=TravelButton(row,"Выбрать",383,65,112,47,()=>
+                    {
+                        delivery.Adjust(item,item.Count==0?1:-1);
+                        RefreshTravel();
+                    });
+                    workerSelections.Add((item,toggle,toggle.GetComponentInChildren<TextMeshProUGUI>()));
+                    personnelRows.Add((item.Person,row,details,cargoPhoto,flag,background,infoBackground));
+                }
+                else
+                {
+                    var less=TravelButton(row,"−",383,65,30,47,()=>{delivery.Adjust(item,-1);RefreshTravel();});
+                    var qtd=TravelLabel(row,"0",420,57,41,30,16,Light);
+                    var more=TravelButton(row,"+",463,65,30,47,()=>{if(!item.Module.HasValue || industry.CanOrder(item.Module.Value)) delivery.Adjust(item,1);RefreshTravel();});
+                    cargoRows.Add((item,qtd,less,more));
+                }
                 y+=height+8f;
             }
             panel.sizeDelta=new Vector2(0f,y+14f);
@@ -252,7 +267,7 @@ public sealed partial class MoonRushConstruction
         for(int i=0;i<personnel.Members.Length;i++)
         {
             var member=personnel.Members[i];
-            delivery.Items.Add(new LunarDelivery.Cargo{Name=member.Name,Description=ColonyPersonnel.Duties(member.Profession),Person=member,
+            delivery.Items.Add(new LunarDelivery.Cargo{Name=member.Name,Description=member.Role,Person=member,
                 Kilograms=150,Kind=LunarDelivery.Category.Crew,Image=FlightPicture("Portrait"+i)});
         }
         delivery.Items.Add(new LunarDelivery.Cargo{Name="Луноход",Description="Лунный монтаж и разгрузка",
@@ -278,6 +293,7 @@ public sealed partial class MoonRushConstruction
 
     readonly List<(ColonyPersonnel.Member member,RectTransform root,TextMeshProUGUI details,RawImage portrait,RawImage flag,Image background,Image infoBackground)>
         personnelRows=new List<(ColonyPersonnel.Member,RectTransform,TextMeshProUGUI,RawImage,RawImage,Image,Image)>();
+    readonly List<(LunarDelivery.Cargo item,Button button,TextMeshProUGUI label)> workerSelections=new();
     Material memorialMaterial;
     static readonly Color MemorialBackground=new Color32(46,47,50,255);
 
@@ -444,14 +460,12 @@ public sealed partial class MoonRushConstruction
         else if(item.Module is BuildingKind kind && catalogBuildings.TryGetValue(kind,out var definition))
         {
             var rule=CrewRequirement(kind);
-            string crew=rule.count==0?"не требуется":
-                (rule.engineers>0?$"{rule.engineers} {(rule.engineers==1?"инженер":"инженера")}":"")+
-                (rule.scientists>0?(rule.engineers>0?", ":"")+$"{rule.scientists} учёных":"");
+            string crew=rule==0?"не требуется":rule.ToString();
             string energy=kind==BuildingKind.SolarStation?
                 $"\nВыработка электроэнергии: до {definition.solarCapacityKw:0.#} кВт":
                 definition.powerDemandKw>0?$"\nПотребление электроэнергии: {definition.powerDemandKw:0.#} кВт":"";
             string dispatch=kind==BuildingKind.CommandPost?
-                "\n\nОдин диспетчер управляет тремя зданиями или двумя луноходами. Командный пункт также учитывается в количестве зданий.":"";
+                "\n\nОдин работник управляет тремя зданиями или двумя луноходами. Командный пункт также учитывается в количестве зданий.":"";
             payloadDetails.text=CatalogText(definition.description)+"\n"+energy+
                 $"\nНеобходимый персонал: {crew}"+(kind==BuildingKind.CargoHangar?"\nВместимость: 4 лунохода.\nБез ангара луноходы не могут работать.":definition.capacity>0?$"\nВместимость: {definition.capacity}":"")+
                 PayloadProduction(kind,definition)+dispatch+
@@ -459,8 +473,8 @@ public sealed partial class MoonRushConstruction
                     "\n\nНеобходим для основания базы":"")+(industry.CanOrder(kind)?"":"\n"+ColonyIndustry.OrderRequirement(kind));
         }
         else if(item.Robot)
-            payloadDetails.text=$"Выполняет задачи при наличии работающего ангара и диспетчера.\n\nМест в ракете: 2\nМасса: {item.Kilograms:N0} кг"+
-                $"\nМонтажный аккумулятор: {colonyBalance.roverBatteryKwh:F0} кВт·ч\nДля исследований: 1 диспетчер на {colonyBalance.roversPerDispatcher} лунохода";
+            payloadDetails.text=$"Выполняет задачи при наличии работающего ангара и работника за пультом.\n\nМест в ракете: 2\nМасса: {item.Kilograms:N0} кг"+
+                $"\nМонтажный аккумулятор: {colonyBalance.roverBatteryKwh:F0} кВт·ч\nДля исследований: 1 работник на {colonyBalance.roversPerDispatcher} лунохода";
         else
         {
             payloadDetails.text=item.Description+
@@ -717,7 +731,7 @@ public sealed partial class MoonRushConstruction
         largeRocketButton.targetGraphic.color=rocketSelected && !delivery.Small?new Color(.15f,.47f,.5f):HudTile;
         int mass=delivery.Mass, passengers=delivery.Passengers;
         capacityLabel.text=$"Масса груза: {mass:N0} / {delivery.MassLimit:N0} кг"+
-            $"\nПассажиры: {passengers} / {delivery.SeatLimit-delivery.Robots*2}"+
+            $"\nВыбрано работников: {passengers} / {delivery.SeatLimit-delivery.Robots*2}"+
             $"\nКомплекты зданий: {delivery.ModuleCount} / {delivery.ModuleLimit}"+
             $"\nКонтейнеры с припасами: {delivery.SupplyContainers}";
         cargoMeter.sizeDelta=new Vector2(506f*mass/delivery.MassLimit,6);
@@ -728,6 +742,14 @@ public sealed partial class MoonRushConstruction
             row.more.interactable=rocketSelected && delivery.CanAdd(row.item) &&
                 (!row.item.Module.HasValue || industry.CanOrder(row.item.Module.Value));
 
+        }
+        foreach(var worker in workerSelections)
+        {
+            bool selected=worker.item.Count>0;
+            worker.label.text=selected?"Выбран":"Выбрать";
+            worker.button.gameObject.SetActive(!worker.item.Person.Lost);
+            worker.button.interactable=planning && rocketSelected && !worker.item.Person.Lost &&
+                (selected || delivery.CanAdd(worker.item));
         }
         RefreshCrewRoster();
         bool ready=delivery.State==LunarDelivery.Stage.Ready && !pendingLandingRisk;

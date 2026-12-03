@@ -23,7 +23,6 @@ public sealed class BuildingInstance : MonoBehaviour
     public bool HasPower => PowerStatus == BuildingPowerStatus.Powered;
     internal float AssemblyEnergySpent;
     internal int AssignedWorkers, RequiredWorkers;
-    internal int AssignedEngineers, AssignedScientists;
     internal bool DispatcherMissing;
     internal float StaffEfficiency=1f;
     internal bool MissingLaboratory, CommandUnavailable;

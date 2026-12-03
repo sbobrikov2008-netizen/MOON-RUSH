@@ -11,15 +11,17 @@ public sealed partial class MoonRushConstruction
     static readonly BuildingKind[] StaffingOrder={BuildingKind.CommandPost,BuildingKind.OxygenStation,BuildingKind.WaterStation,
         BuildingKind.Greenhouse,BuildingKind.ScienceLab,BuildingKind.MaterialsStation,
         BuildingKind.Refinery,BuildingKind.FuelWorks};
-    readonly int[] staffingNeed=new int[3], staffingTotal=new int[3], staffingUsed=new int[3];
+    int staffingNeed, staffingTotal, staffingUsed;
+    readonly List<ColonyPersonnel.Member> supplyRecipients=new List<ColonyPersonnel.Member>();
     readonly double[] reserves=new double[3], dailyOutput=new double[3], dailyDemand=new double[3];
     double colonyDay, expeditionStarted;
     int roverSlots, workingSites, stoppedSites;
     RectTransform colonyPanel, countryPanel;
-    readonly DashboardCard[] resourceCards=new DashboardCard[3], professionCards=new DashboardCard[3];
+    readonly DashboardCard[] resourceCards=new DashboardCard[3];
     readonly List<DashboardCard> siteCards=new List<DashboardCard>();
     DashboardCard powerCard,populationCard,roverCard,infrastructureCard;
-    TextMeshProUGUI dayReadout;
+    TextMeshProUGUI globalDayReadout;
+    int shownGameDay;
     RectTransform dashboardContent;
     ScrollRect dashboardScroll;
     RectTransform buildingDetailsButton;
@@ -55,7 +57,7 @@ public sealed partial class MoonRushConstruction
         Round(Fill(colonyPanel,HudSurface));
         Label(Rect("Statistics title",colonyPanel,TopLeft,TopLeft,new Vector2(26,-13),new Vector2(410,43)),
             "Статистика базы",26,Light,FontStyles.Bold);
-        dayReadout=Label(Rect("Colony day",colonyPanel,TopLeft,TopLeft,new Vector2(780,-20),new Vector2(145,32)),"",15,Muted);
+
 
         dashboardContent=TravelScroll(colonyPanel,22,20,22,70,out dashboardScroll);
         const float width=966, gap=12;
@@ -72,11 +74,6 @@ public sealed partial class MoonRushConstruction
         Section("Персонал");
         populationCard=DashboardTile("Персонал базы","Population",0,y,width,91,"Всего","Заняты","Требуется","Дефицит");
         y+=103;
-        string[] professionTitles={"Диспетчеры","Инженеры","Учёные"};
-        for(int i=0;i<3;i++)
-            professionCards[i]=DashboardTile(professionTitles[i],"Personnel",i*(third+gap),y,third,105,
-                "Всего","Заняты","Требуется","Дефицит");
-        y+=119;
         Section("Инфраструктура");
         roverCard=DashboardTile("Луноходы","Rover",0,y,third,99,"Активны");
         infrastructureCard=DashboardTile("Здания",null,third+gap,y,width-third-gap,99,"Работают","Простаивают");
@@ -157,12 +154,12 @@ public sealed partial class MoonRushConstruction
         PortObject(panel,nation.Flag,"National flag",new Vector2(464,95),new Vector2(46,24));
     }
 
-    static (int engineers,int scientists,int count) CrewRequirement(BuildingKind kind) => kind switch
+    static int CrewRequirement(BuildingKind kind) => kind switch
     {
-        BuildingKind.CommandPost or BuildingKind.WaterStation or BuildingKind.Greenhouse or BuildingKind.OxygenStation => (1,0,1),
-        BuildingKind.MaterialsStation or BuildingKind.Refinery or BuildingKind.FuelWorks => (2,2,4),
-        BuildingKind.ScienceLab or BuildingKind.ResearchModule => (2,4,6),
-        _ => (0,0,0)
+        BuildingKind.CommandPost or BuildingKind.WaterStation or BuildingKind.Greenhouse or BuildingKind.OxygenStation => 1,
+        BuildingKind.MaterialsStation or BuildingKind.Refinery or BuildingKind.FuelWorks => 4,
+        BuildingKind.ScienceLab or BuildingKind.ResearchModule => 6,
+        _ => 0
     };
 
     internal static double ForecastReserve(double reserve,double dailyNet,double days) => Math.Max(0,reserve+days*dailyNet);
@@ -170,17 +167,15 @@ public sealed partial class MoonRushConstruction
     void TickColony(float seconds)
     {
         double days=seconds/Math.Max(1,colonyBalance.secondsPerDay);
-        Array.Clear(staffingNeed,0,3);
-        Array.Clear(staffingTotal,0,3);
-        Array.Clear(staffingUsed,0,3);
+        staffingNeed=staffingTotal=staffingUsed=0;
         Array.Clear(dailyOutput,0,3);
         foreach(var member in personnel.Members)
         {
             member.Assignment=null;
             member.Workplace=null;
-            if(member.Arrival>=0 && !member.Lost) staffingTotal[(int)member.Profession]++;
+            if(member.Arrival>=0 && !member.Lost) staffingTotal++;
         }
-        int population=staffingTotal[0]+staffingTotal[1]+staffingTotal[2];
+        int population=staffingTotal;
         if(population>0 && !flagUnlocked)
         {
             flagUnlocked=true;
@@ -188,41 +183,40 @@ public sealed partial class MoonRushConstruction
             RefreshButtons();
         }
         workingSites=stoppedSites=roverSlots=0;
-        int rovers=0, managed=0, activeManaged=0;
+        int rovers=0, managed=0, activeManaged=0, coordinators=0;
         bool command=false;
         bool workingLab=false;
         foreach(var site in placed)
         {
             if(site==null) continue;
             var rule=CrewRequirement(site.Kind);
-            site.AssignedWorkers=site.AssignedEngineers=site.AssignedScientists=0;
-            site.RequiredWorkers=rule.count;
+            site.AssignedWorkers=0;
+            site.RequiredWorkers=rule;
             site.DispatcherMissing=false;
             site.MissingLaboratory=BuildingInstance.NeedsLaboratory(site.Kind);
             site.CommandUnavailable=false;
-            site.StaffEfficiency=rule.count==0?1f:0f;
-            staffingNeed[1]+=rule.engineers;
-            staffingNeed[2]+=rule.scientists;
-            if(rule.count>0) managed++;
+            site.StaffEfficiency=rule==0?1f:0f;
+            staffingNeed+=rule;
+            if(rule>0) managed++;
             if(site.Kind==BuildingKind.CargoHangar && site.HasPower) rovers+=LunarColonyOperations.HangarCapacity;
         }
 
-        // Start the command post with its engineer alone. Dispatch capacity gates other staffed sites.
+        // A worker can take any station or coordination shift.
         foreach(var kind in StaffingOrder)
         foreach(var site in placed)
         {
             if(site==null || site.Kind!=kind || !site.HasPower) continue;
-            var rule=CrewRequirement(kind);
-            site.AssignedEngineers=Assign(CrewProfession.Engineer,rule.engineers,site.Definition.title,kind);
-            site.AssignedScientists=Assign(CrewProfession.Scientist,rule.scientists,site.Definition.title,kind);
-            site.AssignedWorkers=site.AssignedEngineers+site.AssignedScientists;
-            if(site.AssignedWorkers<rule.count) continue;
-            if(kind!=BuildingKind.CommandPost && (!command || activeManaged>=staffingTotal[0]*3))
+            int required=CrewRequirement(kind);
+            if(site.MissingLaboratory && !workingLab) continue;
+            int coordination=kind==BuildingKind.CommandPost?0:Math.Max(0,(activeManaged+3)/3-coordinators);
+            if(kind!=BuildingKind.CommandPost && (!command || staffingTotal-staffingUsed<required+coordination))
             {
-                site.DispatcherMissing=true;
+                site.DispatcherMissing=!command || coordination>0 && staffingTotal-staffingUsed>=required;
                 continue;
             }
-            if(site.MissingLaboratory && !workingLab) continue;
+            if(staffingTotal-staffingUsed<required) continue;
+            coordinators+=Assign(coordination,"Координация базы",BuildingKind.CommandPost);
+            site.AssignedWorkers=Assign(required,site.Definition.title,kind);
             site.MissingLaboratory=false;
             site.StaffEfficiency=1f;
             if(kind==BuildingKind.ScienceLab || kind==BuildingKind.ResearchModule) workingLab=true;
@@ -238,12 +232,13 @@ public sealed partial class MoonRushConstruction
                 site.Kind is not (BuildingKind.CommandPost or BuildingKind.SolarStation);
         }
         int perDispatcher=Math.Max(1,colonyBalance.roversPerDispatcher);
-        staffingNeed[0]=(managed+2)/3+(rovers+perDispatcher-1)/perDispatcher;
-        int siteDispatchers=Math.Min(staffingTotal[0],(activeManaged+2)/3);
-        Assign(CrewProfession.Dispatcher,siteDispatchers,"Координация базы",BuildingKind.CommandPost);
+        staffingNeed+=(managed+2)/3+(rovers+perDispatcher-1)/perDispatcher;
         if(command)
-            roverSlots=Math.Min(rovers,Assign(CrewProfession.Dispatcher,(rovers+perDispatcher-1)/perDispatcher,
+        {
+            Assign(Math.Max(0,(activeManaged+2)/3-coordinators),"Координация базы",BuildingKind.CommandPost);
+            roverSlots=Math.Min(rovers,Assign((rovers+perDispatcher-1)/perDispatcher,
                 "Управление луноходами",BuildingKind.CommandPost)*perDispatcher);
+        }
         if(operations!=null) operations.RoverLimit=roverSlots;
 
         foreach(var site in placed)
@@ -265,74 +260,77 @@ public sealed partial class MoonRushConstruction
         if(days>0)
             for(int i=0;i<3;i++)
             {
-                double deficit=dailyDemand[i]-dailyOutput[i];
-                if(deficit<=1e-8) continue;
-                double stockDays=reserves[i]/deficit;
-                if(stockDays>days) continue;
-                foreach(var member in personnel.Members)
+                double rate=population>0?(dailyDemand[i]-dailyOutput[i])/population:0d;
+                AllocateSupplies(i,DailyRation(i)+Math.Max(0d,rate)*requestedDays);
+                if(rate<=1e-8) continue;
+                foreach(var member in supplyRecipients)
                 {
-                    if(member.Arrival<0 || member.Lost || i==2 && operations!=null && operations.HasSuitOxygen(member)) continue;
-                    double limit=i==2?0d:i==1?2d:6d;
-                    double previous=stockDays>0?0:member.DaysWithoutSupply[i];
-                    double exposureStarts=Math.Max(stockDays,member.Arrival-colonyDay);
-                    days=Math.Min(days,exposureStarts+Math.Max(0d,limit-previous));
+                    if(i==2 && operations!=null && operations.HasSuitOxygen(member)) continue;
+                    double available=member.Supplies[i]/rate;
+                    double elapsedWithoutSupply=available>0d?0d:member.DaysWithoutSupply[i];
+                    days=Math.Min(days,available+Math.Max(0d,SurvivalDays(i)-elapsedWithoutSupply));
                 }
             }
         colonyDay+=days;
         delivery.ColonyDay=colonyDay;
+        int day=(int)Math.Floor(colonyDay)+1;
+        if(globalDayReadout!=null && shownGameDay!=day)
+        {
+            shownGameDay=day;
+            globalDayReadout.text=$"Сутки {day}";
+        }
         if(!expeditionComplete && flagUnlocked && colonyDay-expeditionStarted>=colonyBalance.expeditionDays)
         {
             expeditionComplete=true;
             Notify(NoticeKind.Positive,"Центр управления полётами\nЗавершён двухлетний этап американской лунной экспедиции.");
         }
-        bool casualties=false;
-        for(int i=2;i>=0;i--)
-        {
-            double deficit=dailyDemand[i]-dailyOutput[i];
-            double covered=deficit>1e-8?Math.Min(days,reserves[i]/deficit):days;
-            if(requestedDays>0)
-                foreach(var member in personnel.Members)
+        Dictionary<ColonyPersonnel.Member,string> casualties=null;
+        if(requestedDays>0)
+            for(int i=2;i>=0;i--)
+            {
+                double deficit=dailyDemand[i]-dailyOutput[i];
+                double rate=population>0?deficit/population:0d;
+                if(deficit<0d) reserves[i]-=deficit*days;
+                foreach(var member in supplyRecipients)
                 {
-                    if(member.Arrival<0 || member.Lost) continue;
-                    if(covered>0 || deficit<=1e-8) member.DaysWithoutSupply[i]=0d;
-                    if(deficit<=1e-8 || reserves[i]>days*deficit+1e-10 || i!=2 && covered>=days) continue;
-                    double shortage=colonyDay-Math.Max(member.Arrival,colonyDay-days+covered);
-                    if(shortage<0) continue;
-                    bool oxygenReserve=i==2 && operations!=null && operations.HasSuitOxygen(member);
-                    if(oxygenReserve)
-                    {
-                        member.DaysWithoutSupply[i]=0d;
-                        continue;
-                    }
-                    member.DaysWithoutSupply[i]+=shortage;
-                    double limit=i==2?0d:i==1?2d:6d;
-                    if(member.DaysWithoutSupply[i]+1e-8<limit) continue;
-                    casualties|=ReportSurvivalDeath(member,i switch
+                    double previous=member.Supplies[i];
+                    if(rate<=1e-8 || previous>0d) member.DaysWithoutSupply[i]=0d;
+                    if(rate<=1e-8) continue;
+                    double available=previous/rate;
+                    member.Supplies[i]=Math.Max(0d,previous-rate*days);
+                    if(member.Lost || casualties?.ContainsKey(member)==true || available>days+1e-8 ||
+                        i==2 && operations!=null && operations.HasSuitOxygen(member)) continue;
+                    member.DaysWithoutSupply[i]+=Math.Max(0d,days-available);
+                    if(member.DaysWithoutSupply[i]+1e-8<SurvivalDays(i)) continue;
+                    casualties??=new Dictionary<ColonyPersonnel.Member,string>();
+                    casualties.Add(member,i switch
                     {
                         2=>"Нехватка кислорода",
                         1=>"Обезвоживание",
                         _=>"Истощение из-за нехватки продовольствия"
                     });
                 }
-            reserves[i]=ForecastReserve(reserves[i],-deficit,days);
-        }
-        if(casualties)
+            }
+        if(casualties!=null)
         {
+            foreach(var casualty in casualties) ReportSurvivalDeath(casualty.Key,casualty.Value);
             TickColony((float)((requestedDays-days)*Math.Max(1,colonyBalance.secondsPerDay)));
             return;
         }
+        if(requestedDays>0)
+            for(int i=0;i<3;i++) AllocateSupplies(i,DailyRation(i));
         int escalation=0;
         for(int i=0;i<3;i++)
         {
             double deficit=dailyDemand[i]-dailyOutput[i];
-            reserveDays[i]=deficit>.001?reserves[i]/deficit:double.PositiveInfinity;
+            reserveDays[i]=deficit>.001?TotalReserve(i)/deficit:double.PositiveInfinity;
             int next=ReserveAlertLevel(reserveDays[i],reserveAlertLevels[i]);
             if(next>reserveAlertLevels[i]) escalation=Math.Max(escalation,next);
             reserveAlertLevels[i]=next;
         }
         if(escalation>0)
         {
-            var alert=new System.Text.StringBuilder("Главный инженер\n");
+            var alert=new System.Text.StringBuilder("Служба снабжения\n");
             alert.Append(escalation==2?"Критически низкие запасы.":"Запасы подходят к концу.");
             for(int i=0;i<reserveAlertLevels.Length;i++)
                 if(reserveAlertLevels[i]>0)
@@ -347,18 +345,18 @@ public sealed partial class MoonRushConstruction
         }
         RefreshColonyDashboard();
 
-        int Assign(CrewProfession role,int need,string workplace,BuildingKind kind)
+        int Assign(int need,string workplace,BuildingKind kind)
         {
             int count=0;
             foreach(var member in personnel.Members)
             {
                 if(count>=need) break;
-                if(member.Profession!=role || member.Arrival<0 || member.Lost || member.Assignment!=null) continue;
+                if(member.Arrival<0 || member.Lost || member.Assignment!=null) continue;
                 member.Assignment=workplace;
                 member.Workplace=kind;
                 count++;
             }
-            staffingUsed[(int)role]+=count;
+            staffingUsed+=count;
             return count;
         }
     }
@@ -378,19 +376,11 @@ public sealed partial class MoonRushConstruction
             BuildingKind.ResearchModule=>(colonyBalance.secondsPerDay/Mathf.Max(1f,colonyBalance.lunariteDiscoverySeconds)*1f,"исследований/сут."),
             _=>(0f,"")
         };
-        string detail=rule.count==0?"\nПерсонал не требуется":"\nНеобходимый персонал"+
-            (rule.engineers>0?$"\nИнженеры: {site.AssignedEngineers} из {rule.engineers}":"")+
-            (rule.scientists>0?$"\nУчёные: {site.AssignedScientists} из {rule.scientists}":"");
+        string detail=rule==0?"\nПерсонал не требуется":$"\nРаботники: {site.AssignedWorkers} из {rule}";
         if(site.MissingLaboratory) detail+="\nНеобходима работающая научная лаборатория.";
         if(!site.HasPower) detail+="\nНет электропитания.";
-        else if(site.DispatcherMissing) detail+="\nНет доступного диспетчера или работающего командного пункта.";
-        else if(site.AssignedWorkers<rule.count)
-        {
-            int engineers=rule.engineers-site.AssignedEngineers, scientists=rule.scientists-site.AssignedScientists;
-            string missing=engineers>0?$"{engineers} "+(engineers==1?"инженера":"инженеров"):"";
-            if(scientists>0) missing+=(engineers>0?" и ":"")+$"{scientists} "+(scientists==1?"учёного":"учёных");
-            detail+=$"\nНе хватает {missing}. Работа остановлена.";
-        }
+        else if(site.DispatcherMissing) detail+="\nНет координации с командным пунктом.";
+        else if(site.AssignedWorkers<rule) detail+=$"\nНе хватает работников: {rule-site.AssignedWorkers}.";
         if(output.Item1<=0f) return detail;
         double actual=output.Item1*site.EffectiveWork;
         if(site.Kind is BuildingKind.FuelWorks or BuildingKind.Refinery)
@@ -403,16 +393,15 @@ public sealed partial class MoonRushConstruction
     void RefreshColonyDashboard()
     {
         if(colonyPanel==null || !colonyPanel.gameObject.activeSelf) return;
-        dayReadout.text=$"Сутки {colonyDay:F1}";
         for(int i=0;i<resourceCards.Length;i++)
         {
             double net=dailyOutput[i]-dailyDemand[i];
             var card=resourceCards[i];
-            Display(card,0,reserves[i].ToString("F1"));
+            Display(card,0,TotalReserve(i).ToString("F1"));
             Display(card,1,dailyOutput[i].ToString("F1"));
             Display(card,2,dailyDemand[i].ToString("F1"));
             Display(card,3,$"{dailyOutput[i]/Math.Max(.001,i==0?colonyBalance.foodPerPerson:i==1?colonyBalance.waterPerPerson:colonyBalance.oxygenPerPerson):F0} чел.");
-            Display(card,4,net<-.001?(reserves[i]/-net).ToString("F1"):"—",net<-.001?NoticeRed:Muted);
+            Display(card,4,net<-.001?(TotalReserve(i)/-net).ToString("F1"):"—",net<-.001?NoticeRed:Muted);
         }
         int unpowered=0,siteIndex=0;
         bool hasBuildings=false;
@@ -430,7 +419,7 @@ public sealed partial class MoonRushConstruction
             row.Caption.text=site.Definition.title;
             Display(row,0,!site.HasPower?"Без электропитания":
                 shortStaff?$"Персонал {site.AssignedWorkers}/{site.RequiredWorkers}":
-                site.DispatcherMissing?"Нет диспетчера":site.MissingLaboratory?"Нет работающей лаборатории":"Работает",
+                site.DispatcherMissing?"Нет координации":site.MissingLaboratory?"Нет работающей лаборатории":"Работает",
                 !site.HasPower || shortStaff || site.DispatcherMissing || site.MissingLaboratory?NoticeRed:Light);
         }
         for(int i=siteIndex;i<siteCards.Count;i++) siteCards[i].Root.gameObject.SetActive(false);
@@ -443,14 +432,7 @@ public sealed partial class MoonRushConstruction
         double powerNet=colonyPowerGeneration-colonyPowerDemand;
         Display(powerCard,2,Signed(powerNet),BalanceTint(powerNet));
         Display(powerCard,3,unpowered.ToString(),unpowered>0?NoticeRed:Light);
-        int total=0,used=0,need=0,deficit=0;
-        for(int i=0;i<3;i++)
-        {
-            Personnel(professionCards[i],staffingTotal[i],staffingUsed[i],staffingNeed[i],Math.Max(0,staffingNeed[i]-staffingTotal[i]));
-            total+=staffingTotal[i]; used+=staffingUsed[i]; need+=staffingNeed[i];
-            deficit+=Math.Max(0,staffingNeed[i]-staffingTotal[i]);
-        }
-        Personnel(populationCard,total,used,need,deficit);
+        Personnel(populationCard,staffingTotal,staffingUsed,staffingNeed,Math.Max(0,staffingNeed-staffingTotal));
         Display(roverCard,0,(operations?.ActiveRovers??0).ToString());
         Display(infrastructureCard,0,workingSites.ToString());
         Display(infrastructureCard,1,stoppedSites.ToString(),stoppedSites>0?NoticeRed:Light);
@@ -481,7 +463,7 @@ public sealed partial class MoonRushConstruction
         if(site.CommandUnavailable) return "Командный пункт не работает";
         if(site.MissingLaboratory) return "Необходима работающая научная лаборатория";
         if(!site.HasPower) return "Недостаточно электроэнергии или нет подключения к сети";
-        if(site.DispatcherMissing) return "Недостаточно диспетчеров";
+        if(site.DispatcherMissing) return "Нет работников для координации";
         if(site.AssignedWorkers<site.RequiredWorkers) return "Недостаточно сотрудников";
         return industry.ProductionBlock(site);
     }
@@ -523,7 +505,7 @@ public sealed partial class MoonRushConstruction
         if(command!=null && colonyPowerGeneration>0f && poweredColony && sentGuidance.Add("first-power"))
             Notify(NoticeKind.Positive,"Поздравляем! Первые сооружения базы успешно подключены к электросети.");
 
-        int population=staffingTotal[0]+staffingTotal[1]+staffingTotal[2];
+        int population=staffingTotal;
         if(population==0 && placed.Count==0 && delivery.ConstructionRobots==0) return;
         if(command==null && !commandNoticeSent)
         {
@@ -539,22 +521,66 @@ public sealed partial class MoonRushConstruction
         }
         if(command!=null && colonyPowerGeneration<=0)
             Advise("power","Рекомендуем подключить солнечную электростанцию, чтобы запитать оборудование базы.");
-        if(command!=null)
-            for(int role=0;role<3;role++)
-                if(staffingNeed[role]>staffingTotal[role])
-                {
-                    Advise("staff","Для работы сооружения необходимо больше сотрудников.");
-                    break;
-                }
+        if(command!=null && staffingNeed>staffingTotal)
+            Advise("staff","Для работы сооружений необходимо больше работников.");
         if(!hangar || delivery.ConstructionRobots==0)
             Advise("rover","Рекомендуем построить ангар и доставить луноход. Без ангара луноход не сможет работать, а без лунохода ангар не будет выполнять свою основную функцию.");
+    }
+
+    double DailyRation(int resource) => resource switch
+    {
+        0=>colonyBalance.foodPerPerson,
+        1=>colonyBalance.waterPerPerson,
+        _=>colonyBalance.oxygenPerPerson
+    };
+
+    static double SurvivalDays(int resource) => resource==0?6d:resource==1?2d:0d;
+
+    // Raise the lowest balances together, up to the ration cap. Fractional supplies
+    // use the same ordering as whole supplies without rounding away any cargo.
+    void AllocateSupplies(int resource,double cap)
+    {
+        supplyRecipients.Clear();
+        foreach(var member in personnel.Members)
+            if(member.Arrival>=0 && !member.Lost) supplyRecipients.Add(member);
+        if(supplyRecipients.Count==0 || reserves[resource]<=0d) return;
+
+        supplyRecipients.Sort((a,b)=>a.Supplies[resource].CompareTo(b.Supplies[resource]));
+        double level=supplyRecipients[0].Supplies[resource];
+        for(int i=0;i<supplyRecipients.Count && level<cap;i++)
+        {
+            double next=i+1<supplyRecipients.Count?Math.Min(cap,supplyRecipients[i+1].Supplies[resource]):cap;
+            double increase=Math.Min(next-level,reserves[resource]/(i+1));
+            level+=increase;
+            reserves[resource]=Math.Max(0d,reserves[resource]-increase*(i+1));
+            if(level<next || reserves[resource]<=0d) break;
+        }
+        foreach(var member in supplyRecipients)
+            if(member.Supplies[resource]<level)
+            {
+                member.Supplies[resource]=level;
+                member.DaysWithoutSupply[resource]=0d;
+            }
+    }
+
+    double TotalReserve(int resource)
+    {
+        double total=reserves[resource];
+        foreach(var member in personnel.Members)
+            if(member.Arrival>=0 && !member.Lost) total+=member.Supplies[resource];
+        return total;
     }
 
     bool ReportSurvivalDeath(ColonyPersonnel.Member member,string cause)
     {
         if(!member.RecordDeath(cause)) return false;
+        for(int i=0;i<member.Supplies.Length;i++)
+        {
+            reserves[i]+=member.Supplies[i];
+            member.Supplies[i]=0d;
+        }
         SaveCrewMemorials();
-        Notify(NoticeKind.Emergency,$"Главный инженер\nПогиб сотрудник: {member.Name} — {member.Role}.\nПричина: {cause}. Дата: {member.DeathDate}.");
+        Notify(NoticeKind.Emergency,$"Служба снабжения\nПогиб сотрудник: {member.Name} — {member.Role}.\nПричина: {cause}. Дата: {member.DeathDate}.");
         return true;
     }
 

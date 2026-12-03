@@ -82,7 +82,7 @@ public sealed partial class MoonRushConstruction
         if(firstBreak>0)
         {
             string heading=message.Substring(0,firstBreak);
-            if(heading is "Центр управления полётами" or "Главный инженер" or "Научный отдел" or "Научная группа")
+            if(heading is "Центр управления полётами" or "Главный инженер" or "Служба снабжения" or "Научный отдел" or "Научная группа")
             {
                 sender=heading;
                 message=message.Substring(firstBreak+1);

@@ -89,7 +89,7 @@ internal sealed class LunarDelivery
                 string name=GivenNames[(Number*3+seat)%GivenNames.Length]+" "+
                     FamilyNames[(Number+seat*3)%FamilyNames.Length];
                 if(item.Person!=null) item.Person.InFlight=true;
-                CrewManifest.Add(new Passenger(item.Person?.Name??name,item.Person?.Role??item.Name,Flight,seat+1){Person=item.Person});
+                CrewManifest.Add(new Passenger(item.Person?.Name??name,item.Person?.Role??"Работник станции",Flight,seat+1){Person=item.Person});
             }
         }
     }

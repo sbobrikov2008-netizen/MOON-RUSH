@@ -26,25 +26,25 @@ internal static class ExpeditionDossier
     {
         internal readonly string Name, Details;
 
-        internal Person(string name,int age,string home,string university,CrewProfession profession)
+        internal Person(string name,int age,string home,string university)
         {
             Name=name;
             Details=$"{age} лет · США\nРодной город: {home}\nОбразование: {university}\n"+
-                $"{ColonyPersonnel.RoleName(profession)}\n{ColonyPersonnel.Duties(profession)}";
+                $"Работник станции";
         }
     }
 
     internal static readonly Person[] Crew =
     {
-        new Person("Роуэн Хьюз",37,"Дейтон, Огайо","Ohio State University",CrewProfession.Scientist),
-        new Person("Хелен Прайс",32,"Портленд, Орегон","Oregon State University",CrewProfession.Engineer),
-        new Person("Тейлор Уолш",41,"Сан-Диего, Калифорния","University of California San Diego",CrewProfession.Dispatcher)
+        new Person("Роуэн Хьюз",37,"Дейтон, Огайо","Ohio State University"),
+        new Person("Хелен Прайс",32,"Портленд, Орегон","Oregon State University"),
+        new Person("Тейлор Уолш",41,"Сан-Диего, Калифорния","University of California San Diego")
     };
     internal static readonly Person[] Astronauts =
     {
-        new Person("Джордан Рейес",35,"Санта-Фе, Нью-Мексико","University of New Mexico",CrewProfession.Scientist),
-        new Person("Джессика Ли",39,"Даллас, Техас","University of Texas at Austin",CrewProfession.Engineer),
-        new Person("Фрэнсис Кинг",33,"Рино, Невада","University of Nevada, Reno",CrewProfession.Scientist)
+        new Person("Джордан Рейес",35,"Санта-Фе, Нью-Мексико","University of New Mexico"),
+        new Person("Джессика Ли",39,"Даллас, Техас","University of Texas at Austin"),
+        new Person("Фрэнсис Кинг",33,"Рино, Невада","University of Nevada, Reno")
     };
 
     internal static string Title(ExpeditionSelection selection)

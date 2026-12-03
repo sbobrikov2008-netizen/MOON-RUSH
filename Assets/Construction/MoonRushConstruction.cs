@@ -298,7 +298,7 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
             if(selection.kind==BuildingKind.UnitedStatesFlag) instance.SetActive(true);
             var state = instance.AddComponent<BuildingInstance>();
             state.Initialize(selection, BuildingStatus.Built);
-            state.RequiredWorkers=CrewRequirement(selection.kind).count;
+            state.RequiredWorkers=CrewRequirement(selection.kind);
             state.StaffEfficiency=state.RequiredWorkers>0?0f:1f;
             placed.Add(state);
             float assemblyKwh=AssemblyEnergy(selection.kind);
@@ -1322,7 +1322,7 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
 
     float AssemblyEnergy(BuildingKind kind)
     {
-        if(delivery.ConstructionRobots==0 || staffingTotal[0]+staffingTotal[1]+staffingTotal[2]>0) return 0;
+        if(delivery.ConstructionRobots==0 || staffingTotal>0) return 0;
         return kind==BuildingKind.LandingPad?colonyBalance.padAssemblyKwh:
             kind==BuildingKind.CommandPost?colonyBalance.commandAssemblyKwh:0;
     }
@@ -1410,6 +1410,11 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
         CreateColonyHud(canvas.transform);
         CreateColonyDashboard(canvas.transform);
         CreateTravel(canvas.transform);
+        var dayBadge=Rect("Game day",canvas.transform,TopLeft,TopLeft,new Vector2(260f,-17f),new Vector2(125f,38f));
+        var daySurface=Fill(dayBadge,HudSurface);
+        Round(daySurface);
+        daySurface.raycastTarget=false;
+        globalDayReadout=Centered(dayBadge,"Сутки 1",17,Light);
         foreach(var notice in noticeRows) notice.Rect.SetAsLastSibling();
         CreateMessageHistory(canvas.transform);
         CreateCountrySelection(canvas.transform);
