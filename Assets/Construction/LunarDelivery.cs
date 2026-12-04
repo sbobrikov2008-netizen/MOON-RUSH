@@ -240,12 +240,16 @@ internal sealed class LunarDelivery
 
     static bool IncludeVisualCargo(Cargo cargo,ref int seen)
     {
-        int group=cargo.Robot?8:cargo.Supply is >=0 and <3?1<<cargo.Supply:0;
+        int group=cargo.Robot?4:cargo.Supply switch { 0 or 1=>1, 2=>2, _=>0 };
         if(group==0) return true;
         if((seen&group)!=0) return false;
         seen|=group;
         return true;
     }
+
+    internal bool HasFoodAndWater =>
+        Items.Exists(cargo=>cargo.Supply==0 && cargo.Count>0) &&
+        Items.Exists(cargo=>cargo.Supply==1 && cargo.Count>0);
 
     internal Container VisualPackedCargo(int index)
     {

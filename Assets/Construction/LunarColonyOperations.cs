@@ -10,7 +10,7 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
         public BuildingInstance FreightSource, FreightTarget;
         public float NextAirlockCheck;
         public bool IndoorArrival, EnteringBase, LeavingBase, ExteriorDuty, RoverWorking, NeedsFirstDock, RoverParked;
-        public int DockedAfterTrip;
+        public int DockedAfterTrip, DockApproachRetries;
         public ColonyIndustry.Resource FreightKind;
         public double FreightAmount;
         public int FreightRetries;
@@ -205,7 +205,8 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
             var rover=rovers[i];
             bool powered=rover.Hangar!=null && rover.Hangar.HasPower;
             rover.RoverWorking=powered && ActiveRovers<RoverLimit;
-            bool docking=rover.NeedsFirstDock || rover.Docking || rover.Task==4 && !rover.RoverParked;
+            bool docking=rover.NeedsFirstDock || rover.Docking || !rover.RoverParked &&
+                (rover.Task==4 || rover.Trips>rover.DockedAfterTrip);
             if(powered && (rover.RoverWorking || docking))
             {
                 if(rover.RoverWorking) ActiveRovers++;
@@ -214,11 +215,7 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
             else
             {
                 rover.Speed=0;
-                if(rover.HasWork)
-                {
-                    rover.HasWork=false;
-                    Animate(rover,0f,true,true);
-                }
+                Animate(rover,0f,true,true);
             }
         }
     }
@@ -478,9 +475,17 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
                 agent.OnRamp=false;
                 if(rover && agent.Docking)
                 {
+                    Vector2 bay=ParkingPoint(agent.ParkingSlot);
+                    Vector3 stall=Local(agent.Hangar,bay.x,CargoHangarRamp.Deck,bay.y);
+                    if((agent.Model.Root.position-stall).sqrMagnitude>.16f)
+                    {
+                        BuildRampRoute(agent,agent.Hangar,true);
+                        return;
+                    }
                     agent.Docking=false;
                     agent.RoverParked=true;
                     agent.DockedAfterTrip=agent.Trips;
+                    agent.DockApproachRetries=0;
                     agent.Next=Time.time+7f;
                 }
                 else agent.Next=Time.time+.14f;
@@ -512,8 +517,28 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
         if(rover && agent.RoverParked)
         {
             if(!agent.RoverWorking || !RampAvailable(agent.Hangar,agent)) return;
+            planFrame=Time.frameCount;
+            agent.Task=(agent.Trips+index)%3;
+            Vector3 destination=SurveyDestination(agent,anchor,index,true);
+            Vector3 approach=Grounded(Local(anchor,0f,0f,RoverRampExit+5f));
+            var job=agent.Trips%3==2 && FindRoverFreight!=null?FindRoverFreight():default;
+            if(job.target!=null)
+                (agent.FreightSource,agent.FreightTarget,agent.FreightKind)=job;
+            else if((destination-approach).sqrMagnitude<100f ||
+                !IsOutsideClear(destination,PressureCorridor.Horizontal(destination-approach),true,null))
+            {
+                agent.Next=Time.time+5f;
+                agent.Attempts++;
+                return;
+            }
+            else
+            {
+                agent.Destination=destination;
+                agent.HasDestination=true;
+                agent.Attempts=agent.StalledLegs=0;
+                agent.BestDistance=Vector3.Distance(approach,destination);
+            }
             agent.RoverParked=false;
-            agent.Task=0;
             agent.LeavingHangar=true;
             BuildRampRoute(agent,agent.Hangar,false);
             return;
@@ -575,7 +600,9 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
             if(rover && (agent.NeedsFirstDock || agent.Trips>agent.DockedAfterTrip))
             {
                 agent.Task=4;
-                agent.Destination=Grounded(Local(agent.Hangar,index%2==0?-9.5f:9.5f,0f,RoverRampExit+3.5f));
+                float approachSide=(agent.ParkingSlot+agent.DockApproachRetries)%2==0?-12f:12f;
+                float approachDepth=RoverRampExit+5f+agent.ParkingSlot/2*12f+agent.DockApproachRetries%3*3f;
+                agent.Destination=Grounded(Local(agent.Hangar,approachSide,0f,approachDepth));
             }
             else
             {
@@ -596,7 +623,8 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
         else if(++agent.StalledLegs>8)
         {
             agent.HasDestination=false;
-            agent.Trips++;
+            if(rover && agent.Task==4) agent.DockApproachRetries++;
+            else agent.Trips++;
             agent.Next=Time.time+.45f;
             return;
         }
@@ -610,7 +638,8 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
         if(++agent.Attempts>=5)
         {
             agent.HasDestination=false;
-            agent.Trips++;
+            if(rover && agent.Task==4) agent.DockApproachRetries++;
+            else agent.Trips++;
         }
     }
 
@@ -646,7 +675,7 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
             }
         }
         Vector3 origin=terrain.transform.position, size=terrain.terrainData.size;
-        int sector=agent.Trips*7+index*13+(rover?9:3);
+        int sector=agent.Trips*7+index*13+(rover?9+agent.Attempts*7:3);
         // Low-discrepancy sampling gives different sectors and distances, including crater floors.
         float x=Mathf.Repeat(.23f+sector*.61803399f,1f);
         float z=Mathf.Repeat(.61f+sector*.41421356f,1f);
@@ -830,7 +859,9 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
     bool RampAvailable(BuildingInstance hangar,Agent applicant)
     {
         foreach(Agent rover in rovers)
-            if(rover!=null && rover!=applicant && rover.Hangar==hangar && (rover.OnRamp || rover.Docking)) return false;
+            if(rover!=null && rover!=applicant && rover.Hangar==hangar &&
+                (rover.OnRamp || rover.Docking || rover.LeavingHangar ||
+                    !rover.RoverParked && rover.Route.Count>0 && InHangarApron(hangar,rover.Model.Root.position))) return false;
         return true;
     }
 
@@ -843,7 +874,7 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
         if(entering)
         {
             Vector3 local=hangar.transform.InverseTransformPoint(agent.Model.Root.position);
-            agent.Route.Enqueue(Grounded(Local(hangar,local.x,0f,RoverRampExit)));
+            agent.Route.Enqueue(Grounded(Local(hangar,local.x*.5f,0f,RoverRampExit)));
         }
         if(!entering) agent.Route.Enqueue(Local(hangar,0,CargoHangarRamp.Deck,ParkingPoint(agent.ParkingSlot).y));
         for(int i=0;i<=32;i++)
@@ -910,6 +941,8 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
         direction.y=0f;
         if(direction.sqrMagnitude<.3f) return false;
         var points=new List<Vector3>(20);
+        Vector3[] bestIncomplete=null;
+        float bestRemaining=float.PositiveInfinity;
         Vector3 facing=PressureCorridor.Horizontal(agent.Model.Root.forward);
         float beforeDistance=direction.magnitude;
         int checks=0;
@@ -921,7 +954,7 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
             Vector3 before=start;
             for(int i=1;i<=sections;i++)
             {
-                if(++checks>108) return false;
+                if(++checks>108) break;
                 float t=i/(float)sections;
                 Vector3 step=aim*t;
                 if(rover && Vector3.Dot(facing,aim)>0f)
@@ -933,12 +966,20 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
                 points.Add(next);
                 before=next;
             }
-            if(points.Count<3 && points.Count!=sections) continue;
-            if(turn!=0f && Vector3.Distance(before,target)>beforeDistance+2.2f) continue;
-            foreach(Vector3 point in points) agent.Route.Enqueue(point);
-            return true;
+            float remaining=Vector3.Distance(before,target);
+            if(turn!=0f && remaining>beforeDistance+2.2f) continue;
+            if(points.Count==sections)
+            {
+                foreach(Vector3 point in points) agent.Route.Enqueue(point);
+                return true;
+            }
+            if(points.Count<3 || remaining>=bestRemaining) continue;
+            bestRemaining=remaining;
+            bestIncomplete=points.ToArray();
         }
-        return false;
+        if(bestIncomplete==null) return false;
+        foreach(Vector3 point in bestIncomplete) agent.Route.Enqueue(point);
+        return true;
     }
 
     bool IsOutsideClear(Vector3 point,Vector3 axis,bool rover,BuildingInstance rampOwner)

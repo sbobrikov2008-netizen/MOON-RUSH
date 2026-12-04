@@ -66,7 +66,15 @@ internal sealed partial class LunarColonyOperations
             ArrivalTask.CollectSample=>"Собирает лунный образец",
             _=>"Исследует поверхность Луны"
         };
-        return duty.Working?label:"Идёт к рабочему участку";
+        if(duty.Working) return label;
+        if(agent.Route.Count==0) return "Прокладывает маршрут";
+        return duty.Current switch
+        {
+            ArrivalTask.CheckEquipment=>"Идёт к оборудованию",
+            ArrivalTask.CollectSample=>"Направляется к месту сбора образцов",
+            ArrivalTask.CheckGear or ArrivalTask.InspectPad or ArrivalTask.SurveyStorage=>"Идёт к посадочной площадке",
+            _=>"Идёт к участку исследования"
+        };
     }
 
     internal System.Func<ColonyPersonnel.Member,bool> SuitRefillAvailable;
@@ -216,7 +224,9 @@ internal sealed partial class LunarColonyOperations
                 {
                     agent.Route.Clear();
                     duty.ProgressAt=now;
-                    if(!StaffingEnabled || ++duty.FailedPlans>=2) FinishArrivalDuty(agent,duty,now);
+                    if(!StaffingEnabled || duty.OnApron || ++duty.FailedPlans>=2)
+                        FinishArrivalDuty(agent,duty,now);
+                    else duty.NextPlan=now+.25f;
                 }
                 continue;
             }
@@ -280,7 +290,7 @@ internal sealed partial class LunarColonyOperations
             else if(now>=agent.Next)
             {
                 if(agent.ExteriorDuty && agent.Room.Kind==BuildingKind.AirlockCapsule &&
-                    TryExitAirlock(agent.Room,lane,out Vector3 inside))
+                    CrewAirlockAvailable(agent.Room,agent) && TryExitAirlock(agent.Room,lane,out Vector3 inside))
                 {
                     agent.Airlock=agent.Room;
                     SetArrivedSuit(agent,lane,true);
@@ -333,15 +343,25 @@ internal sealed partial class LunarColonyOperations
                 agent.Airlock=airlock;
             }
         }
-        if(airlock==null) return false;
+        if(airlock==null)
+        {
+            if(duty.HeadingToAirlock)
+            {
+                duty.HeadingToAirlock=false;
+                FinishArrivalDuty(agent,duty,now);
+            }
+            return false;
+        }
         if(!duty.HeadingToAirlock)
         {
             duty.HeadingToAirlock=true;
+            duty.FailedPlans=0;
             agent.Route.Clear();
             agent.HasWork=false;
         }
         Vector3 entry=AirlockStep(airlock,lane,8);
-        if(Vector3.Distance(agent.Model.Root.position,entry)<1.65f && TryExitAirlock(airlock,lane,out _))
+        if(Vector3.Distance(agent.Model.Root.position,entry)<1.65f && CrewAirlockAvailable(airlock,agent) &&
+            TryExitAirlock(airlock,lane,out _))
         {
             agent.Route.Clear();
             agent.Airlock=airlock;
@@ -364,6 +384,13 @@ internal sealed partial class LunarColonyOperations
             {
                 agent.Route.Clear();
                 agent.Next=now+.65f;
+                if(++duty.FailedPlans>=3)
+                {
+                    duty.AirlockRetryAt=now+10f;
+                    duty.HeadingToAirlock=false;
+                    FinishArrivalDuty(agent,duty,now);
+                    return false;
+                }
             }
         }
         else if(planFrame!=Time.frameCount && now>=agent.Next)
@@ -373,7 +400,6 @@ internal sealed partial class LunarColonyOperations
             {
                 duty.ProgressAt=now;
                 duty.LastPosition=agent.Model.Root.position;
-                duty.FailedPlans=0;
             }
             else
             {
@@ -387,6 +413,14 @@ internal sealed partial class LunarColonyOperations
                 }
             }
         }
+        return true;
+    }
+
+    bool CrewAirlockAvailable(BuildingInstance airlock,Agent applicant)
+    {
+        foreach(var worker in arrivedCrew)
+            if(worker!=applicant && worker.Airlock==airlock && (worker.EnteringBase || worker.LeavingBase))
+                return false;
         return true;
     }
 
@@ -571,7 +605,7 @@ internal sealed partial class LunarColonyOperations
         agent.Route.Clear();
         agent.HasWork=false;
         if(agent.Sample!=null) agent.Sample.gameObject.SetActive(false);
-        duty.Assigned=duty.Working=duty.OnApron=false;
+        duty.Assigned=duty.Working=duty.OnApron=duty.LeavingApron=false;
         duty.NextPlan=now+.20f+(agent.Passenger.Seat%3)*.12f;
     }
 

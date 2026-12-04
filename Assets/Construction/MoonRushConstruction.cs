@@ -310,10 +310,6 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
             state.RequiredWorkers=CrewRequirement(selection.kind);
             state.StaffEfficiency=state.RequiredWorkers>0?0f:1f;
             placed.Add(state);
-            float assemblyKwh=AssemblyEnergy(selection.kind);
-            state.AssemblyEnergySpent=assemblyKwh;
-            delivery.UseAssemblyEnergy(assemblyKwh);
-            delivery.UseModule(selection.kind);
             AddPortCaps(state);
             AddIndustrySockets(state);
             ShowDepositsForMining(state);
@@ -597,7 +593,7 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
         var pipe = inspectedPipe;
         CloseInspection();
         if (pipe != null) DeletePipe(pipe);
-        if(building!=null) RemoveStructure(building,true);
+        if(building!=null) RemoveStructure(building);
         UpdateAfterStructureRemoval();
     }
 
@@ -611,12 +607,12 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
                 building.Definition.footprintRadius);
             if(building.TryGetComponent(out PressureCorridor corridor))
                 hit=corridor.Occupies(center,landingHazardRadius);
-            if(hit) RemoveStructure(building,false);
+            if(hit) RemoveStructure(building);
         }
         UpdateAfterStructureRemoval();
     }
 
-    void RemoveStructure(BuildingInstance building,bool recover)
+    void RemoveStructure(BuildingInstance building)
     {
         operations?.PreserveLandingDuringPadRemoval(building);
         for (int i = corridors.Count - 1; i >= 0; i--)
@@ -654,8 +650,7 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
         foreach (BuildingInstance key in detached) powerCables.Remove(key);
         irradiance.Remove(building);
         disabledSolar.Remove(building);
-        if(placed.Remove(building) && recover && RequiresDelivery(building.Kind))
-            delivery.ReturnModule(building.Kind,building.AssemblyEnergySpent);
+        placed.Remove(building);
         inspectionImages.Remove(building);
         building.gameObject.SetActive(false);
         Destroy(building.gameObject);
@@ -1330,9 +1325,6 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
         feedback.transform.parent.gameObject.SetActive(false);
     }
 
-    bool RequiresDelivery(BuildingKind kind) =>
-        kind is not (BuildingKind.PressureCorridor or BuildingKind.DockingNode or BuildingKind.UnitedStatesFlag);
-
     bool HasBuildRoom(BuildingDefinition definition)
     {
         if (definition.kind is BuildingKind.PressureCorridor or BuildingKind.DockingNode || definition.maximumCount == 0) return true;
@@ -1342,35 +1334,15 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
         return count < definition.maximumCount;
     }
 
-    float AssemblyEnergy(BuildingKind kind)
-    {
-        if(delivery.ConstructionRobots==0 || staffingTotal>0) return 0;
-        return kind==BuildingKind.LandingPad?colonyBalance.padAssemblyKwh:
-            kind==BuildingKind.CommandPost?colonyBalance.commandAssemblyKwh:0;
-    }
-
-    bool Available(BuildingDefinition definition) => HasBuildRoom(definition) &&
-        (definition.kind!=BuildingKind.UnitedStatesFlag || flagUnlocked) &&
-        (!RequiresDelivery(definition.kind) || delivery.ModuleStock(definition.kind)>0 && delivery.BootstrapBattery>=AssemblyEnergy(definition.kind));
+    bool Available(BuildingDefinition definition) => HasBuildRoom(definition);
 
     void RefreshButtons()
     {
         foreach (var entry in selectionButtons)
         {
-            var definition=entry.Key;
-            bool room=HasBuildRoom(definition);
-            bool needsCargo=RequiresDelivery(definition.kind);
-            int stock=delivery.ModuleStock(definition.kind);
-            if(definition.kind==BuildingKind.UnitedStatesFlag)
-            {
-                entry.Value.button.gameObject.SetActive(flagUnlocked);
-                var row=(RectTransform)entry.Value.button.transform.parent;
-                int count=flagUnlocked?row.childCount:row.childCount-1;
-                row.sizeDelta=new Vector2(count*CatalogCardWidth+Mathf.Max(0,count-1)*CatalogSpacing,CatalogCardHeight);
-            }
-            entry.Value.button.interactable=!HasLivingConstructionCrew() || Available(definition);
-            entry.Value.status.text=!room?"Установлено":!needsCargo?"Доступно":
-                stock>0?(delivery.BootstrapBattery<AssemblyEnergy(definition.kind)?"Нет энергии для монтажа":$"Доставлено: {stock}"):"Ожидает доставки";
+            bool available=Available(entry.Key);
+            entry.Value.button.interactable=!HasLivingConstructionCrew() || available;
+            entry.Value.status.text=available?"Доступно":"Установлено";
         }
     }
 
