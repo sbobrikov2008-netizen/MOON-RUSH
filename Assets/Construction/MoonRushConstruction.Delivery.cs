@@ -761,9 +761,9 @@ public sealed partial class MoonRushConstruction
             {
                 string operation=progress<.22f?"Доставка груза":progress<.57f?"Разгрузка грузовика":
                     progress<.77f?"Подъём контейнера":progress<.90f?"Передача контейнера в ракету":"Возврат техники";
-                var parcel=delivery.PackedCargo(container);
+                var parcel=delivery.VisualPackedCargo(container);
                 string contents=parcel==null?string.Empty:$" · {parcel.Contents.Name} × {parcel.Quantity}";
-                return $"{operation} · {container+1}/{delivery.Containers}{contents}";
+                return $"{operation} · {container+1}/{delivery.VisualContainers}{contents}";
             }
             return phase switch
             {

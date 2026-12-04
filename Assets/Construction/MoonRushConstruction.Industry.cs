@@ -78,12 +78,6 @@ public sealed partial class MoonRushConstruction
         }
         bool lab=site.Kind is BuildingKind.ScienceLab or BuildingKind.ResearchModule;
         if(!lab && HasResearchLab()) return;
-        if(lab && revealMap && site.HasPower && industry.ResearchRemaining>0f && !industry.EarthResearch)
-        {
-            showNewDeposit=true;
-            RefreshBuildingActions();
-            return;
-        }
         if(industry.BeginResearch(lab && site.EffectiveWork>0f,lab,site.Kind==BuildingKind.LandingPad))
         {
             showNewDeposit=revealMap;
@@ -124,12 +118,12 @@ public sealed partial class MoonRushConstruction
         PlaceRing(ring,point,18f,72,.52f);
     }
 
+    float MiningEfficiency(Vector3 position) => ColonyIndustry.MiningEfficiency(position,deposits);
+
     void ShowDepositsForMining(BuildingInstance item)
     {
-        if (item.Kind != BuildingKind.MaterialsStation) return;
-        Vector3 local=item.transform.position;
-        local.y=terrain.transform.position.y;
-        item.ProductionMultiplier=deposits.Exists(p => (p-local).sqrMagnitude < 18f*18f) ? 1.5f : 1f;
+        if(item.Kind==BuildingKind.MaterialsStation)
+            item.ProductionMultiplier=MiningEfficiency(item.transform.position);
     }
 
     void BeginPipe(bool conveyor,bool water=false,BuildingInstance source=null)

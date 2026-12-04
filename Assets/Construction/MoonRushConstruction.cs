@@ -291,6 +291,8 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
             ? (plannedInsertion == null ? "Левый клик — установить" : "Левый клик — вставить узел в коридор") +
                 "    ·    Esc или ПКМ — отмена"
             : reason + "    ·    Esc или ПКМ — отмена";
+        if(valid && selection.kind==BuildingKind.MaterialsStation)
+            feedback.text=$"Эффективность добычи: {MiningEfficiency(origin):P0} · "+feedback.text;
         if (valid && click && Available(selection))
         {
             GameObject instance = Instantiate(selection.prefab, origin, placementFacing, transform);

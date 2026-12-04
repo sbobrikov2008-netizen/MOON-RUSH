@@ -264,6 +264,7 @@ public sealed partial class MoonRushConstruction
             restored.Add(site);
             AddPortCaps(site);
             AddIndustrySockets(site);
+            ShowDepositsForMining(site);
         }
         foreach(var corridor in save.corridors)
         {

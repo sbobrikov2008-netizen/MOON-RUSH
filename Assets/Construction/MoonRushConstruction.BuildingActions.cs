@@ -139,7 +139,7 @@ public sealed partial class MoonRushConstruction
         bool busy=industry.ResearchRemaining>0f;
         string action=site.Kind switch
         {
-            BuildingKind.ScienceLab or BuildingKind.ResearchModule=>"Найти месторождения",
+            BuildingKind.ScienceLab or BuildingKind.ResearchModule=>"Исследовать",
             BuildingKind.LandingPad when !HasResearchLab()=>"Отправить образцы на Землю",
             BuildingKind.WaterStation=>"Подключить воду",
             BuildingKind.SolarStation=>disabledSolar.Contains(site)?"Включить подачу":"Отключить подачу",
@@ -151,10 +151,10 @@ public sealed partial class MoonRushConstruction
         primaryAction.gameObject.SetActive(action!=null);
         primaryActionText.text=action ?? "";
         bool missingCommand=BuildingMissingCommand(site);
-        primaryAction.interactable=missingCommand || site.Kind switch
+        primaryAction.interactable=site.Kind switch
         {
-            BuildingKind.ScienceLab or BuildingKind.ResearchModule=>site.EffectiveWork>0f && ((busy && !industry.EarthResearch) || (!busy && industry.Samples>0)),
-            BuildingKind.LandingPad=>!busy && industry.Samples>0,
+            BuildingKind.ScienceLab or BuildingKind.ResearchModule=>!busy && (missingCommand || site.EffectiveWork>0f && industry.Samples>0),
+            BuildingKind.LandingPad=>!busy && (missingCommand || industry.Samples>0),
             _=>true
         };
         primaryActionText.color=primaryAction.interactable?Light:Muted;

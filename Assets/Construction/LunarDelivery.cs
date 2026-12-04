@@ -13,11 +13,9 @@ internal sealed class LunarDelivery
     internal bool CountdownHeld => State==Stage.Countdown && Elapsed>=EvacuationHold &&
         GroundClock<GroundShelterTime;
     internal enum Stage { Planning, Loading, Ready, Countdown, Launch, Transit, Holding, Landing, Unloading, Departure, Crashing }
-    internal const float CargoCycleSeconds=16f, CargoOverlapStride=8.5f;
-    internal float CargoLoadingTime=>Containers==0?0f:CargoStart(Containers-1)+CargoCycleSeconds;
+    internal const float CargoCycleSeconds=16f;
     internal const int GroundTruckBatchSize=3;
-    static float CargoStart(int index) => index*CargoOverlapStride+
-        (index/GroundTruckBatchSize)*(CargoCycleSeconds-CargoOverlapStride);
+    internal float CargoLoadingTime=>VisualContainers*CargoCycleSeconds;
     internal enum GroundPhase { Cargo, Boarding, Connect, Fuel, Checks, Evacuate, Complete }
     const float ConnectSeconds=2f, FuelSeconds=5f, CheckSeconds=2.5f;
     internal const float EvacuateSeconds=4f;
@@ -204,9 +202,8 @@ internal sealed class LunarDelivery
         float cargoTime=CargoLoadingTime;
         if(clock<cargoTime)
         {
-            container=0;
-            while(container+1<Containers && clock>=CargoStart(container)+CargoCycleSeconds) container++;
-            progress=(clock-CargoStart(container))/CargoCycleSeconds;
+            container=(int)(clock/CargoCycleSeconds);
+            progress=clock/CargoCycleSeconds-container;
             return GroundPhase.Cargo;
         }
         clock-=cargoTime;
@@ -220,6 +217,43 @@ internal sealed class LunarDelivery
         clock-=CheckSeconds;
         progress=Math.Min(1f,clock/EvacuateSeconds);
         return GroundPhase.Evacuate;
+    }
+
+    internal int VisualContainers
+    {
+        get
+        {
+            if(State!=Stage.Planning)
+            {
+                int count=0, seen=0;
+                foreach(var box in manifest)
+                    if(IncludeVisualCargo(box.Contents,ref seen)) count++;
+                return count;
+            }
+            int planned=0, groups=0;
+            foreach(var cargo in Items)
+                if(cargo.Kind!=Category.Crew && cargo.Count>0 && IncludeVisualCargo(cargo,ref groups))
+                    planned+=cargo.Robot || cargo.Supply>=0?1:cargo.Count;
+            return planned;
+        }
+    }
+
+    static bool IncludeVisualCargo(Cargo cargo,ref int seen)
+    {
+        int group=cargo.Robot?8:cargo.Supply is >=0 and <3?1<<cargo.Supply:0;
+        if(group==0) return true;
+        if((seen&group)!=0) return false;
+        seen|=group;
+        return true;
+    }
+
+    internal Container VisualPackedCargo(int index)
+    {
+        if(index<0) return null;
+        int seen=0;
+        foreach(var box in manifest)
+            if(IncludeVisualCargo(box.Contents,ref seen) && index--==0) return box;
+        return null;
     }
 
     internal Container PackedCargo(int index) => index>=0 && index<manifest.Count?manifest[index]:null;

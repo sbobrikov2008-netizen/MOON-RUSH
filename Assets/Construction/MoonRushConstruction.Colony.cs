@@ -395,8 +395,9 @@ public sealed partial class MoonRushConstruction
         if(!site.HasPower) detail+="\nНет электропитания.";
         else if(site.DispatcherMissing) detail+="\nНет координации с командным пунктом.";
         else if(site.AssignedWorkers<rule) detail+=$"\nНе хватает работников: {rule-site.AssignedWorkers}.";
+        if(site.Kind==BuildingKind.MaterialsStation) detail+=$"\nЭффективность добычи: {site.ProductionMultiplier:P0}";
         if(output.Item1<=0f) return detail;
-        double actual=output.Item1*site.EffectiveWork;
+        double actual=output.Item1*site.EffectiveWork*site.ProductionMultiplier;
         if(site.Kind is BuildingKind.FuelWorks or BuildingKind.Refinery)
             actual=industry.FactoryRate(site)*colonyBalance.secondsPerDay;
         if((site.Kind is BuildingKind.ScienceLab or BuildingKind.ResearchModule) &&

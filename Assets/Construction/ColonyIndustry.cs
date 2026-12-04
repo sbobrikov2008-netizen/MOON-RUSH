@@ -24,7 +24,7 @@ internal sealed class ColonyIndustry
         public SampleSave[] samples;
         public SampleSave analyzing, lastDeposit;
         public Vector3[] surveyed;
-        public int surveys, received, stage, experiments;
+        public int surveys, received, stage, experiments, analysisStage;
         public float research;
         public bool earthResearch, testing, raw, concentrate;
     }
@@ -58,7 +58,7 @@ internal sealed class ColonyIndustry
         foreach(var sample in samples) savedSamples.Add(Pack(sample));
         return new Save{stores=savedStores.ToArray(),samples=savedSamples.ToArray(),analyzing=Pack(analyzingSample),
             lastDeposit=Pack(LastDeposit),surveyed=surveyedSites.ToArray(),surveys=Surveys,received=receivedSamples,
-            stage=LunariteStage,experiments=LunariteExperiments,research=ResearchRemaining,earthResearch=EarthResearch,
+            stage=LunariteStage,experiments=LunariteExperiments,analysisStage=materialAnalysis,research=ResearchRemaining,earthResearch=EarthResearch,
             testing=TestingLunarite,raw=rawAvailable,concentrate=concentrateAvailable};
 
         static SampleSave Pack(Vector3? point)=>new SampleSave{hasPosition=point.HasValue,position=point.GetValueOrDefault()};
@@ -76,7 +76,7 @@ internal sealed class ColonyIndustry
         surveyedSites.AddRange(save.surveyed);
         Surveys=save.surveys; receivedSamples=save.received; LunariteStage=save.stage; LunariteExperiments=save.experiments;
         ResearchRemaining=save.research; EarthResearch=save.earthResearch;
-        TestingLunarite=save.testing; rawAvailable=save.raw; concentrateAvailable=save.concentrate;
+        materialAnalysis=save.analysisStage; TestingLunarite=save.testing; rawAvailable=save.raw; concentrateAvailable=save.concentrate;
 
         static Vector3? Unpack(SampleSave sample)=>sample.hasPosition?sample.position:(Vector3?)null;
     }
@@ -95,7 +95,15 @@ internal sealed class ColonyIndustry
     Vector3? analyzingSample;
     readonly List<Vector3> surveyedSites=new List<Vector3>();
     internal Vector3? LastDeposit { get; private set; }
-    public int Samples => samples.Count;
+    public int Samples
+    {
+        get
+        {
+            int count=0;
+            foreach(var sample in samples) if(sample.HasValue) count++;
+            return count;
+        }
+    }
     public int Surveys { get; private set; }
     int receivedSamples;
     public float ResearchRemaining { get; private set; }
@@ -128,8 +136,14 @@ internal sealed class ColonyIndustry
 
     public bool BeginResearch(bool labPowered, bool labExists, bool hasLandingPad)
     {
-        if (Samples == 0 || ResearchRemaining > 0f || (labExists ? !labPowered : !hasLandingPad)) return false;
-        analyzingSample=samples.Dequeue();
+        if(ResearchRemaining>0f || (labExists?!labPowered:!hasLandingPad)) return false;
+        analyzingSample=null;
+        while(samples.Count>0 && !analyzingSample.HasValue)
+        {
+            if(samples.Dequeue() is Vector3 candidate &&
+                !surveyedSites.Exists(prior=>(prior-candidate).sqrMagnitude<144f)) analyzingSample=candidate;
+        }
+        if(!analyzingSample.HasValue) return false;
         EarthResearch = !labExists;
         ResearchRemaining = EarthResearch ? 95f : Math.Max(1f,DiscoverySeconds);
         return true;
@@ -250,7 +264,6 @@ internal sealed class ColonyIndustry
                 EarthResearch=false;
                 ResearchRemaining=Math.Max(1f,materialAnalysis==2?RawAnalysisSeconds:ConcentrateAnalysisSeconds);
             }
-            else BeginResearch(true,true,false);
         }
         if (commandAvailable && ResearchRemaining > 0f && (EarthResearch || researchRate>0f))
         {
@@ -280,14 +293,9 @@ internal sealed class ColonyIndustry
                         surveyedSites.Add(site);
                         LastDeposit=site;
                         Surveys++;
-                        if(!RequireLunariteResearch && !EarthResearch)
-                        {
-                            TestingLunarite=true;
-                            ResearchRemaining=12f;
-                        }
+
                     }
                 }
-                else Surveys++;
                 analyzingSample=null;
             }
         }
@@ -363,8 +371,9 @@ internal sealed class ColonyIndustry
                 return $"Материалы: {stock.Ore+stock.Refined:F1} / {HangarCapacity:F0} ед."+
                     $"\nЛунит: {stock.Ore:F1} · Концентрат: {stock.Refined:F1}";
             case BuildingKind.ScienceLab:
+                string task=materialAnalysis>0?"Анализ материалов":"Исследование";
                 string progress=ResearchRemaining>0f && !EarthResearch ?
-                    (item.HasPower?$"Исследование: {Mathf.CeilToInt(ResearchRemaining)} с":"Исследование приостановлено") :
+                    (item.HasPower?$"{task}: {Mathf.CeilToInt(ResearchRemaining)} с":$"{task} приостановлено") :
                     (item.HasPower?"Ожидание образцов":"Лаборатория обесточена");
                 return $"Получено образцов: {receivedSamples} · В очереди: {Samples}\nМесторождений: {Surveys} · {progress}";
             default: return string.Empty;
@@ -455,6 +464,16 @@ internal sealed class ColonyIndustry
             if(pending is Vector3 point && (point-site).sqrMagnitude<144f) return;
         samples.Enqueue(site);
         receivedSamples++;
+    }
+
+    internal static float MiningEfficiency(Vector3 position,IReadOnlyList<Vector3> deposits)
+    {
+        foreach(var deposit in deposits)
+        {
+            float x=position.x-deposit.x,z=position.z-deposit.z;
+            if(x*x+z*z<=18f*18f) return 1f;
+        }
+        return .1f;
     }
 
     public static bool HasOutput(BuildingKind kind) =>
