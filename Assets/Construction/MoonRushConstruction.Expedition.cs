@@ -74,7 +74,7 @@ public sealed partial class MoonRushConstruction
         {
             double spent=System.Math.Max(0,colonyDay-member.Arrival);
             string currentActivity=activity;
-            activity=$"{member.Profile}\nНа Луне {spent:F1} сут. · срок {colonyBalance.expeditionDays:F0} сут."+
+            activity=$"{member.Profile}\nМестоположение: {WorkerLocation(member)}\nНа Луне {spent:F1} сут. · срок {colonyBalance.expeditionDays:F0} сут."+
                 $" · осталось {System.Math.Max(0,colonyBalance.expeditionDays-spent):F1} сут.";
             if(member.Assignment!=null) activity+="\nНазначение: "+member.Assignment;
             activity+="\nТекущее занятие: "+currentActivity;

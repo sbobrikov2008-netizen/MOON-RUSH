@@ -237,6 +237,8 @@ public sealed partial class MoonRushConstruction
         for(int i=0;i<save.modules.Length && i<modules.Length;i++) delivery.RestoreStock(modules[i],save.modules[i]);
         delivery.RestoreRoverStock(save.rovers.Length,save.battery);
         delivery.RestoreFlight(save.draft,false);
+        if(delivery.SeatLimit<=0)
+            delivery.SeatLimit=delivery.Small?colonyBalance.smallSeats:colonyBalance.largeSeats;
         if(delivery.State==LunarDelivery.Stage.Planning)
             foreach(var cargo in delivery.Items)
                 if(cargo.Module.HasValue) cargo.Count=0;

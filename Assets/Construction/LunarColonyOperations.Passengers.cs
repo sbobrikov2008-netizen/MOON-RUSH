@@ -32,7 +32,14 @@ internal sealed partial class LunarColonyOperations
         internal int Visit, FailedPlans;
         internal float Oxygen=SuitOxygenSeconds, RefillAt, AirlockRetryAt;
         internal Vector3 Supply;
-        internal bool Returning, HeadingToAirlock, SupplyAssigned, RestAfterRoute;
+        internal bool Returning, HeadingToAirlock, SupplyAssigned;
+        internal BuildingInstance DestinationRoom;
+        internal BuildingInstance BedRoom;
+        internal int Bed=-1, CommandDesk=-1, ReliefDesk=-1;
+        internal bool Sleeping;
+        internal float LastRest, LastCommand, IndoorProgressAt;
+        internal Vector3 IndoorProgress;
+        internal readonly List<PressureCorridor> IndoorLinks=new();
     }
 
     string ArrivalActivity(Agent agent)
@@ -42,14 +49,15 @@ internal sealed partial class LunarColonyOperations
         if(agent.LeavingBase) return "Выходит на поверхность через шлюз";
         if(agent.IndoorArrival)
         {
-            if(agent.Route.Count>0) return agent.Room!=null && agent.Room.Kind==BuildingKind.Habitat?
+            if(agent.Arrival?.Sleeping==true) return "Отдыхает на кровати";
+            if(agent.Route.Count>0) return agent.Arrival?.DestinationRoom?.Kind==BuildingKind.Habitat?
                 "Направляется к жилому модулю":"Идёт к рабочему месту";
             return agent.HasWork?agent.Room?.Kind switch
             {
                 BuildingKind.CommandPost=>"Работает в центре управления",
                 BuildingKind.ScienceLab or BuildingKind.ResearchModule=>"Исследует образцы",
                 _=>"Обслуживает оборудование"
-            }:"Отдыхает";
+            }:"Осматривает оборудование";
         }
         if(agent.Arrival?.HeadingToAirlock==true) return "Направляется к шлюзу";
         if(agent.Arrival?.Returning==true) return agent.Arrival.RefillAt>0f?
@@ -98,6 +106,7 @@ internal sealed partial class LunarColonyOperations
             Destroy(agent.Model.Root.gameObject);
             arrivedCrew.RemoveAt(i);
         }
+        if(StaffingEnabled) ScheduleCrew(Time.time);
         foreach(var agent in arrivedCrew)
         {
             if(agent.Disembarking) continue;
@@ -247,6 +256,182 @@ internal sealed partial class LunarColonyOperations
         }
     }
 
+    float nextCrewSchedule;
+    BuildingInstance staffedCommand;
+
+    internal static int RestLimit(int living) => living/2;
+    internal static int CommandCoverage(int living) => Mathf.Min(2,living);
+
+    bool ReachableFromSurface(BuildingInstance room)
+    {
+        foreach(var site in buildings)
+            if(HasInteriorLink(site) && site.Kind==BuildingKind.AirlockCapsule &&
+                (site==room || FindWorkRoute(site,room.Kind,room).Count>0)) return true;
+        return false;
+    }
+
+    void ScheduleCrew(float now)
+    {
+        if(now<nextCrewSchedule) return;
+        nextCrewSchedule=now+1.5f;
+        staffedCommand=null;
+        foreach(var site in buildings)
+            if(site!=null && site.Kind==BuildingKind.CommandPost && site.EffectiveWork>0f && ReachableFromSurface(site))
+            {
+                staffedCommand=site;
+                break;
+            }
+
+        int living=0, resting=0;
+        var desks=new Agent[2];
+        foreach(var worker in arrivedCrew)
+        {
+            if(worker.Passenger?.Person?.Lost!=false || worker.Disembarking) continue;
+            living++;
+            var duty=worker.Arrival;
+            if(duty.Bed>=0)
+            {
+                if(duty.BedRoom==null || !buildings.Contains(duty.BedRoom) || duty.Sleeping && now>=worker.Next ||
+                    worker.IndoorArrival && !ReachableFromRoom(worker.Room,duty.BedRoom))
+                    ReleaseBed(worker,now);
+                else resting++;
+            }
+            if(staffedCommand==null || worker.IndoorArrival && !ReachableFromRoom(worker.Room,staffedCommand))
+                duty.ReliefDesk=-1;
+            if(duty.CommandDesk<0) continue;
+            if(staffedCommand==null || worker.IndoorArrival && worker.Room!=staffedCommand &&
+                !ReachableFromRoom(worker.Room,staffedCommand))
+                duty.CommandDesk=-1;
+            else desks[duty.CommandDesk]=worker;
+        }
+
+        int commandSlots=staffedCommand==null?0:CommandCoverage(living);
+        for(int desk=0;desk<commandSlots;desk++)
+        {
+            Agent incumbent=desks[desk];
+            // Keep the worker at a desk until the arriving relief is physically in the room.
+            Agent relief=null;
+            foreach(var worker in arrivedCrew)
+                if(worker.Arrival.ReliefDesk==desk) { relief=worker; break; }
+            if(relief==null && (incumbent==null || now-incumbent.Arrival.LastCommand>=36f))
+                foreach(var worker in arrivedCrew)
+                {
+                    var duty=worker.Arrival;
+                    if(worker.Passenger?.Person?.Lost!=false || worker.Disembarking || duty.CommandDesk>=0 ||
+                        duty.ReliefDesk>=0 || duty.Bed>=0 || duty.Returning ||
+                        worker.IndoorArrival && !ReachableFromRoom(worker.Room,staffedCommand)) continue;
+                    if(relief==null || duty.LastCommand<relief.Arrival.LastCommand) relief=worker;
+                }
+            if(relief==null) continue;
+            if(incumbent!=null && (relief.Room!=staffedCommand || relief.Route.Count>0))
+            {
+                if(relief.Arrival.ReliefDesk<0 && relief.IndoorArrival && relief.Route.Count==0) relief.Next=now;
+                relief.Arrival.ReliefDesk=desk;
+                continue;
+            }
+            if(incumbent!=null)
+            {
+                incumbent.Arrival.CommandDesk=-1;
+                incumbent.Next=now;
+            }
+            relief.Arrival.ReliefDesk=-1;
+            relief.Arrival.CommandDesk=desk;
+            relief.Arrival.LastCommand=now;
+            if(relief.IndoorArrival && relief.Route.Count==0) relief.Next=now;
+        }
+
+        int limit=Mathf.Min(RestLimit(living),living-commandSlots);
+        foreach(var worker in arrivedCrew)
+            if(resting>limit && worker.Arrival.Bed>=0)
+            {
+                ReleaseBed(worker,now);
+                resting--;
+            }
+        while(resting<limit)
+        {
+            Agent candidate=null;
+            BuildingInstance habitat=null;
+            int bed=-1;
+            foreach(var worker in arrivedCrew)
+            {
+                var duty=worker.Arrival;
+                if(worker.Passenger?.Person?.Lost!=false || worker.Disembarking || duty.CommandDesk>=0 ||
+                    duty.Bed>=0 || duty.ReliefDesk>=0 || duty.Returning || now-duty.LastRest<24f ||
+                    candidate!=null && candidate.Arrival.LastRest<=duty.LastRest) continue;
+                foreach(var room in buildings)
+                {
+                    if(room==null || room.Kind!=BuildingKind.Habitat ||
+                        !(worker.IndoorArrival?ReachableFromRoom(worker.Room,room):ReachableFromSurface(room))) continue;
+                    int occupied=0;
+                    foreach(var other in arrivedCrew)
+                        if(other.Arrival.BedRoom==room && other.Arrival.Bed>=0) occupied|=1<<other.Arrival.Bed;
+                    int slot=0;
+                    while(slot<8 && (occupied&(1<<slot))!=0) slot++;
+                    if(slot==8) continue;
+                    candidate=worker;
+                    habitat=room;
+                    bed=slot;
+                    break;
+                }
+            }
+            if(candidate==null) break;
+            candidate.Arrival.BedRoom=habitat;
+            candidate.Arrival.Bed=bed;
+            if(candidate.IndoorArrival && candidate.Route.Count==0) candidate.Next=now;
+            resting++;
+        }
+    }
+
+    bool ReachableFromRoom(BuildingInstance origin, BuildingInstance destination) =>
+        origin!=null && destination!=null && (origin==destination ||
+            FindWorkRoute(origin,destination.Kind,destination).Count>0);
+
+    static Vector3 BedPosition(BuildingInstance room,int bed,float height)
+    {
+        int side=bed<4?-1:1;
+        int row=bed%4<2?-1:1;
+        return Local(room,side*5.69f,height,row*4.11f+(bed%2==0?.19f:1.41f));
+    }
+
+    void ReleaseBed(Agent worker,float now)
+    {
+        var duty=worker.Arrival;
+        if(duty.Sleeping)
+        {
+            worker.Model.Steering.localRotation=Quaternion.identity;
+            worker.Model.Steering.localPosition=Vector3.zero;
+        }
+        duty.Sleeping=false;
+        duty.Bed=-1;
+        duty.BedRoom=null;
+        duty.LastRest=now;
+        worker.Next=now;
+    }
+
+    internal string CrewLocation(ColonyPersonnel.Member member)
+    {
+        foreach(var worker in arrivedCrew)
+        {
+            if(worker.Passenger?.Person!=member) continue;
+            if(worker.Disembarking) return "На борту ракеты";
+            if(!worker.IndoorArrival && !worker.EnteringBase) return "На поверхности Луны";
+            var room=worker.EnteringBase || worker.LeavingBase?worker.Airlock:worker.Room;
+            if(worker.Arrival.DestinationRoom!=null && worker.Route.Count>0)
+                foreach(var link in worker.Arrival.IndoorLinks)
+                    foreach(var section in link.Centerline)
+                        if((section.point-worker.Model.Root.position).sqrMagnitude<4f) return "В герметическом переходе";
+            return room?.Kind switch
+            {
+                BuildingKind.Habitat=>"В жилом комплексе",
+                BuildingKind.CommandPost=>"В командном центре",
+                BuildingKind.ScienceLab or BuildingKind.ResearchModule=>"В исследовательском центре",
+                null=>"В другом сооружении",
+                _=>"В сооружении «"+room.Definition.title+"»"
+            };
+        }
+        return "На поверхности Луны";
+    }
+
     bool TickAssignedCrew(Agent agent)
     {
         var member=agent.Passenger.Person;
@@ -276,64 +461,29 @@ internal sealed partial class LunarColonyOperations
         }
         if(agent.IndoorArrival)
         {
-            if(agent.Room==null) return true;
-            if(agent.Route.Count>0)
-            {
-                Step(agent,.98f,false,false);
-                if(agent.Route.Count==0 && agent.Arrival.RestAfterRoute)
-                {
-                    agent.Arrival.RestAfterRoute=false;
-                    agent.Next=now+14f;
-                    agent.HasWork=false;
-                }
-            }
-            else if(now>=agent.Next)
-            {
-                if(agent.ExteriorDuty && agent.Room.Kind==BuildingKind.AirlockCapsule &&
-                    CrewAirlockAvailable(agent.Room,agent) && TryExitAirlock(agent.Room,lane,out Vector3 inside))
-                {
-                    agent.Airlock=agent.Room;
-                    SetArrivedSuit(agent,lane,true);
-                    agent.Route.Enqueue(inside);
-                    for(int step=0;step<=8;step++) agent.Route.Enqueue(AirlockStep(agent.Airlock,lane,step));
-                    agent.LeavingBase=agent.OnRamp=true;
-                    closeAirlockAt=now+18f;
-                    return true;
-                }
-                agent.Trips++;
-                agent.ExteriorDuty=member.Workplace!=BuildingKind.CommandPost && agent.Trips%5==0;
-                BuildingKind goal=agent.ExteriorDuty?BuildingKind.AirlockCapsule:
-                    agent.Trips%3==0?BuildingKind.Habitat:member.Workplace??BuildingKind.Habitat;
-                var route=FindWorkRoute(agent.Room,goal);
-                if(route.Count>0)
-                {
-                    FollowInteriorRoute(agent,route,lane);
-                    agent.Arrival.RestAfterRoute=agent.Room.Kind==BuildingKind.Habitat;
-                }
-                agent.HasWork=agent.Room.Kind!=BuildingKind.Habitat && agent.Room.EffectiveWork>0;
-                agent.Task=agent.Room.Kind==BuildingKind.Greenhouse?2:1;
-                agent.Next=now+12f;
-            }
-            else Animate(agent,0,false,false);
+            TickIndoorCrew(agent,lane,now);
             return true;
         }
 
         var duty=agent.Arrival;
         if(delivery.State==LunarDelivery.Stage.Unloading || agent.CarryingSample || !duty.HasVisitedTerrain) return false;
-        bool wantsEntry=duty.Returning || member.Workplace==BuildingKind.CommandPost ||
+        bool wantsEntry=duty.Returning || duty.CommandDesk>=0 || duty.ReliefDesk>=0 || duty.Bed>=0 ||
             duty.Visit>0 && duty.Visit%3==0 && !duty.Assigned;
         if(!wantsEntry || now<duty.AirlockRetryAt) return false;
         var airlock=agent.Airlock;
         if(now>=agent.NextAirlockCheck)
         {
             agent.NextAirlockCheck=now+3f;
-            if(!HasInteriorLink(airlock))
+            var requiredRoom=duty.CommandDesk>=0 || duty.ReliefDesk>=0?staffedCommand:duty.BedRoom;
+            if(!HasInteriorLink(airlock) || requiredRoom!=null && !ReachableFromRoom(airlock,requiredRoom))
             {
                 airlock=null;
                 float nearest=float.PositiveInfinity;
                 foreach(var site in buildings)
                     if(site!=null && site.Kind==BuildingKind.AirlockCapsule && HasInteriorLink(site))
                     {
+                        var destination=duty.CommandDesk>=0 || duty.ReliefDesk>=0?staffedCommand:duty.BedRoom;
+                        if(destination!=null && !ReachableFromRoom(site,destination)) continue;
                         float distance=(site.transform.position-agent.Model.Root.position).sqrMagnitude;
                         if(distance>=nearest) continue;
                         airlock=site;
@@ -414,6 +564,114 @@ internal sealed partial class LunarColonyOperations
             }
         }
         return true;
+    }
+
+    void TickIndoorCrew(Agent agent,int lane,float now)
+    {
+        var duty=agent.Arrival;
+        if(duty.Sleeping) return;
+        if(agent.Room==null || !buildings.Contains(agent.Room))
+        {
+            agent.IndoorArrival=false;
+            agent.Route.Clear();
+            SetArrivedSuit(agent,lane,true);
+            return;
+        }
+        if(agent.Route.Count>0)
+        {
+            bool invalid=duty.IndoorLinks.Exists(link=>link==null || !corridors.Contains(link));
+            if(!invalid) Step(agent,1.08f,false,false);
+            if((duty.IndoorProgress-agent.Model.Root.position).sqrMagnitude>.04f)
+            {
+                duty.IndoorProgress=agent.Model.Root.position;
+                duty.IndoorProgressAt=now;
+            }
+            if(invalid || now-duty.IndoorProgressAt>3f)
+            {
+                agent.Route.Clear();
+                duty.DestinationRoom=null;
+                duty.IndoorLinks.Clear();
+                duty.ReliefDesk=-1;
+                if(duty.Bed>=0) ReleaseBed(agent,now);
+                agent.Trips++;
+                agent.Next=now+.25f+lane*.25f;
+                return;
+            }
+            if(agent.Route.Count>0) return;
+            if(duty.DestinationRoom!=null) agent.Room=duty.DestinationRoom;
+            duty.DestinationRoom=null;
+            duty.IndoorLinks.Clear();
+            if(duty.BedRoom==agent.Room && duty.Bed>=0 &&
+                (agent.Model.Root.position-BedPosition(agent.Room,duty.Bed,1.47f)).sqrMagnitude<.1f)
+            {
+                int side=duty.Bed<4?-1:1;
+                agent.Model.Root.rotation=agent.Room.transform.rotation*Quaternion.Euler(0,side*90f,0);
+                agent.Model.Steering.localRotation=Quaternion.Euler(-90f,0,0);
+                agent.Model.Steering.localPosition=new Vector3(0,.71f,1f);
+                duty.Sleeping=true;
+                agent.HasWork=false;
+                agent.Next=now+15f;
+                return;
+            }
+            agent.HasWork=agent.Room.EffectiveWork>0f && agent.Room.Kind!=BuildingKind.Habitat;
+            agent.Next=now+7f;
+        }
+        Animate(agent,0,false,false);
+        if(now<agent.Next || planFrame==Time.frameCount) return;
+        planFrame=Time.frameCount;
+        var destination=duty.CommandDesk>=0 || duty.ReliefDesk>=0?staffedCommand:duty.BedRoom;
+        agent.ExteriorDuty=destination==null && (++agent.Trips%3==0 || agent.Room.Kind==BuildingKind.Habitat);
+        var goal=destination?.Kind??(agent.ExteriorDuty?BuildingKind.AirlockCapsule:
+            agent.Passenger.Person.Workplace??(agent.Trips%2==0?BuildingKind.ScienceLab:BuildingKind.Greenhouse));
+        if(goal==BuildingKind.AirlockCapsule && agent.Room.Kind==goal &&
+            CrewAirlockAvailable(agent.Room,agent) && TryExitAirlock(agent.Room,lane,out Vector3 inside))
+        {
+            agent.Airlock=agent.Room;
+            SetArrivedSuit(agent,lane,true);
+            agent.Route.Enqueue(inside);
+            for(int step=0;step<=8;step++) agent.Route.Enqueue(AirlockStep(agent.Airlock,lane,step));
+            agent.LeavingBase=agent.OnRamp=true;
+            closeAirlockAt=now+18f;
+            return;
+        }
+        var route=FindWorkRoute(agent.Room,goal,destination);
+        if(route.Count>0)
+        {
+            var origin=agent.Room;
+            if(origin.Kind==BuildingKind.CommandPost && agent.Model.Root.position.y-origin.transform.position.y>10f)
+            {
+                agent.Route.Enqueue(Local(origin,0,20.38f,4f));
+                agent.Route.Enqueue(Local(origin,0,.62f,4f));
+            }
+            FollowInteriorRoute(agent,route,lane);
+            duty.DestinationRoom=agent.Room;
+            agent.Room=origin;
+            foreach(var leg in route) duty.IndoorLinks.Add(leg.corridor);
+        }
+        var target=duty.DestinationRoom??agent.Room;
+        if(duty.BedRoom==target && duty.Bed>=0)
+        {
+            var bed=BedPosition(target,duty.Bed,1.47f);
+            agent.Route.Enqueue(Local(target,duty.Bed<4?-3.8f:3.8f,1.47f,
+                target.transform.InverseTransformPoint(bed).z));
+            agent.Route.Enqueue(bed);
+        }
+        else if(target==staffedCommand && duty.CommandDesk>=0 &&
+            agent.Model.Root.position.y-target.transform.position.y<10f)
+        {
+            float liftSide=duty.CommandDesk==0?-1.25f:1.25f;
+            agent.Route.Enqueue(Local(target,liftSide,.62f,4f));
+            agent.Route.Enqueue(Local(target,liftSide,20.38f,4f));
+            agent.Route.Enqueue(Local(target,duty.CommandDesk==0?-2.55f:2.55f,20.38f,8.0f));
+        }
+        if(target==staffedCommand && duty.ReliefDesk>=0 && route.Count>0)
+            agent.Route.Enqueue(Local(target,duty.ReliefDesk==0?-1.5f:1.5f,.62f,4f));
+        agent.HasWork=false;
+        duty.IndoorProgress=agent.Model.Root.position;
+        duty.IndoorProgressAt=now;
+        agent.Next=now+2.5f;
+        if(agent.Route.Count>0) return;
+        agent.HasWork=agent.Room.EffectiveWork>0f && agent.Room.Kind!=BuildingKind.Habitat;
     }
 
     bool CrewAirlockAvailable(BuildingInstance airlock,Agent applicant)
@@ -514,6 +772,7 @@ internal sealed partial class LunarColonyOperations
         agent.Model=models.Person(transform,suitedModel,lane);
         agent.Model.Root.SetPositionAndRotation(previous.position,previous.rotation);
         agent.Sample=null;
+        previous.gameObject.SetActive(false);
         Destroy(previous.gameObject);
     }
 

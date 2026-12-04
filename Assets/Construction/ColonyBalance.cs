@@ -85,6 +85,21 @@ internal sealed class ColonyPersonnel
         new Member("Сэмюэл Райт",43,"Роли, Северная Каролина","North Carolina State University"),
         new Member("Рейчел Стоун",39,"Вест-Лафейетт, Индиана","Purdue University"),
         new Member("Клэр Грант",35,"Ноксвилл, Теннесси","University of Tennessee"),
-        new Member("Нейтан Росс",38,"Беркли, Калифорния","University of California, Berkeley")
+        new Member("Нейтан Росс",38,"Беркли, Калифорния","University of California, Berkeley"),
+        new Member("Изабель Мендес",34,"Сан-Антонио, Техас","University of Texas at San Antonio"),
+        new Member("Мэттью Харт",41,"Бойсе, Айдахо","Boise State University"),
+        new Member("Наоми Бэнкс",33,"Сакраменто, Калифорния","UC Davis"),
+        new Member("Кевин Лин",32,"Сан-Хосе, Калифорния","San José State University"),
+        new Member("Эбигейл Блейк",45,"Портленд, Мэн","University of Maine"),
+        new Member("Маркус Эллис",37,"Детройт, Мичиган","Wayne State University"),
+        new Member("Эйми Накамура",36,"Гонолулу, Гавайи","University of Hawaiʻi at Mānoa"),
+        new Member("Хавьер Ортега",43,"Эль-Пасо, Техас","University of Texas at El Paso"),
+        new Member("Прия Шах",30,"Джерси-Сити, Нью-Джерси","Rutgers University"),
+        new Member("Эрик Ларсен",49,"Фарго, Северная Дакота","North Dakota State University"),
+        new Member("Камила Рохас",39,"Орландо, Флорида","University of Central Florida"),
+        new Member("Джейсон Тран",35,"Сан-Диего, Калифорния","UC San Diego"),
+        new Member("Джордан Прайс",31,"Балтимор, Мэриленд","Johns Hopkins University"),
+        new Member("Колин Флетчер",44,"Рино, Невада","University of Nevada, Reno"),
+        new Member("Алана Рид",33,"Анкоридж, Аляска","University of Alaska Anchorage")
     };
 }

@@ -67,22 +67,39 @@ public sealed partial class MoonRushConstruction
         if(CommandPost()==null)
         {
             ShowMissingCommandAction();
+            Notify(NoticeKind.Warning,"Командный пункт не построен");
             return;
         }
         if(CommandPost().EffectiveWork<=0f)
         {
+            Notify(NoticeKind.Warning,"Командный пункт не работает");
             actionFeedback="<color=#FF7070>Командный пункт не работает</color>";
             actionFeedbackUntil=Time.unscaledTime+4f;
             RefreshBuildingActions();
             return;
         }
         bool lab=site.Kind is BuildingKind.ScienceLab or BuildingKind.ResearchModule;
-        if(!lab && HasResearchLab()) return;
+        if(!lab && HasResearchLab())
+        {
+            Notify(NoticeKind.Warning,"Исследование доступно в исследовательском центре");
+            return;
+        }
+        if(lab && site.EffectiveWork<=0f)
+        {
+            Notify(NoticeKind.Warning,StructureBlock(site)??"Исследовательский центр не готов");
+            return;
+        }
+        if(industry.ResearchRemaining>0f || industry.Samples==0)
+        {
+            Notify(NoticeKind.Warning,industry.ResearchRemaining>0f?"Исследование уже идёт":"Нет образцов для исследования");
+            return;
+        }
         if(industry.BeginResearch(lab && site.EffectiveWork>0f,lab,site.Kind==BuildingKind.LandingPad))
         {
             showNewDeposit=revealMap;
             RefreshBuildingActions();
         }
+        else Notify(NoticeKind.Warning,"Исследование уже идёт или пока недоступно");
     }
 
     void ToggleDeposits()

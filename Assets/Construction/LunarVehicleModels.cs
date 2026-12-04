@@ -210,7 +210,7 @@ internal sealed class LunarVehicleModels
 
     internal (Transform root, Transform exhaust, Light glow, Transform[] legs, Transform cabinHatch) Rocket(Transform parent,bool compact=false)
     {
-        Transform root=Root(parent,compact?"Falcon 9 · экспедиционный корабль":"Лунная ракета вертикальной посадки");
+        Transform root=Root(parent,compact?"Falcon 9 · экспедиционный корабль":"Starship · транспортный корабль");
         root.localScale=compact?new Vector3(1.48f,.58f,1.48f):new Vector3(RocketBeamScale,1,RocketBeamScale);
         Material white=Mat("Rocket ceramic",new Color(.86f,.88f,.88f));
         Material graphite=Mat("Rocket bands",new Color(.072f,.084f,.105f));
@@ -422,7 +422,9 @@ internal sealed class LunarVehicleModels
             vertices.Add(new Vector3(x*topRadius,level+1.02f,z*topRadius));
             var normal=new Vector3(x,(bottomRadius-topRadius)/1.02f,z).normalized;
             normals.Add(normal); normals.Add(normal);
-            uv.Add(new Vector2(t,0)); uv.Add(new Vector2(t,1));
+            // Project the lettering onto the curved panel without compressing its outer characters.
+            float u=.5f+x/(2f*Mathf.Sin(.805f));
+            uv.Add(new Vector2(u,0)); uv.Add(new Vector2(u,1));
             if(i==sections) continue;
             int j=2*i;
             triangles.Add(j); triangles.Add(j+2); triangles.Add(j+1);

@@ -220,7 +220,7 @@ public sealed partial class MoonRushConstruction
                 {
                     var toggle=TravelButton(row,"Выбрать",383,65,112,47,()=>
                     {
-                        delivery.Adjust(item,item.Count==0?1:-1);
+                        AdjustFlightCargo(item,item.Count==0?1:-1);
                         RefreshTravel();
                     });
                     workerSelections.Add((item,toggle,toggle.GetComponentInChildren<TextMeshProUGUI>()));
@@ -228,9 +228,9 @@ public sealed partial class MoonRushConstruction
                 }
                 else
                 {
-                    var less=TravelButton(row,"−",383,65,30,47,()=>{delivery.Adjust(item,-1);RefreshTravel();});
+                    var less=TravelButton(row,"−",383,65,30,47,()=>{AdjustFlightCargo(item,-1);RefreshTravel();});
                     var qtd=TravelLabel(row,"0",420,57,41,30,16,Light);
-                    var more=TravelButton(row,"+",463,65,30,47,()=>{delivery.Adjust(item,1);RefreshTravel();});
+                    var more=TravelButton(row,"+",463,65,30,47,()=>{AdjustFlightCargo(item,1);RefreshTravel();});
                     cargoRows.Add((item,qtd,less,more));
                 }
                 y+=height+8f;
@@ -270,12 +270,8 @@ public sealed partial class MoonRushConstruction
     void AddManifests()
     {
         industry.RequireLunariteResearch=true;
-        for(int i=0;i<personnel.Members.Length;i++)
-        {
-            var member=personnel.Members[i];
-            delivery.Items.Add(new LunarDelivery.Cargo{Name=member.Name,Description=member.Role,Person=member,
-                Kilograms=150,Kind=LunarDelivery.Category.Crew,Image=CrewPortrait(member)});
-        }
+        const int originalRosterSize=46;
+        for(int i=0;i<originalRosterSize;i++) AddWorker(personnel.Members[i]);
         delivery.Items.Add(new LunarDelivery.Cargo{Name="Луноход",Description="Лунный монтаж и разгрузка",
             Robot=true,Kilograms=950,Kind=LunarDelivery.Category.Supplies,Image=FlightPicture("Crate")});
         // Older flight saves store manifest selections by catalog index.
@@ -288,6 +284,15 @@ public sealed partial class MoonRushConstruction
         Add("Продовольствие","Запас продуктов для одного человека на 14 дней.",4,14*colonyBalance.foodPerPerson,"Food",0);
         Add("Кислород","Запас кислорода для одного человека на 14 дней.",20,14*colonyBalance.oxygenPerPerson,"LifeSupport",2);
         Add("Вода","Запас питьевой воды для одного человека на 14 дней.",4,14*colonyBalance.waterPerPerson,"Water",1);
+
+        // Save manifests are indexed by catalog position: new crew follow the existing cargo.
+        for(int i=originalRosterSize;i<personnel.Members.Length;i++) AddWorker(personnel.Members[i]);
+
+        void AddWorker(ColonyPersonnel.Member member)
+        {
+            delivery.Items.Add(new LunarDelivery.Cargo{Name=member.Name,Description=member.Role,Person=member,
+                Kilograms=150,Kind=LunarDelivery.Category.Crew,Image=CrewPortrait(member)});
+        }
 
         void Module(BuildingDefinition item)
         {
@@ -323,7 +328,7 @@ public sealed partial class MoonRushConstruction
         {
             bool lost=row.member.Lost;
             row.root.anchoredPosition=new Vector2(0f,-91f*(lost?nextMemorial++:nextLiving++));
-            row.details.text=RosterStatus(row.member)+(lost?" · Погиб":"");
+            row.details.text=RosterStatus(row.member)+"\n"+WorkerLocation(row.member);
             if(!lost || row.background.color==MemorialBackground) continue;
             row.portrait.material=row.flag.material=MemorialMaterial();
             row.background.color=MemorialBackground;
@@ -441,7 +446,7 @@ public sealed partial class MoonRushConstruction
         if(item.Person!=null)
             payloadDetails.text=lost?
                 $"Погиб\nПричина: {item.Person.DeathCause}\nДата: {item.Person.DeathDate}{(string.IsNullOrEmpty(item.Person.DeathFlight)?"":$"\nРейс: {item.Person.DeathFlight}")}\n\n{item.Person.Profile}":
-                $"{item.Person.Profile}\nСрок экспедиции: {colonyBalance.expeditionDays:F0} суток.";
+                $"{item.Person.Profile}\nМестоположение: {WorkerLocation(item.Person)}\nСрок экспедиции: {colonyBalance.expeditionDays:F0} суток.";
         else if(item.Module is BuildingKind kind && catalogBuildings.TryGetValue(kind,out var definition))
         {
             var rule=CrewRequirement(kind);
@@ -488,6 +493,44 @@ public sealed partial class MoonRushConstruction
         RefreshTravel();
     }
 
+    string WorkerLocation(ColonyPersonnel.Member member)
+    {
+        if(member.Lost) return "Погиб";
+        if(member.Arrival>=0) return operations?.CrewLocation(member)??"На поверхности Луны";
+        if(!member.InFlight) return "На Земле";
+        foreach(var flight in orbitalFlights)
+            if(flight.Mission.CrewManifest.Exists(p=>p.Person==member)) return "В космосе";
+        if(delivery.State==LunarDelivery.Stage.Loading)
+        {
+            var phase=delivery.GroundOperation(out float progress,out _);
+            if(phase==LunarDelivery.GroundPhase.Cargo) return "На Земле";
+            if(phase==LunarDelivery.GroundPhase.Boarding)
+            {
+                int seat=delivery.CrewManifest.FindIndex(passenger=>passenger.Person==member);
+                float elapsed=progress*(2f*(LunarDelivery.CrewBusDrive+LunarDelivery.CrewDoorPause)+
+                    delivery.Passengers*LunarDelivery.CrewLiftTrip);
+                float boardsAt=LunarDelivery.CrewBusDrive+LunarDelivery.CrewDoorPause+
+                    (seat+.88f)*LunarDelivery.CrewLiftTrip;
+                if(seat<0 || elapsed<boardsAt) return "На Земле";
+            }
+        }
+        return "На борту ракеты";
+    }
+
+    void AdjustFlightCargo(LunarDelivery.Cargo item,int delta)
+    {
+        if(rocketSelected && delivery.Adjust(item,delta)) return;
+        string reason=!rocketSelected?"Сначала выберите ракету":
+            delivery.State!=LunarDelivery.Stage.Planning?"Состав рейса уже утверждён":
+            item.Person?.Lost==true?"Сотрудник погиб":
+            item.Person?.Arrival>=0?"Работник уже находится на Луне":
+            item.Person?.InFlight==true?"Работник уже на борту ракеты":
+            delta<0?"Этот груз не выбран":
+            item.Kilograms>delivery.MassLimit-delivery.Mass?"Превышена допустимая масса груза":
+            item.Robot?"В ракете нет двух свободных мест для лунохода":"Все места в ракете заняты";
+        Notify(NoticeKind.Warning,reason);
+    }
+
     void FlightAction()
     {
         if(!rocketSelected || cancelFlightPanel.gameObject.activeSelf || pendingLandingRisk) return;
@@ -500,11 +543,14 @@ public sealed partial class MoonRushConstruction
         {
             if(!delivery.Small && (operations==null || !operations.HasFreeLandingPad))
             {
+                Notify(NoticeKind.Warning,"Нет доступной посадочной площадки");
                 pendingLandingRisk=true;
                 launchRisk.gameObject.SetActive(true);
             }
             else ConfirmLaunch();
         }
+        else if(delivery.State==LunarDelivery.Stage.Planning)
+            Notify(NoticeKind.Warning,"Выберите экипаж или груз");
         RefreshTravel();
     }
 
@@ -807,33 +853,32 @@ public sealed partial class MoonRushConstruction
         largeRocketButton.targetGraphic.color=rocketSelected && !delivery.Small?new Color(.15f,.47f,.5f):HudTile;
         int mass=delivery.Mass, passengers=delivery.Passengers;
         capacityLabel.text=$"Масса груза: {mass:N0} / {delivery.MassLimit:N0} кг"+
-            $"\nВыбрано работников: {passengers} / {delivery.SeatLimit-delivery.Robots*2}"+
+            $"\nВыбрано работников: {passengers} / {delivery.SeatLimit}"+
             $"\nКонтейнеры с припасами: {delivery.SupplyContainers-(delivery.HasFoodAndWater?1:0)}";
         cargoMeter.sizeDelta=new Vector2(506f*mass/delivery.MassLimit,6);
         foreach(var row in cargoRows)
         {
             row.quantity.text=row.item.Count.ToString();
-            row.less.interactable=planning && row.item.Count>0;
-            row.more.interactable=rocketSelected && delivery.CanAdd(row.item) &&
-                (!row.item.Module.HasValue || industry.CanOrder(row.item.Module.Value));
-
+            row.less.interactable=true;
+            row.more.interactable=true;
         }
         foreach(var worker in workerSelections)
         {
-            bool selected=worker.item.Count>0;
-            worker.label.text=selected?"Выбран":"Выбрать";
-            worker.button.gameObject.SetActive(!worker.item.Person.Lost);
-            worker.button.interactable=planning && rocketSelected && !worker.item.Person.Lost &&
-                (selected || delivery.CanAdd(worker.item));
+            var member=worker.item.Person;
+            worker.label.text=member.Available?(worker.item.Count>0?"Выбран":"Выбрать"):WorkerLocation(member);
+            worker.label.enableAutoSizing=true;
+            worker.label.fontSizeMin=10f;
+            worker.button.gameObject.SetActive(member.Available);
+            worker.button.interactable=member.Available;
         }
         RefreshCrewRoster();
         bool ready=delivery.State==LunarDelivery.Stage.Ready && !pendingLandingRisk;
         loadRocketControl.gameObject.SetActive(configuringRocket);
-        loadRocketControl.interactable=configuringRocket && delivery.CanBegin;
+        loadRocketControl.interactable=configuringRocket;
         launchFromPad.gameObject.SetActive(ready && showRocketControls);
         cancelFlightControl.gameObject.SetActive(rocketSelected && delivery.State<=LunarDelivery.Stage.Ready && showRocketControls);
         RefreshPayloadCard();
-        launchControl.interactable=planning?rocketSelected && delivery.CanBegin:ready;
+        launchControl.interactable=planning?rocketSelected:ready;
         launchLabel.text=planning?"Начать загрузку":ready?"Запустить ракету":SpaceportStatus();
     }
 

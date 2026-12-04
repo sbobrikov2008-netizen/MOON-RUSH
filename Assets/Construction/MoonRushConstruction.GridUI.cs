@@ -76,6 +76,7 @@ public sealed partial class MoonRushConstruction
 
     void SyncGridWarnings(ColonyPowerNetwork.Balance balance)
     {
+        var restoredPower=new List<string>();
         newlyShed.Clear(); brokenGrid.Clear(); removedPowerSites.Clear();
         foreach(var item in observedPower)
             if(item.Key==null || !item.Key.isActiveAndEnabled) removedPowerSites.Add(item.Key);
@@ -85,6 +86,8 @@ public sealed partial class MoonRushConstruction
             if(site==null || !site.isActiveAndEnabled || site.Kind is BuildingKind.LandingPad or BuildingKind.UnitedStatesFlag) continue;
             bool wasWorking=observedPower.TryGetValue(site,out var old) && old==BuildingPowerStatus.Powered;
             var state=site.PowerStatus;
+            if(state==BuildingPowerStatus.Powered && observedPower.ContainsKey(site) && old!=state)
+                restoredPower.Add(site.Definition.title);
             observedPower[site]=state;
             if(!wasWorking || state==BuildingPowerStatus.Powered) continue;
             if(state==BuildingPowerStatus.Unpowered) newlyShed.Add(site.Definition.title);
@@ -96,6 +99,8 @@ public sealed partial class MoonRushConstruction
         if(brokenGrid.Count>0) clauses.Add("Разрыв электросети. Отключены: "+FormatSites(brokenGrid));
 
         if(clauses.Count>0) Notify(NoticeKind.Emergency,string.Join("\n",clauses));
+        if(restoredPower.Count>0)
+            Notify(NoticeKind.Positive,"Электроснабжение восстановлено: "+FormatSites(restoredPower));
     }
 
     static string FormatSites(List<string> names)
@@ -112,7 +117,7 @@ public sealed partial class MoonRushConstruction
     void Notify(NoticeKind kind,string message)
     {
         ArchiveNotice(kind,message);
-        if(kind is NoticeKind.Emergency or NoticeKind.Warning) emergencyNotices.Enqueue((kind,message));
+        if(kind is NoticeKind.Emergency or NoticeKind.Warning or NoticeKind.Positive) emergencyNotices.Enqueue((kind,message));
     }
 
     void TickHud()
@@ -142,8 +147,8 @@ public sealed partial class MoonRushConstruction
                 float height=row.Text.GetPreferredValues(row.Text.text,textWidth,float.PositiveInfinity).y;
                 row.Rect.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical,Mathf.Max(60f,Mathf.Ceil(height)+28f));
                 row.Started=time;
-                row.Icon.text="!";
-                row.Icon.color=row.AccentBar.color=kind==NoticeKind.Emergency?NoticeRed:NoticeYellow;
+                row.Icon.text=kind==NoticeKind.Positive?"+":"!";
+                row.Icon.color=row.AccentBar.color=kind==NoticeKind.Emergency?NoticeRed:kind==NoticeKind.Positive?new Color32(128,235,177,255):NoticeYellow;
                 row.Rect.gameObject.SetActive(true);
             }
         }

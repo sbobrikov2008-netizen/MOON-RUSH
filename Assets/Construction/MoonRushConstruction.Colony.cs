@@ -264,6 +264,7 @@ public sealed partial class MoonRushConstruction
                 case BuildingKind.OxygenStation: dailyOutput[2]+=effective*colonyBalance.oxygenCapacity*colonyBalance.oxygenPerPerson; break;
             }
         }
+        SyncServiceRecovery();
         dailyDemand[0]=population*colonyBalance.foodPerPerson;
         dailyDemand[1]=population*colonyBalance.waterPerPerson;
         dailyDemand[2]=population*colonyBalance.oxygenPerPerson;
@@ -334,14 +335,18 @@ public sealed partial class MoonRushConstruction
         if(requestedDays>0)
             for(int i=0;i<3;i++) AllocateSupplies(i,DailyRation(i));
         int escalation=0;
+        var replenished=new List<string>();
         for(int i=0;i<3;i++)
         {
             double deficit=dailyDemand[i]-dailyOutput[i];
             reserveDays[i]=deficit>.001?TotalReserve(i)/deficit:double.PositiveInfinity;
             int next=ReserveAlertLevel(reserveDays[i],reserveAlertLevels[i]);
             if(next>reserveAlertLevels[i]) escalation=Math.Max(escalation,next);
+            if(next==0 && reserveAlertLevels[i]>0) replenished.Add(resourceNames[i]);
             reserveAlertLevels[i]=next;
         }
+        if(replenished.Count>0)
+            Notify(NoticeKind.Positive,"Служба снабжения\nЗапасы пополнены: "+string.Join(", ",replenished));
         if(escalation>0)
         {
             var alert=new System.Text.StringBuilder("Служба снабжения\n");
@@ -477,10 +482,39 @@ public sealed partial class MoonRushConstruction
         if(BuildingMissingCommand(site)) return "Необходим командный пункт";
         if(site.CommandUnavailable) return "Командный пункт не работает";
         if(site.MissingLaboratory) return "Необходима работающая научная лаборатория";
-        if(!site.HasPower) return "Недостаточно электроэнергии или нет подключения к сети";
+        if(!site.HasPower) return site.PowerStatus==BuildingPowerStatus.Disconnected?
+            "Сооружение не подключено к сети":"Недостаточно электроэнергии";
         if(site.DispatcherMissing) return "Нет работников для координации";
         if(site.AssignedWorkers<site.RequiredWorkers) return "Недостаточно сотрудников";
         return industry.ProductionBlock(site);
+    }
+
+    readonly HashSet<BuildingInstance> stoppedServices=new();
+    int previouslyReadyRovers;
+    readonly List<string> restoredServices=new();
+
+    void SyncServiceRecovery()
+    {
+        stoppedServices.RemoveWhere(site=>site==null || !placed.Contains(site));
+        restoredServices.Clear();
+        foreach(var site in placed)
+        {
+            if(site==null || site.Kind is not (BuildingKind.OxygenStation or BuildingKind.CargoHangar or
+                BuildingKind.ScienceLab or BuildingKind.ResearchModule)) continue;
+            bool working=site.Kind==BuildingKind.CargoHangar?site.HasPower:site.EffectiveWork>0f;
+            if(!working) stoppedServices.Add(site);
+            else if(stoppedServices.Remove(site)) restoredServices.Add(site.Kind switch
+            {
+                BuildingKind.OxygenStation=>"Кислородная станция возобновила работу",
+                BuildingKind.CargoHangar=>"Ангар подключён к сети",
+                _=>"Исследовательский центр готов к работе"
+            });
+        }
+        int ready=operations?.ReadyRovers??0;
+        if(ready>previouslyReadyRovers)
+            restoredServices.Add(ready==1?"Луноход готов к выполнению заданий":$"Луноходы готовы к работе: {ready}");
+        previouslyReadyRovers=ready;
+        if(restoredServices.Count>0) Notify(NoticeKind.Positive,FormatSites(restoredServices));
     }
 
     void UpdateColonyGuidance()

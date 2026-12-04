@@ -1186,7 +1186,11 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
     void Select(BuildingDefinition definition)
     {
         if(!RequireConstructionCrew()) return;
-        if (!Available(definition)) return;
+        if (!Available(definition))
+        {
+            Notify(NoticeKind.Warning,"Достигнут лимит сооружений этого типа");
+            return;
+        }
         Cancel();
         CloseInspection();
         selection = definition;
@@ -1341,7 +1345,7 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
         foreach (var entry in selectionButtons)
         {
             bool available=Available(entry.Key);
-            entry.Value.button.interactable=!HasLivingConstructionCrew() || available;
+            entry.Value.button.interactable=true;
             entry.Value.status.text=available?"Доступно":"Установлено";
         }
     }

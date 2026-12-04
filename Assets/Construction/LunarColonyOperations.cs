@@ -58,6 +58,16 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
     (Transform root, Transform exhaust, Light glow, Transform[] legs, Transform cabinHatch) rocket;
     internal int RoverLimit=2;
     internal int ActiveRovers { get; private set; }
+    internal int ReadyRovers
+    {
+        get
+        {
+            int count=0;
+            for(int i=0;i<deliveredRovers;i++)
+                if(rovers[i].RoverWorking && !rovers[i].NeedsFirstDock) count++;
+            return count;
+        }
+    }
     readonly List<(Transform root,string manifest,bool small,BuildingInstance pad)> parkedExpeditions=new List<(Transform,string,bool,BuildingInstance)>();
     (Transform root, Transform exhaust, Light glow, Transform[] legs, Transform cabinHatch) transportRocket;
     internal const float FieldFootprint=12f;
@@ -116,7 +126,8 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
             home=habitat;
             knownCorridors.Clear();
             knownCorridors.AddRange(corridors);
-            for(int i=0;i<people.Length;i++) ResetCrew(i);
+            if(!StaffingEnabled)
+                for(int i=0;i<people.Length;i++) ResetCrew(i);
         }
         if (home!=null)
             for(int i=0;i<(StaffingEnabled?0:people.Length);i++) TickCrew(i);
@@ -280,7 +291,8 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
             for(int i=0;i<line.Count;i++)
             {
                 int j=leg.forward?i:line.Count-i-1;
-                agent.Route.Enqueue(CorridorLane(line[j],index));
+                int lane=agent.Passenger?.Person!=null?(leg.forward?2:0):index;
+                agent.Route.Enqueue(CorridorLane(line[j],lane));
             }
             AddInterior(agent,target,end,false,index);
             agent.Room=target;
@@ -317,10 +329,10 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
         return false;
     }
 
-    List<(PressureCorridor corridor,bool forward)> FindWorkRoute(BuildingInstance start,BuildingKind goal)
+    List<(PressureCorridor corridor,bool forward)> FindWorkRoute(BuildingInstance start,BuildingKind goal,BuildingInstance destination=null)
     {
         var result=new List<(PressureCorridor corridor,bool forward)>();
-        if(start.Kind==goal) return result;
+        if(start==null || start.Kind==goal && (destination==null || start==destination)) return result;
         var seen=new HashSet<BuildingInstance>{start};
         var links=new Dictionary<BuildingInstance,(BuildingInstance previous,PressureCorridor corridor,bool forward)>();
         var queue=new Queue<BuildingInstance>();
@@ -328,7 +340,7 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
         while(queue.Count>0)
         {
             BuildingInstance room=queue.Dequeue();
-            if(room.Kind==goal && ((goal!=BuildingKind.ScienceLab && goal!=BuildingKind.Greenhouse) || room.HasPower))
+            if(room.Kind==goal && (destination==null || room==destination) && ((goal!=BuildingKind.ScienceLab && goal!=BuildingKind.Greenhouse) || room.HasPower))
             {
                 while(room!=start)
                 {
@@ -341,6 +353,7 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
             }
             foreach(PressureCorridor corridor in corridors)
             {
+                if(corridor==null || !PressureNetwork.IsConnected(corridor)) continue;
                 bool forward=corridor.First==room;
                 if(!forward && corridor.Second!=room) continue;
                 BuildingInstance other=forward?corridor.Second:corridor.First;
@@ -483,6 +496,7 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
                         return;
                     }
                     agent.Docking=false;
+                    agent.NeedsFirstDock=false;
                     agent.RoverParked=true;
                     agent.DockedAfterTrip=agent.Trips;
                     agent.DockApproachRetries=0;
@@ -582,7 +596,6 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
             }
             agent.HasDestination=false;
             agent.Docking=true;
-            agent.NeedsFirstDock=false;
             BuildRampRoute(agent,agent.Hangar,true);
             return;
         }

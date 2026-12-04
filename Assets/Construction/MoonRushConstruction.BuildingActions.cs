@@ -94,6 +94,7 @@ public sealed partial class MoonRushConstruction
         if(BuildingMissingCommand(site) && site.Kind!=BuildingKind.WaterStation)
         {
             ShowMissingCommandAction();
+            Notify(NoticeKind.Warning,"Командный пункт не построен");
             return;
         }
         switch(site.Kind)
@@ -107,7 +108,9 @@ public sealed partial class MoonRushConstruction
             case BuildingKind.CargoHangar:
                 if(site.EffectiveWork<=0)
                 {
-                    actionFeedback="<color=#FF7070>"+StructureBlock(site)+"</color>";
+                    string reason=StructureBlock(site)??"Ангар не готов к работе";
+                    Notify(NoticeKind.Warning,reason);
+                    actionFeedback="<color=#FF7070>"+reason+"</color>";
                     actionFeedbackUntil=Time.unscaledTime+4f;
                     break;
                 }
@@ -151,12 +154,7 @@ public sealed partial class MoonRushConstruction
         primaryAction.gameObject.SetActive(action!=null);
         primaryActionText.text=action ?? "";
         bool missingCommand=BuildingMissingCommand(site);
-        primaryAction.interactable=site.Kind switch
-        {
-            BuildingKind.ScienceLab or BuildingKind.ResearchModule=>!busy && (missingCommand || site.EffectiveWork>0f && industry.Samples>0),
-            BuildingKind.LandingPad=>!busy && (missingCommand || industry.Samples>0),
-            _=>true
-        };
+        primaryAction.interactable=true;
         primaryActionText.color=primaryAction.interactable?Light:Muted;
         mapAction.gameObject.SetActive(lab);
         mapAction.interactable=lab;
@@ -170,8 +168,8 @@ public sealed partial class MoonRushConstruction
             lab && industry.TestingLunarite && site.EffectiveWork>0f?
                 $"Эксперимент с лунитом · завершено {industry.LunariteExperiments}" :
             lab && !site.HasPower?"Новые исследования требуют питания. Открытые месторождения доступны." :
-            action!=null && !primaryAction.interactable && busy?"Анализ образцов уже выполняется." :
-            action!=null && !primaryAction.interactable && industry.Samples==0?"Ожидается доставка образца астронавтом или луноходом." :
+            action!=null && busy?"Анализ образцов уже выполняется." :
+            (lab || site.Kind==BuildingKind.LandingPad) && industry.Samples==0?"Ожидается доставка образца астронавтом или луноходом." :
             lab && showNewDeposit && busy?"Обнаруженное месторождение будет показано после завершения анализа." :
             site.Kind==BuildingKind.CargoHangar?"На склад поступают материалы со станций без подключённого конвейера.":
             lab?$"Экспериментов с лунитом: {industry.LunariteExperiments}" : site.Definition.title;

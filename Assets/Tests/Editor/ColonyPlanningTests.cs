@@ -16,18 +16,32 @@ public sealed class ColonyPlanningTests
         var instance=Activator.CreateInstance(roster,true);
         var members=(IEnumerable)roster.GetField("Members",Instance).GetValue(instance);
         var names=new HashSet<string>();
-        var counts=new int[3];
+
         foreach(var member in members)
         {
             Type type=member.GetType();
             Assert.That(names.Add((string)type.GetField("Name",Instance).GetValue(member)),Is.True);
-            counts[Convert.ToInt32(type.GetField("Profession",Instance).GetValue(member))]++;
+            Assert.That(type.GetProperty("Role",Instance).GetValue(member),Is.EqualTo("Работник станции"));
+            Assert.That(type.GetProperty("Available",Instance).GetValue(member),Is.True);
             Assert.That(type.GetField("Home",Instance).GetValue(member),Is.Not.Empty);
             Assert.That(type.GetField("University",Instance).GetValue(member),Is.Not.Empty);
         }
-        Assert.That(counts[0],Is.GreaterThanOrEqualTo(6));
-        Assert.That(counts[1],Is.GreaterThanOrEqualTo(18));
-        Assert.That(counts[2],Is.GreaterThanOrEqualTo(10));
+        Assert.That(names.Count,Is.EqualTo(61));
+        for(int i=0;i<names.Count;i++)
+            Assert.That(UnityEngine.Resources.Load<UnityEngine.Texture2D>("Flight/Portrait"+i),Is.Not.Null);
+    }
+
+    [TestCase(2,1)]
+    [TestCase(4,2)]
+    [TestCase(6,3)]
+    [TestCase(10,5)]
+    [TestCase(20,10)]
+    public void RestLimitAndCommandCoverage(int workers,int restLimit)
+    {
+        const BindingFlags policy=BindingFlags.Static|BindingFlags.NonPublic;
+        var operations=Game.GetType("LunarColonyOperations",true);
+        Assert.That(operations.GetMethod("RestLimit",policy).Invoke(null,new object[]{workers}),Is.EqualTo(restLimit));
+        Assert.That(operations.GetMethod("CommandCoverage",policy).Invoke(null,new object[]{workers}),Is.EqualTo(2));
     }
 
     [TestCase("CommandPost",1)]
