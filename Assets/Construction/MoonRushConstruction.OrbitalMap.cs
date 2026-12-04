@@ -152,14 +152,16 @@ public sealed partial class MoonRushConstruction
         if(moonSurface!=null) moonSurface.SetFloat("_Spin",Mathf.Repeat(time*LunarOrbitSpeed/(2f*Mathf.PI),1f));
         bool active=ShowsTransfer(delivery.State) && rendezvousFlight==delivery.Number;
         tracker.gameObject.SetActive(active);
-        routeLayer.gameObject.SetActive(active);
-        if(active && lastRouteMoon!=arrivalMoon)
+        var selected=orbitalFlights.Find(flight=>flight.Mission==viewedFlight);
+        Vector2 routeMoon=selected!=null?selected.Rendezvous:arrivalMoon;
+        routeLayer.gameObject.SetActive(active || selected!=null);
+        if((active || selected!=null) && lastRouteMoon!=routeMoon)
         {
-            lastRouteMoon=arrivalMoon;
+            lastRouteMoon=routeMoon;
             for(int i=0;i<routeSegments.Length;i++)
             {
-                Vector2 start=TransferPoint(i/(float)TransferSegments,arrivalMoon);
-                Vector2 end=TransferPoint((i+1f)/TransferSegments,arrivalMoon);
+                Vector2 start=TransferPoint(i/(float)TransferSegments,routeMoon);
+                Vector2 end=TransferPoint((i+1f)/TransferSegments,routeMoon);
                 Vector2 delta=end-start;
                 var rect=routeSegments[i];
                 rect.anchoredPosition=(start+end)*.5f;
@@ -177,10 +179,14 @@ public sealed partial class MoonRushConstruction
             Vector2 axis=TransferPoint(Mathf.Min(1,progress+.01f),arrivalMoon)-
                 TransferPoint(Mathf.Max(0,progress-.01f),arrivalMoon);
             tracker.localRotation=Quaternion.Euler(0,0,Mathf.Atan2(axis.y,axis.x)*Mathf.Rad2Deg-90);
+        }
+        if(active || selected!=null)
+        {
+            float travelled=selected!=null?selected.Mission.Progress:progress;
             for(int i=0;i<routeInk.Length;i++)
             {
-                Color tone=(i+.5f)/TransferSegments<=progress?PastTransfer:Accent;
-                bool flown=(i+.5f)/TransferSegments<=progress;
+                Color tone=(i+.5f)/TransferSegments<=travelled?PastTransfer:Accent;
+                bool flown=(i+.5f)/TransferSegments<=travelled;
                 routeInk[i].enabled=flown || i%4<2;
                 if(routeInk[i].color!=tone) routeInk[i].color=tone;
             }

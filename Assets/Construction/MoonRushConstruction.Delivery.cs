@@ -90,7 +90,6 @@ public sealed partial class MoonRushConstruction
             AllocateSupplies(resource,DailyRation(resource));
         };
         delivery.Journey=Mathf.Max(1f,transitSeconds);
-        LoadCrewMemorials();
         AddManifests();
         delivery.StockChanged+=RefreshButtons;
         delivery.CargoDelivered+=flight=>Notify(NoticeKind.Positive,flight.DeliverySummary());
@@ -282,7 +281,7 @@ public sealed partial class MoonRushConstruction
             Robot=true,Kilograms=950,Kind=LunarDelivery.Category.Supplies,Image=FlightPicture("Crate")});
         var definitions=catalogBuildings;
         foreach(var kind in ColonyCatalog)
-            if(kind!=BuildingKind.PressureCorridor && definitions.TryGetValue(kind,out var item)) Module(item);
+            if(RequiresDelivery(kind) && definitions.TryGetValue(kind,out var item)) Module(item);
         foreach(var kind in new[]{BuildingKind.ScienceLab,BuildingKind.MaterialsStation,BuildingKind.Refinery,BuildingKind.FuelWorks,BuildingKind.FuelStorage})
             if(definitions.TryGetValue(kind,out var item)) Module(item);
         Add("Продовольствие","Запас продуктов для одного человека на 14 дней.",4,14*colonyBalance.foodPerPerson,"Food",0);
@@ -305,28 +304,7 @@ public sealed partial class MoonRushConstruction
     Material memorialMaterial;
     static readonly Color MemorialBackground=new Color32(46,47,50,255);
 
-    static string MemorialKey(ColonyPersonnel.Member member)=>"moon-rush.crew-memorial."+member.Name;
-
-    void LoadCrewMemorials()
-    {
-        foreach(var member in personnel.Members)
-        {
-            string[] record=PlayerPrefs.GetString(MemorialKey(member),"").Split(new[]{'|'},3);
-            if(record.Length!=3) continue;
-            member.DeathDate=record[0];
-            member.DeathFlight=record[1];
-            member.DeathCause=record[2];
-            member.Lost=true;
-        }
-    }
-
-    void SaveCrewMemorials()
-    {
-        foreach(var member in personnel.Members)
-            if(member.Lost && !string.IsNullOrEmpty(member.DeathDate))
-                PlayerPrefs.SetString(MemorialKey(member),member.DeathDate+"|"+member.DeathFlight+"|"+member.DeathCause);
-        PlayerPrefs.Save();
-    }
+    void SaveCrewMemorials() => SaveWorld();
 
     Material MemorialMaterial()
     {
@@ -619,8 +597,8 @@ public sealed partial class MoonRushConstruction
     void RefreshDossierPortraits()
     {
         var selected=new List<ColonyPersonnel.Member>();
-        if(rocketSelected)
-            foreach(var item in delivery.Items)
+        if(rocketSelected || viewedFlight!=null)
+            foreach(var item in (viewedFlight??delivery).Items)
                 if(item.Count>0 && item.Person!=null) selected.Add(item.Person);
         string key=string.Join("|",selected.ConvertAll(member=>member.Name+(member.Lost?"!":"")));
         if(key==dossierCrewKey) return;
@@ -647,6 +625,7 @@ public sealed partial class MoonRushConstruction
 
     void ShowManifest()
     {
+        viewedFlight=null;
         manifestPanel.gameObject.SetActive(true);
         RefreshTravel();
     }
@@ -667,9 +646,60 @@ public sealed partial class MoonRushConstruction
         cargoScroll.verticalNormalizedPosition=1f;
     }
 
+    sealed class OrbitalFlight
+    {
+        internal LunarDelivery Mission;
+        internal Vector2 Rendezvous;
+        internal RectTransform Marker;
+    }
+
+    readonly List<OrbitalFlight> orbitalFlights=new();
+    LunarDelivery viewedFlight;
+
+    void TrackOrbitalFlight(LunarDelivery mission,Vector2 rendezvous)
+    {
+        var flight=new OrbitalFlight{Mission=mission,Rendezvous=rendezvous};
+        flight.Marker=Rect($"Рейс {mission.Flight}",orbitalWorld,Vector2.zero,Middle,Vector2.zero,new Vector2(45f,45f));
+        MakeButton(flight.Marker,Color.clear,()=>
+        {
+            viewedFlight=mission;
+            manifestPanel.gameObject.SetActive(true);
+            RefreshTravel();
+        });
+        Thumbnail(Stretch("Transport icon",flight.Marker,8,4,8,4),mission.Small?expeditionIcon:transportIcon);
+        Centered(Rect("Flight number",flight.Marker,TopLeft,TopLeft,new Vector2(-14f,5f),new Vector2(73f,19f)),
+            mission.Flight,12,Light);
+        orbitalFlights.Add(flight);
+    }
+
     void TickTravel()
     {
         delivery.Tick(Time.deltaTime);
+        if(delivery.State==LunarDelivery.Stage.Transit)
+        {
+            var mission=delivery.DetachTransitMission();
+            TrackOrbitalFlight(mission,MoonPosition(Time.time+mission.Journey-mission.Elapsed));
+            rocketSelected=false;
+        }
+        int holding=0;
+        foreach(var flight in orbitalFlights)
+        {
+            flight.Mission.ColonyDay=colonyDay;
+            flight.Mission.Tick(Time.deltaTime);
+            Vector2 location=TransferPoint(flight.Mission.Progress,flight.Rendezvous);
+            if(flight.Mission.State==LunarDelivery.Stage.Holding) location+=new Vector2(0f,22f*holding++);
+            flight.Marker.anchoredPosition=location;
+        }
+        if(operations!=null)
+            for(int i=0;i<orbitalFlights.Count;i++)
+            {
+                var flight=orbitalFlights[i];
+                if(!operations.TryAcceptArrival(flight.Mission)) continue;
+                flight.Marker.gameObject.SetActive(false);
+                Destroy(flight.Marker.gameObject);
+                orbitalFlights.RemoveAt(i);
+                break;
+            }
         if(delivery.State==LunarDelivery.Stage.Planning && selectedForFlight!=delivery.Number)
         {
             rocketSelected=false;
@@ -760,7 +790,7 @@ public sealed partial class MoonRushConstruction
         bool planning=delivery.State==LunarDelivery.Stage.Planning;
         if(manifestPanel.gameObject.activeSelf)
         {
-            manifest.text=planning && !rocketSelected?"Ракета не выбрана":
+            manifest.text=viewedFlight!=null?viewedFlight.Manifest():planning && !rocketSelected?"Ракета не выбрана":
                 delivery.Manifest()+"\n\n"+(travelScreen==2?SpaceportStatus():DeliveryStatus());
             RefreshDossierPortraits();
         }

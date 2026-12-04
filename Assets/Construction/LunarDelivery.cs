@@ -13,7 +13,11 @@ internal sealed class LunarDelivery
     internal bool CountdownHeld => State==Stage.Countdown && Elapsed>=EvacuationHold &&
         GroundClock<GroundShelterTime;
     internal enum Stage { Planning, Loading, Ready, Countdown, Launch, Transit, Holding, Landing, Unloading, Departure, Crashing }
-    internal const float CargoCycleSeconds=16f;
+    internal const float CargoCycleSeconds=16f, CargoOverlapStride=8.5f;
+    internal float CargoLoadingTime=>Containers==0?0f:CargoStart(Containers-1)+CargoCycleSeconds;
+    internal const int GroundTruckBatchSize=3;
+    static float CargoStart(int index) => index*CargoOverlapStride+
+        (index/GroundTruckBatchSize)*(CargoCycleSeconds-CargoOverlapStride);
     internal enum GroundPhase { Cargo, Boarding, Connect, Fuel, Checks, Evacuate, Complete }
     const float ConnectSeconds=2f, FuelSeconds=5f, CheckSeconds=2.5f;
     internal const float EvacuateSeconds=4f;
@@ -89,7 +93,7 @@ internal sealed class LunarDelivery
                 int seat=CrewManifest.Count;
                 string name=GivenNames[(Number*3+seat)%GivenNames.Length]+" "+
                     FamilyNames[(Number+seat*3)%FamilyNames.Length];
-                if(item.Person!=null) item.Person.InFlight=true;
+                if(item.Person!=null && !item.Person.Lost) item.Person.InFlight=true;
                 CrewManifest.Add(new Passenger(item.Person?.Name??name,item.Person?.Role??"Работник станции",Flight,seat+1){Person=item.Person});
             }
         }
@@ -185,10 +189,10 @@ internal sealed class LunarDelivery
 
     internal const float CrewBusDrive=5f, CrewLiftTrip=6f, CrewDoorPause=.55f;
     float BoardingTime => Passengers==0?0f:2f*(CrewBusDrive+CrewDoorPause)+Passengers*CrewLiftTrip;
-    float FuelStarts => Containers*CargoCycleSeconds+BoardingTime+ConnectSeconds;
+    float FuelStarts => CargoLoadingTime+BoardingTime+ConnectSeconds;
     internal float FuelFraction => State==Stage.Planning?0f:
         State==Stage.Loading?Math.Max(0f,Math.Min(1f,(Elapsed-FuelStarts)/FuelSeconds)):1f;
-    internal float LoadingTime => Containers*CargoCycleSeconds+BoardingTime+
+    internal float LoadingTime => CargoLoadingTime+BoardingTime+
         ConnectSeconds+FuelSeconds+CheckSeconds+EvacuateSeconds;
 
     internal GroundPhase GroundOperation(out float progress,out int container)
@@ -197,11 +201,12 @@ internal sealed class LunarDelivery
         container=-1;
         if(State!=Stage.Loading) return GroundPhase.Complete;
         float clock=Elapsed;
-        float cargoTime=Containers*CargoCycleSeconds;
+        float cargoTime=CargoLoadingTime;
         if(clock<cargoTime)
         {
-            container=(int)(clock/CargoCycleSeconds);
-            progress=clock/CargoCycleSeconds-container;
+            container=0;
+            while(container+1<Containers && clock>=CargoStart(container)+CargoCycleSeconds) container++;
+            progress=(clock-CargoStart(container))/CargoCycleSeconds;
             return GroundPhase.Cargo;
         }
         clock-=cargoTime;
@@ -344,20 +349,27 @@ internal sealed class LunarDelivery
         Enter(Stage.Unloading);
     }
     // Earth keeps the roster objects bound to its UI. The landed flight owns its frozen manifest.
+    internal LunarDelivery DetachTransitMission()
+    {
+        if(State!=Stage.Transit) return null;
+        return DetachLandedMission();
+    }
+
     internal LunarDelivery DetachLandedMission()
     {
-        if(State!=Stage.Unloading) return null;
+        if(State is not (Stage.Unloading or Stage.Transit)) return null;
         var landed=new LunarDelivery
         {
-            State=State, Number=Number, Small=Small, Elapsed=Elapsed, HasTouchedDown=true,
+            State=State, Number=Number, Small=Small, Elapsed=Elapsed, HasTouchedDown=HasTouchedDown, Journey=Journey,
             stock=stock, RoverBatteryKwh=RoverBatteryKwh, ColonyDay=ColonyDay,
+            SupplySecondsPerDay=SupplySecondsPerDay,Ration=Ration,FlightCasualty=FlightCasualty,
             CargoUnloaded=CargoUnloaded, CargoDelivered=CargoDelivered, StockChanged=StockChanged
         };
         foreach(var item in Items)
             if(item.Count>0) landed.Items.Add(new Cargo
             {
                 Name=item.Name, Kilograms=item.Kilograms, Kind=item.Kind, Count=item.Count,
-                Person=item.Person, Robot=item.Robot, Module=item.Module
+                Person=item.Person, Robot=item.Robot, Module=item.Module, Supply=item.Supply, ResourceQuantity=item.ResourceQuantity, Image=item.Image
             });
         landed.manifest.AddRange(manifest);
         landed.CrewManifest.AddRange(CrewManifest);
@@ -404,7 +416,9 @@ internal sealed class LunarDelivery
 
     internal CrashReport RecordCollisionLosses(Predicate<Passenger> stillAboard=null) => RecordLosses(true,stillAboard);
 
-    CrashReport RecordLosses(bool collision,Predicate<Passenger> stillAboard)
+    internal CrashReport RecordPadImpactLosses() => RecordLosses(true,null,"Разрушение посадочной площадки во время финального спуска");
+
+    CrashReport RecordLosses(bool collision,Predicate<Passenger> stillAboard,string cause=null)
     {
         if(!collision && State!=Stage.Crashing) return null;
         var modules=new Dictionary<string,int>();
@@ -434,8 +448,8 @@ internal sealed class LunarDelivery
         foreach(var passenger in CrewManifest)
             if(passenger.Person!=null && IsNewCasualty(passenger))
             {
-                passenger.Person.RecordDeath(collision?"Столкновение на посадочной площадке":
-                    "Крушение при посадке без свободной площадки",Flight);
+                passenger.Person.RecordDeath(cause??(collision?"Столкновение на посадочной площадке":
+                    "Крушение при посадке без свободной площадки"),Flight);
                 passenger.Person.DeathDate=$"Сутки {(int)Math.Floor(ColonyDay)+1}";
             }
         var report=new CrashReport(Flight,lossesText.ToString());
@@ -498,6 +512,76 @@ internal sealed class LunarDelivery
             if(group.Count==0) text.Append(" нет");
             foreach(var entry in group) text.Append($"\n• {entry.Key} × {entry.Value}");
         }
+    }
+
+    [Serializable]
+    internal sealed class FlightSave
+    {
+        public int number, stage, seats, modules, mass;
+        public float elapsed, journey, ground, recovery;
+        public bool small;
+        public int[] counts;
+        public double[] remaining;
+    }
+
+    internal FlightSave CaptureFlight(List<Cargo> catalog)
+    {
+        var save=new FlightSave
+        {
+            number=Number,stage=(int)State,seats=SeatLimit,modules=ModuleLimit,mass=MassLimit,
+            elapsed=Elapsed,journey=Journey,ground=GroundClock,recovery=GroundRecoveryClock,small=Small,
+            counts=new int[catalog.Count],remaining=new double[manifest.Count]
+        };
+        foreach(var item in Items)
+        {
+            int index=catalog.FindIndex(candidate=>item.Person!=null?candidate.Person==item.Person:
+                candidate.Person==null && candidate.Name==item.Name);
+            if(index>=0) save.counts[index]=item.Count;
+        }
+        for(int i=0;i<manifest.Count;i++) save.remaining[i]=manifest[i].ResourceQuantity;
+        return save;
+    }
+
+    internal LunarDelivery RestoreFlight(FlightSave save,bool detached)
+    {
+        var flight=detached?new LunarDelivery():this;
+        if(detached)
+        {
+            flight.stock=stock;
+            flight.RoverBatteryKwh=RoverBatteryKwh;
+            flight.CargoUnloaded=CargoUnloaded;
+            flight.CargoDelivered=CargoDelivered;
+            flight.StockChanged=StockChanged;
+            flight.Ration=Ration;
+            flight.SupplySecondsPerDay=SupplySecondsPerDay;
+            flight.FlightCasualty=FlightCasualty;
+            foreach(var item in Items)
+                flight.Items.Add(new Cargo{Name=item.Name,Person=item.Person,Supply=item.Supply,Module=item.Module,
+                    Robot=item.Robot,Kind=item.Kind,Kilograms=item.Kilograms,ResourceQuantity=item.ResourceQuantity,Image=item.Image});
+        }
+        for(int i=0;i<flight.Items.Count && i<save.counts.Length;i++) flight.Items[i].Count=save.counts[i];
+        flight.Number=save.number; flight.Small=save.small; flight.SeatLimit=save.seats;
+        flight.MassLimit=save.mass; flight.ModuleLimit=save.modules; flight.Journey=save.journey;
+        flight.State=(Stage)save.stage; flight.Elapsed=save.elapsed; flight.GroundClock=save.ground;
+        flight.GroundRecoveryClock=save.recovery;
+        if(flight.State==Stage.Planning) return flight;
+        foreach(var item in flight.Items)
+        {
+            if(item.Kind==Category.Crew || item.Count==0) continue;
+            if(item.Supply>=0) flight.manifest.Add(new Container(item,flight.manifest.Count+1,item.Count));
+            else for(int i=0;i<item.Count;i++) flight.manifest.Add(new Container(item,flight.manifest.Count+1));
+        }
+        for(int i=0;i<save.remaining.Length && i<flight.manifest.Count;i++)
+            flight.manifest[i].ResourceQuantity=save.remaining[i];
+        flight.AssignCrew();
+        return flight;
+    }
+
+    internal void RestoreStock(BuildingKind kind,int count) => unloadedModules[kind]=count;
+    internal void RestoreRoverStock(int count,float battery)
+    {
+        stock.ConstructionRobots=count;
+        stock.Battery=battery;
     }
 
     internal bool TryCancel()

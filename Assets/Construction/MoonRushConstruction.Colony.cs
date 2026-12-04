@@ -145,12 +145,23 @@ public sealed partial class MoonRushConstruction
     {
         countryPanel=Stretch("Choose expedition country",canvas,0,0,0,0);
         Fill(countryPanel,new Color(.025f,.047f,.073f,.94f));
-        var panel=Rect("United States",countryPanel,Middle,Middle,Vector2.zero,new Vector2(510,216));
+        var panel=Rect("United States",countryPanel,Middle,Middle,Vector2.zero,new Vector2(510,260));
         Fill(panel,HudSurface);
-        Label(Stretch("Country heading",panel,24,82,24,18),$"Выбор страны\n{nation.Spaceport}\n{nation.State} · {nation.Name}",24,Light);
+        Label(Stretch("Country heading",panel,24,118,24,18),$"Выбор страны\n{nation.Spaceport}\n{nation.State} · {nation.Name}",24,Light);
         var start=Rect("Start USA colony",panel,Bottom,Bottom,new Vector2(0,20),new Vector2(300,44));
-        HudButton(start,()=>{countryChosen=true;countryPanel.gameObject.SetActive(false);});
-        Centered(start,$"Начать экспедицию · {nation.Name}",17,Light);
+        HudButton(start,StartNewWorld);
+        Centered(start,$"Новая игра · {nation.Name}",17,Light);
+        var load=Rect("Load lunar world",panel,Bottom,Bottom,new Vector2(0,68),new Vector2(300,42));
+        HudButton(load,LoadLatestWorld);
+        worldChoices=PlayerPrefs.GetString(WorldListKey,"").Split(new[]{'|'},StringSplitOptions.RemoveEmptyEntries);
+        worldLoadLabel=Centered(load,worldChoices.Length>1?"Загрузить мир 1":"Загрузить сохранение",17,Light);
+        if(worldChoices.Length>1)
+        {
+            var next=Rect("Other saved world",panel,Bottom,Bottom,new Vector2(178,68),new Vector2(45,42));
+            HudButton(next,CycleWorldChoice);
+            Centered(next,"›",22,Light);
+        }
+        load.gameObject.SetActive(!string.IsNullOrEmpty(PlayerPrefs.GetString(LatestWorldKey,"")));
         PortObject(panel,nation.Flag,"National flag",new Vector2(464,95),new Vector2(46,24));
     }
 

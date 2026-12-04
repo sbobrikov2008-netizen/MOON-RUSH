@@ -144,6 +144,7 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
         UpdateGridAndLights();
         TickHud();
         TickTravel();
+        TickWorldSave();
         if(catalogOpen && Input.GetKeyDown(KeyCode.Escape))
         {
             SetCatalogOpen(false);
@@ -159,6 +160,12 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
         if(colonyPanel!=null && colonyPanel.gameObject.activeSelf)
         {
             if(Input.GetKeyDown(KeyCode.Escape)) SetDashboardOpen(false);
+            return;
+        }
+        if((selection!=null || pipeMode) && !HasLivingConstructionCrew())
+        {
+            Cancel();
+            Notify(NoticeKind.Warning,ConstructionCrewWarning);
             return;
         }
         if (pipeMode)
@@ -609,7 +616,7 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
 
     void RemoveStructure(BuildingInstance building,bool recover)
     {
-        if(recover) operations?.PreserveLandingDuringPadRemoval(building);
+        operations?.PreserveLandingDuringPadRemoval(building);
         for (int i = corridors.Count - 1; i >= 0; i--)
         {
             PressureCorridor corridor = corridors[i];
@@ -1167,8 +1174,21 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
         return uiHits.Count != 0;
     }
 
+    const string ConstructionCrewWarning="Для строительства необходимо присутствие работников на Луне";
+
+    bool HasLivingConstructionCrew() =>
+        System.Array.Exists(personnel.Members,member=>member.Arrival>=0 && !member.Lost);
+
+    bool RequireConstructionCrew()
+    {
+        if(HasLivingConstructionCrew()) return true;
+        Notify(NoticeKind.Warning,ConstructionCrewWarning);
+        return false;
+    }
+
     void Select(BuildingDefinition definition)
     {
+        if(!RequireConstructionCrew()) return;
         if (!Available(definition)) return;
         Cancel();
         CloseInspection();
@@ -1309,11 +1329,11 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
     }
 
     bool RequiresDelivery(BuildingKind kind) =>
-        kind is not (BuildingKind.PressureCorridor or BuildingKind.UnitedStatesFlag);
+        kind is not (BuildingKind.PressureCorridor or BuildingKind.DockingNode or BuildingKind.UnitedStatesFlag);
 
     bool HasBuildRoom(BuildingDefinition definition)
     {
-        if (definition.maximumCount == 0) return true;
+        if (definition.kind is BuildingKind.PressureCorridor or BuildingKind.DockingNode || definition.maximumCount == 0) return true;
         int count = 0;
         foreach (BuildingInstance item in placed)
             if (item != null && item.Definition == definition) count++;
@@ -1346,7 +1366,7 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
                 int count=flagUnlocked?row.childCount:row.childCount-1;
                 row.sizeDelta=new Vector2(count*CatalogCardWidth+Mathf.Max(0,count-1)*CatalogSpacing,CatalogCardHeight);
             }
-            entry.Value.button.interactable=Available(definition);
+            entry.Value.button.interactable=!HasLivingConstructionCrew() || Available(definition);
             entry.Value.status.text=!room?"Установлено":!needsCargo?"Доступно":
                 stock>0?(delivery.BootstrapBattery<AssemblyEnergy(definition.kind)?"Нет энергии для монтажа":$"Доставлено: {stock}"):"Ожидает доставки";
         }

@@ -13,7 +13,7 @@ public sealed partial class MoonRushConstruction
     Texture2D largeShipSprite,smallShipSprite;
     RawImage sideSky, sideStars, ridgeFar, ridgeNear, heavyStage, orbitalStage, transferVehicle, payloadAdapter, earthShipFlag;
     RawImage gantryArm, upperBridge, hoist, liftCrate, cargoTrolley, cargoTruck, forklift, forkTines, forkMast, fuelLine, ignitionGlow;
-    RawImage hatchApproachCrate;
+    RawImage hatchApproachCrate, stagedFreightCrate;
     readonly RawImage[] exhaustWash=new RawImage[2];
     RawImage boardingCrew, lowerFuelSocket;
     RawImage towerNumber;
@@ -26,7 +26,7 @@ public sealed partial class MoonRushConstruction
     readonly RawImage[] boosterMounts=new RawImage[2];
     RawImage leftBooster,rightBooster, upperFuelLine, waterWest, waterEast;
     readonly RawImage[] engineJets=new RawImage[6];
-    const int TruckBatchSize=3;
+    const int TruckBatchSize=LunarDelivery.GroundTruckBatchSize;
     const float TruckSlotPitch=32f;
     internal static float TruckCrateOffset(int slot) => TruckCargoOffset-slot*TruckSlotPitch;
     readonly RawImage[] waitingFreight=new RawImage[TruckBatchSize];
@@ -176,6 +176,9 @@ public sealed partial class MoonRushConstruction
         cargoTrolley=PortObject(approach,"LiftCar","Powered cargo trolley",Vector2.zero,new Vector2(36,9));
         hatchApproachCrate=PlacePortImage(approach,"Container outside cargo hatch",FlightPicture("Crate"),
             Vector2.zero,new Vector2(32,26));
+        stagedFreightCrate=PlacePortImage(freightFront,"Next cargo in preparation",FlightPicture("Crate"),
+            Vector2.zero,new Vector2(32f,26f));
+        stagedFreightCrate.gameObject.SetActive(false);
         liftCrate.rectTransform.SetAsLastSibling();
         earthShipFlag=PortObject(transferVehicle.rectTransform,nation.Flag,"US flight insignia",new Vector2(56,43),new Vector2(15,8));
         for(int i=0;i<towerRestraints.Length;i++)
@@ -551,22 +554,29 @@ public sealed partial class MoonRushConstruction
         int batchStart=cargoIndex-slot;
         int batchSize=cargo?Mathf.Min(TruckBatchSize,delivery.Containers-batchStart):0;
         CargoMove move=SampleBatchCargoMove(cargo?progress:0f,small,slot,slot==0,slot==batchSize-1);
+        float overlap=progress-LunarDelivery.CargoOverlapStride/LunarDelivery.CargoCycleSeconds;
+        bool staging=cargo && progress>=LoadLift && cargoIndex+1<delivery.Containers && slot+1<TruckBatchSize;
+        int nextSlot=(slot+1)%TruckBatchSize;
+        var nextMove=staging?SampleBatchCargoMove(overlap,small,nextSlot,nextSlot==0,false):move;
+        var loader=staging?nextMove:move;
+        if(staging) stagedFreightCrate.texture=FreightPicture(delivery.PackedCargo(cargoIndex+1)?.Contents);
+        Pose(stagedFreightCrate,nextMove.Crate,staging,0f);
         float bridge=cargo?Ease(0,1,.68f,.755f,progress)*(1-Ease(0,1,.957f,.995f,progress)):0f;
         upperBridge.rectTransform.localScale=new Vector3(Mathf.Lerp(.22f,1f,bridge),1,1);
         Pose(upperBridge,new Vector2(YardLiftX,cargoDeck-12f),true,0);
         for(int i=0;i<waitingFreight.Length;i++)
         {
             var waiting=waitingFreight[i];
-            bool onboard=cargo && i>slot && i<batchSize;
+            bool onboard=cargo && i>slot && i<batchSize && (!staging || i!=nextSlot);
             if(onboard) waiting.texture=FreightPicture(delivery.PackedCargo(batchStart+i)?.Contents);
-            Pose(waiting,new Vector2(move.TruckX+TruckCrateOffset(i),TruckDeck),onboard,0);
+            Pose(waiting,new Vector2(loader.TruckX+TruckCrateOffset(i),TruckDeck),onboard,0);
         }
         Pose(hoist,new Vector2(YardLiftX,move.DeckY-11f),true,0);
-        Pose(cargoTruck,new Vector2(move.TruckX,RoadSurface),true,0);
-        FaceVehicle(cargoTruck,!move.ReturnTrip);
-        Pose(forklift,new Vector2(move.ForkX,RoadSurface),true,0);
-        FaceVehicle(forklift,cargo && progress>=ForkTravel && progress<.60f,false);
-        SetForks(move.ForkX,move.ForkReach,move.ForkHeight,true);
+        Pose(cargoTruck,new Vector2(loader.TruckX,RoadSurface),true,0);
+        FaceVehicle(cargoTruck,!loader.ReturnTrip);
+        Pose(forklift,new Vector2(loader.ForkX,RoadSurface),true,0);
+        FaceVehicle(forklift,cargo && (staging?overlap:progress)>=ForkTravel && (staging?overlap:progress)<.60f,false);
+        SetForks(loader.ForkX,loader.ForkReach,loader.ForkHeight,true);
         var approachOrigin=new Vector2(HatchLip,0f);
         Pose(cargoTrolley,(bridge>.99f?move.Trolley:new Vector2(YardLiftX,cargoDeck))-Vector2.up*4.4f-approachOrigin,true,0);
         Pose(hatchApproachCrate,move.Crate-approachOrigin,cargo && move.Support==CargoSupport.Trolley,0);

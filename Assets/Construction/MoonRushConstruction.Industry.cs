@@ -134,6 +134,7 @@ public sealed partial class MoonRushConstruction
 
     void BeginPipe(bool conveyor,bool water=false,BuildingInstance source=null)
     {
+        if(!RequireConstructionCrew()) return;
         Cancel();
         CloseInspection();
         SetCatalogOpen(false);

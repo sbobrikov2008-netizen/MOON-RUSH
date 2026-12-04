@@ -17,6 +17,70 @@ internal sealed class ColonyIndustry
         internal IndustrialPipeVisual Belt;
     }
 
+    [Serializable]
+    internal sealed class Save
+    {
+        public StorageSave[] stores;
+        public SampleSave[] samples;
+        public SampleSave analyzing, lastDeposit;
+        public Vector3[] surveyed;
+        public int surveys, received, stage, experiments;
+        public float research;
+        public bool earthResearch, testing, raw, concentrate;
+    }
+
+    [Serializable]
+    internal sealed class StorageSave
+    {
+        public int building;
+        public double observed, ore, water, refined, fuel;
+    }
+
+    [Serializable]
+    internal struct SampleSave
+    {
+        public bool hasPosition;
+        public Vector3 position;
+    }
+
+    internal Save Capture(List<BuildingInstance> buildings)
+    {
+        var savedStores=new List<StorageSave>();
+        foreach(var entry in stores)
+        {
+            int index=buildings.IndexOf(entry.Key);
+            if(index<0) continue;
+            var value=entry.Value;
+            savedStores.Add(new StorageSave{building=index,observed=value.Observed,ore=value.Ore,
+                water=value.Water,refined=value.Refined,fuel=value.Fuel});
+        }
+        var savedSamples=new List<SampleSave>();
+        foreach(var sample in samples) savedSamples.Add(Pack(sample));
+        return new Save{stores=savedStores.ToArray(),samples=savedSamples.ToArray(),analyzing=Pack(analyzingSample),
+            lastDeposit=Pack(LastDeposit),surveyed=surveyedSites.ToArray(),surveys=Surveys,received=receivedSamples,
+            stage=LunariteStage,experiments=LunariteExperiments,research=ResearchRemaining,earthResearch=EarthResearch,
+            testing=TestingLunarite,raw=rawAvailable,concentrate=concentrateAvailable};
+
+        static SampleSave Pack(Vector3? point)=>new SampleSave{hasPosition=point.HasValue,position=point.GetValueOrDefault()};
+    }
+
+    internal void Restore(Save save,List<BuildingInstance> buildings)
+    {
+        if(save==null) return;
+        foreach(var value in save.stores)
+            stores[buildings[value.building]]=new Store{Observed=value.observed,Ore=value.ore,Water=value.water,
+                Refined=value.refined,Fuel=value.fuel};
+        foreach(var sample in save.samples) samples.Enqueue(Unpack(sample));
+        analyzingSample=Unpack(save.analyzing);
+        LastDeposit=Unpack(save.lastDeposit);
+        surveyedSites.AddRange(save.surveyed);
+        Surveys=save.surveys; receivedSamples=save.received; LunariteStage=save.stage; LunariteExperiments=save.experiments;
+        ResearchRemaining=save.research; EarthResearch=save.earthResearch;
+        TestingLunarite=save.testing; rawAvailable=save.raw; concentrateAvailable=save.concentrate;
+
+        static Vector3? Unpack(SampleSave sample)=>sample.hasPosition?sample.position:(Vector3?)null;
+    }
+
     sealed class Store
     {
         public double Observed, Ore, Water, Refined, Fuel, Rate;

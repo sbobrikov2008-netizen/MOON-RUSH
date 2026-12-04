@@ -1263,6 +1263,18 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
     internal bool OverlapEarthPreparation;
     internal string ActiveRocketManifest()=>delivery?.Manifest();
 
+    bool lostFinalPad;
+
+    internal bool TryAcceptArrival(LunarDelivery mission)
+    {
+        if(mission.State!=LunarDelivery.Stage.Holding || collisionRocket!=null ||
+           delivery!=earthMission && delivery.State!=LunarDelivery.Stage.Planning) return false;
+        // Hold above occupied pads; departure or a new pad will unblock the queue.
+        if(!mission.Small && FindFreeLandingPad()==null && OccupiedLandingPad()!=null) return false;
+        delivery=mission;
+        return true;
+    }
+
     void TickRocket()
     {
         if(delivery==null) return;
@@ -1331,8 +1343,23 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
         bool firing=descending;
         if(descending && delivery.Elapsed>=Descent)
         {
+            if(lostFinalPad)
+            {
+                lostFinalPad=false;
+                impactPoint=Grounded(launchPad.transform.position);
+                var loss=delivery.RecordPadImpactLosses();
+                var report=new LunarDelivery.CrashReport(loss.Flight,
+                    "Посадочная площадка уничтожена во время финального спуска.\n"+loss.Losses);
+                ClearRocket();
+                CreateCrashImpact(report);
+                CrashRecorded?.Invoke(report);
+                Destroy(removedPadAnchor.gameObject);
+                launchPad=removedPadAnchor=null;
+                delivery=earthMission;
+                return;
+            }
             delivery.Touchdown();
-            if(OverlapEarthPreparation) delivery=delivery.DetachLandedMission() ?? delivery;
+            if(OverlapEarthPreparation && delivery==earthMission) delivery=delivery.DetachLandedMission() ?? delivery;
             firing=false;
         }
         if(delivery.State==LunarDelivery.Stage.Departure && delivery.Elapsed>=HatchCloseSeconds)
@@ -1446,7 +1473,9 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
 
     internal void PreserveLandingDuringPadRemoval(BuildingInstance pad)
     {
-        if(pad!=launchPad || delivery==null || !delivery.HasTouchedDown) return;
+        if(pad!=launchPad || delivery==null ||
+            !delivery.HasTouchedDown && delivery.State!=LunarDelivery.Stage.Landing) return;
+        lostFinalPad=!delivery.HasTouchedDown;
         removedPadAnchor=CreateLandingMarker("Temporary demolished-pad anchor");
         Vector3 terrainDeck=Grounded(pad.transform.position)-Vector3.up*.52f;
         removedPadAnchor.transform.SetPositionAndRotation(terrainDeck,pad.transform.rotation);
