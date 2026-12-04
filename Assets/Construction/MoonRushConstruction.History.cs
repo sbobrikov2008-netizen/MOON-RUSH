@@ -212,7 +212,7 @@ public sealed partial class MoonRushConstruction
     void ReportLunarImpact(LunarDelivery.CrashReport report)
     {
         SaveCrewMemorials();
-        Notify(NoticeKind.Emergency,
+        ReportImportantEvent(NoticeKind.Emergency,
             "Связь с ракетой потеряна\n\n"+report.Losses);
     }
 }

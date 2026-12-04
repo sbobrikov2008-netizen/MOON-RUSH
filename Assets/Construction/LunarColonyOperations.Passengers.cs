@@ -408,6 +408,20 @@ internal sealed partial class LunarColonyOperations
         worker.Next=now;
     }
 
+    internal (int working,int resting) WorkerActivityCounts()
+    {
+        int working=0,resting=0;
+        foreach(var worker in arrivedCrew)
+        {
+            if(worker.Passenger?.Person?.Lost!=false || worker.Disembarking) continue;
+            var duty=worker.Arrival;
+            if(duty.Sleeping) resting++;
+            else if(worker.HasWork || worker.CarryingSample || duty.Working || duty.Assigned && worker.Route.Count>0)
+                working++;
+        }
+        return (working,resting);
+    }
+
     internal string CrewLocation(ColonyPersonnel.Member member)
     {
         foreach(var worker in arrivedCrew)

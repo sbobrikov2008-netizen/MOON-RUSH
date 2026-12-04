@@ -32,7 +32,7 @@ public sealed partial class MoonRushConstruction
     sealed class DashboardCard
     {
         internal RectTransform Root;
-        internal TextMeshProUGUI Caption;
+        internal TextMeshProUGUI Caption, Guidance;
         internal TextMeshProUGUI[] Values;
     }
     sealed class Nation
@@ -66,13 +66,17 @@ public sealed partial class MoonRushConstruction
         Section("Ресурсы");
         var resources=new[]{("Продовольствие · кг","Food"),("Вода · л","Water"),("Кислород · кг","Oxygen")};
         for(int i=0;i<3;i++)
-            resourceCards[i]=DashboardTile(resources[i].Item1,resources[i].Item2,0,y+i*94,width,84,
-                "Запас","Выпуск/сут.","Расход/сут.","На сколько человек","Дней запаса");
-        y+=282;
-        powerCard=DashboardTile("Электросеть","Power",0,y,width,99,"Выработка · кВт","Потребность · кВт","Баланс · кВт","Зданий без питания");
-        y+=113;
+        {
+            var card=resourceCards[i]=DashboardTile(resources[i].Item1,resources[i].Item2,0,y+i*110,width,107,
+                "Текущий запас","Производится в сутки","Требуется в сутки","Избыток / дефицит в сутки");
+            card.Guidance=Label(Rect("Состояние запаса",card.Root,TopLeft,TopLeft,new Vector2(12,-85),new Vector2(width-24,20)),
+                "",13,Light);
+        }
+        y+=330;
+        powerCard=DashboardTile("Электросеть","Power",0,y,width,91,"Выработка · кВт","Потребность · кВт","Баланс · кВт");
+        y+=103;
         Section("Персонал");
-        populationCard=DashboardTile("Персонал базы","Population",0,y,width,91,"Всего","Заняты","Требуется","Дефицит");
+        populationCard=DashboardTile("Персонал базы","Population",0,y,width,91,"Живых на Луне","Работают","Отдыхают","Не хватает");
         y+=103;
         Section("Инфраструктура");
         roverCard=DashboardTile("Луноходы","Rover",0,y,third,99,"Активны");
@@ -302,7 +306,7 @@ public sealed partial class MoonRushConstruction
         if(!expeditionComplete && flagUnlocked && colonyDay-expeditionStarted>=colonyBalance.expeditionDays)
         {
             expeditionComplete=true;
-            Notify(NoticeKind.Positive,"Центр управления полётами\nЗавершён двухлетний этап американской лунной экспедиции.");
+            ArchiveNotice(NoticeKind.Positive,"Центр управления полётами\nЗавершён двухлетний этап американской лунной экспедиции.");
         }
         Dictionary<ColonyPersonnel.Member,string> casualties=null;
         if(requestedDays>0)
@@ -360,7 +364,8 @@ public sealed partial class MoonRushConstruction
                         remaining<1?$"{remaining*24:0.#} ч":$"{remaining:0.#} сут.";
                     alert.Append($"\n• {resourceNames[i]} — {duration}");
                 }
-            Notify(escalation==2?NoticeKind.Emergency:NoticeKind.Warning,alert.ToString());
+            if(escalation==2) ReportImportantEvent(NoticeKind.Emergency,alert.ToString());
+            else Notify(NoticeKind.Warning,alert.ToString());
         }
         RefreshColonyDashboard();
 
@@ -420,17 +425,17 @@ public sealed partial class MoonRushConstruction
             Display(card,0,TotalReserve(i).ToString("F1"));
             Display(card,1,dailyOutput[i].ToString("F1"));
             Display(card,2,dailyDemand[i].ToString("F1"));
-            Display(card,3,$"{dailyOutput[i]/Math.Max(.001,i==0?colonyBalance.foodPerPerson:i==1?colonyBalance.waterPerPerson:colonyBalance.oxygenPerPerson):F0} чел.");
-            Display(card,4,net<-.001?(TotalReserve(i)/-net).ToString("F1"):"—",net<-.001?NoticeRed:Muted);
+            Display(card,3,Signed(net),BalanceTint(net));
+            card.Guidance.text=net<-.001?$"Нужно дополнительных работающих станций: {StationsForShortfall(i,-net)}":"Ресурсов достаточно";
+            card.Guidance.color=net<-.001?NoticeRed:BalanceTint(1d);
         }
-        int unpowered=0,siteIndex=0;
+        int siteIndex=0;
         bool hasBuildings=false;
         foreach(var site in placed)
         {
             if(site==null || site.Kind==BuildingKind.UnitedStatesFlag) continue;
             hasBuildings=true;
             bool shortStaff=site.AssignedWorkers<site.RequiredWorkers;
-            if(!site.HasPower) unpowered++;
             if(!showBuildingDetails) continue;
             if(siteIndex>=siteCards.Count)
                 siteCards.Add(DashboardTile("",null,0,dashboardHeight+siteIndex*94,966,86,"Состояние"));
@@ -451,19 +456,30 @@ public sealed partial class MoonRushConstruction
         Display(powerCard,1,colonyPowerDemand.ToString("F1"));
         double powerNet=colonyPowerGeneration-colonyPowerDemand;
         Display(powerCard,2,Signed(powerNet),BalanceTint(powerNet));
-        Display(powerCard,3,unpowered.ToString(),unpowered>0?NoticeRed:Light);
-        Personnel(populationCard,staffingTotal,staffingUsed,staffingNeed,Math.Max(0,staffingNeed-staffingTotal));
+        var activity=operations?.WorkerActivityCounts()??default;
+        Display(populationCard,0,staffingTotal.ToString());
+        Display(populationCard,1,activity.working.ToString());
+        Display(populationCard,2,activity.resting.ToString());
+        int shortage=Math.Max(0,staffingNeed-staffingTotal);
+        Display(populationCard,3,shortage.ToString(),shortage>0?NoticeRed:Light);
         Display(roverCard,0,(operations?.ActiveRovers??0).ToString());
         Display(infrastructureCard,0,workingSites.ToString());
         Display(infrastructureCard,1,stoppedSites.ToString(),stoppedSites>0?NoticeRed:Light);
     }
 
-    static void Personnel(DashboardCard card,int total,int used,int need,int deficit)
+    int StationsForShortfall(int resource,double shortfall)
     {
-        Display(card,0,total.ToString());
-        Display(card,1,used.ToString());
-        Display(card,2,need.ToString());
-        Display(card,3,deficit.ToString(),deficit>0?NoticeRed:Light);
+        var (kind,capacity)=resource switch
+        {
+            0=>(BuildingKind.Greenhouse,colonyBalance.greenhouseCapacity*colonyBalance.foodPerPerson),
+            1=>(BuildingKind.WaterStation,colonyBalance.waterCapacity*colonyBalance.waterPerPerson),
+            _=>(BuildingKind.OxygenStation,colonyBalance.oxygenCapacity*colonyBalance.oxygenPerPerson)
+        };
+        int working=0;
+        foreach(var site in placed)
+            if(site!=null && site.Kind==kind && site.EffectiveWork>0f) working++;
+        double output=working>0?dailyOutput[resource]/working:capacity;
+        return (int)Math.Ceiling(shortfall/Math.Max(.001,output));
     }
 
     static void Display(DashboardCard card,int index,string text,Color? tint=null)
@@ -543,12 +559,12 @@ public sealed partial class MoonRushConstruction
             if(site.Kind==BuildingKind.CargoHangar && site.HasPower) hangar=true;
             if(site!=command && site.Kind!=BuildingKind.SolarStation && ColonyPowerNetwork.NeedsCommand(site.Kind) &&
                 site.HasPower && site.Definition.powerDemandKw>0f) poweredColony=true;
-            if(command==null) continue;
+            if(command==null || !site.HasPower) continue;
             string block=StructureBlock(site);
             if(!string.IsNullOrEmpty(block)) currentProblems.Add(site.Definition.title+" не работает. "+block+".");
         }
         foreach(string problem in currentProblems)
-            if(!previousProblems.Contains(problem)) ArchiveNotice(NoticeKind.Emergency,problem);
+            if(!previousProblems.Contains(problem)) Notify(NoticeKind.Warning,problem);
         previousProblems.Clear();
         previousProblems.UnionWith(currentProblems);
         if(command!=null && colonyPowerGeneration>0f && poweredColony && sentGuidance.Add("first-power"))
@@ -637,7 +653,7 @@ public sealed partial class MoonRushConstruction
             member.Supplies[i]=0d;
         }
         SaveCrewMemorials();
-        Notify(NoticeKind.Emergency,$"Служба снабжения\nПогиб сотрудник: {member.Name} — {member.Role}.\nПричина: {cause}. {member.DeathDate}.");
+        ReportImportantEvent(NoticeKind.Emergency,$"Служба снабжения\nПогиб сотрудник: {member.Name} — {member.Role}.\nПричина: {cause}. {member.DeathDate}.");
         return true;
     }
 

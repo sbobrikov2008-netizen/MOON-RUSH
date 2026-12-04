@@ -19,6 +19,16 @@ public sealed class SolarPowerCable : MonoBehaviour
     IReadOnlyList<Vector3> renderedPoints;
     Vector3 Terminal => points[points.Count - 1];
 
+    internal static Vector3[] PlanHangarFeed(Terrain terrain,BuildingInstance hangar,BuildingInstance command)
+    {
+        Vector3 terminal=command.transform.TransformPoint(new Vector3(0f,.62f,-10.40f));
+        Vector3 left=hangar.transform.TransformPoint(new Vector3(-27.895f,.76f,-11.045f));
+        Vector3 right=hangar.transform.TransformPoint(new Vector3(27.895f,.76f,-11.045f));
+        Vector3 origin=(terminal-left).sqrMagnitude<(terminal-right).sqrMagnitude?left:right;
+        // A feeder can pass under obstacles. The crossing renderer handles burial.
+        return Drape(terrain,new[]{origin,terminal});
+    }
+
     internal static Vector3[] Plan(Terrain terrain, Vector3 origin, Quaternion facing,
         float stationRadius, BuildingInstance command, IReadOnlyList<BuildingInstance> buildings,
         IEnumerable<SolarPowerCable> cables = null, BuildingInstance consumer = null,
@@ -55,7 +65,7 @@ public sealed class SolarPowerCable : MonoBehaviour
             shortest = length;
             route.Insert(0, departure);
             route.Add(terminal);
-            best = Drape(route);
+            best = Drape(terrain,route);
         }
         return best;
 
@@ -166,27 +176,28 @@ public sealed class SolarPowerCable : MonoBehaviour
             Vector3 World((int x, int z) node) => start + new Vector3(node.x * Pitch, 0f, node.z * Pitch);
         }
 
-        Vector3[] Drape(List<Vector3> route)
+    }
+
+    static Vector3[] Drape(Terrain terrain,IReadOnlyList<Vector3> route)
+    {
+        var result = new List<Vector3> { route[0] };
+        for (int i = 1; i < route.Count; i++)
         {
-            var result = new List<Vector3> { route[0] };
-            for (int i = 1; i < route.Count; i++)
+            int subdivisions = Mathf.Max(1, Mathf.CeilToInt(Vector3.Distance(route[i - 1], route[i]) / .40f));
+            for (int j = 1; j <= subdivisions; j++)
             {
-                int subdivisions = Mathf.Max(1, Mathf.CeilToInt(Vector3.Distance(route[i - 1], route[i]) / .40f));
-                for (int j = 1; j <= subdivisions; j++)
-                {
-                    Vector3 point = Vector3.Lerp(route[i - 1], route[i], j / (float)subdivisions);
-                    float ground = terrain.transform.position.y + terrain.SampleHeight(point) + CableRadius + .037f;
-                    if (i == 1 && j < subdivisions && j < 4)
-                        ground = Mathf.Max(ground, Mathf.Lerp(route[0].y, ground, j / 4f));
-                    if (i == route.Count - 1 && j > subdivisions - 4)
-                        ground = Mathf.Max(ground, Mathf.Lerp(ground, route[i].y, (j - subdivisions + 4f) / 4f));
-                    if (i == route.Count - 1 && j == subdivisions) ground = route[i].y;
-                    point.y = ground;
-                    if ((point - result[result.Count - 1]).sqrMagnitude > .0001f) result.Add(point);
-                }
+                Vector3 point = Vector3.Lerp(route[i - 1], route[i], j / (float)subdivisions);
+                float ground = terrain.transform.position.y + terrain.SampleHeight(point) + CableRadius + .037f;
+                if (i == 1 && j < subdivisions && j < 4)
+                    ground = Mathf.Max(ground, Mathf.Lerp(route[0].y, ground, j / 4f));
+                if (i == route.Count - 1 && j > subdivisions - 4)
+                    ground = Mathf.Max(ground, Mathf.Lerp(ground, route[i].y, (j - subdivisions + 4f) / 4f));
+                if (i == route.Count - 1 && j == subdivisions) ground = route[i].y;
+                point.y = ground;
+                if ((point - result[result.Count - 1]).sqrMagnitude > .0001f) result.Add(point);
             }
-            return result.ToArray();
         }
+        return result.ToArray();
     }
 
     static bool Inside(Vector3 point, Vector3 center, float radius)

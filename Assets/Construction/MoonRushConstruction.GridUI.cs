@@ -116,8 +116,15 @@ public sealed partial class MoonRushConstruction
 
     void Notify(NoticeKind kind,string message)
     {
+        foreach(var row in noticeRows)
+            if(row?.Message==message) return;
+        if(!emergencyNotices.Contains((kind,message))) emergencyNotices.Enqueue((kind,message));
+    }
+
+    void ReportImportantEvent(NoticeKind kind,string message)
+    {
         ArchiveNotice(kind,message);
-        if(kind is NoticeKind.Emergency or NoticeKind.Warning or NoticeKind.Positive) emergencyNotices.Enqueue((kind,message));
+        Notify(kind,message);
     }
 
     void TickHud()

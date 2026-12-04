@@ -92,7 +92,7 @@ public sealed partial class MoonRushConstruction
         delivery.Journey=Mathf.Max(1f,transitSeconds);
         AddManifests();
         delivery.StockChanged+=RefreshButtons;
-        delivery.CargoDelivered+=flight=>Notify(NoticeKind.Positive,flight.DeliverySummary());
+        delivery.CargoDelivered+=flight=>ArchiveNotice(NoticeKind.Positive,flight.DeliverySummary());
         delivery.ModuleUsed+=kind=>
         {
             operations?.ConsumeDeliveredModule(kind);
@@ -807,8 +807,8 @@ public sealed partial class MoonRushConstruction
                 string operation=progress<.22f?"Доставка груза":progress<.57f?"Разгрузка грузовика":
                     progress<.77f?"Подъём контейнера":progress<.90f?"Передача контейнера в ракету":"Возврат техники";
                 var parcel=delivery.VisualPackedCargo(container);
-                string contents=parcel==null?string.Empty:parcel.Contents.Supply is 0 or 1 && delivery.HasFoodAndWater?
-                    " · Продовольствие и вода":$" · {parcel.Contents.Name}";
+                string contents=parcel==null?string.Empty:parcel.Contents.Supply is >=0 and <3?
+                    " · Припасы":$" · {parcel.Contents.Name}";
                 return $"{operation} · {container+1}/{delivery.VisualContainers}{contents}";
             }
             return phase switch
@@ -854,7 +854,7 @@ public sealed partial class MoonRushConstruction
         int mass=delivery.Mass, passengers=delivery.Passengers;
         capacityLabel.text=$"Масса груза: {mass:N0} / {delivery.MassLimit:N0} кг"+
             $"\nВыбрано работников: {passengers} / {delivery.SeatLimit}"+
-            $"\nКонтейнеры с припасами: {delivery.SupplyContainers-(delivery.HasFoodAndWater?1:0)}";
+            $"\nКонтейнеры с припасами: {delivery.VisualSupplyContainers}";
         cargoMeter.sizeDelta=new Vector2(506f*mass/delivery.MassLimit,6);
         foreach(var row in cargoRows)
         {

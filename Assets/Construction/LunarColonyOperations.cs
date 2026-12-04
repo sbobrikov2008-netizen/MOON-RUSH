@@ -1568,9 +1568,40 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
     internal static float DeliveryHeight(float seconds,bool descending) =>
         descending?230f*Mathf.Pow(1f-Mathf.Clamp01(seconds/Descent),2.55f):0f;
 
+    internal BuildingInstance WorkerInterior(ExpeditionSelection selection)
+    {
+        if(selection.Kind!=ExpeditionObject.Arrival || selection.Index<0 || selection.Index>=arrivedCrew.Count)
+            return null;
+        var worker=arrivedCrew[selection.Index];
+        if(worker.Model.Root!=selection.Root || !worker.IndoorArrival && !worker.EnteringBase && !worker.LeavingBase)
+            return null;
+        if(worker.EnteringBase || worker.LeavingBase) return worker.Airlock;
+        Vector3 position=worker.Model.Root.position;
+        foreach(var corridor in worker.Arrival.IndoorLinks)
+        {
+            if(corridor==null || !corridors.Contains(corridor)) continue;
+            var center=corridor.Centerline;
+            for(int i=1;i<center.Count;i++)
+            {
+                Vector3 a=center[i-1].point+Vector3.up*PressureCorridor.Floor;
+                Vector3 b=center[i].point+Vector3.up*PressureCorridor.Floor;
+                Vector3 span=b-a;
+                float t=Mathf.Clamp01(Vector3.Dot(position-a,span)/Mathf.Max(.001f,span.sqrMagnitude));
+                if((position-a-span*t).sqrMagnitude<PressureCorridor.HalfWidth*PressureCorridor.HalfWidth)
+                    return corridor.GetComponent<BuildingInstance>();
+            }
+        }
+        var target=worker.Arrival.DestinationRoom;
+        if(target!=null && target.TryGetComponent(out BoxCollider shell) &&
+            new Bounds(shell.center,shell.size).Contains(target.transform.InverseTransformPoint(position+Vector3.up*.8f)))
+            return target;
+        return worker.Room;
+    }
+
     internal ExpeditionSelection Pick(Ray ray, float limit, BuildingInstance foreground)
     {
         ExpeditionSelection result=default;
+        float nearest=float.PositiveInfinity;
         Test(suited,ExpeditionObject.Astronaut);
         Test(rovers,ExpeditionObject.Rover);
         Test(people,ExpeditionObject.Crew);
@@ -1601,13 +1632,11 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
             var local=new Ray(root.InverseTransformPoint(ray.origin),direction);
             if(!new Bounds(center,size).IntersectRay(local,out float distance)) return;
             distance/=direction.magnitude;
-            bool insideForeground=kind==ExpeditionObject.Crew && foreground!=null &&
-                foreground.TryGetComponent(out BoxCollider shell) &&
-                new Bounds(shell.center,shell.size).Contains(foreground.transform.InverseTransformPoint(root.position+Vector3.up*.8f));
-            if(distance>=limit && !insideForeground) return;
-            if(result.Active && distance>=limit) return;
-            limit=distance;
-            result=new ExpeditionSelection(kind,index,selectionRoot??root,passenger);
+            var candidate=new ExpeditionSelection(kind,index,selectionRoot??root,passenger);
+            bool insideForeground=foreground!=null && distance>=limit && WorkerInterior(candidate)==foreground;
+            if(distance>=nearest || distance>=limit && !insideForeground) return;
+            nearest=distance;
+            result=candidate;
         }
     }
 

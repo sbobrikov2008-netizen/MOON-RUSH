@@ -52,10 +52,18 @@ public sealed partial class MoonRushConstruction
     void RefreshRocketRemoval()
     {
         bool wreck=expeditionSelection.Kind==ExpeditionObject.Wreck;
-        bool removable=wreck || expeditionSelection.Kind==ExpeditionObject.Rocket && operations!=null &&
+        bool rocket=expeditionSelection.Kind==ExpeditionObject.Rocket && operations!=null &&
             operations.IsParkedExpedition(expeditionSelection.Root);
-        removeBuildingButton.gameObject.SetActive(removable);
-        if(removable && !removalPending) removeBuildingLabel.text=wreck?"Убрать обломки":"Убрать ракету";
+        removeBuildingButton.gameObject.SetActive(wreck);
+        if(wreck && !removalPending) removeBuildingLabel.text="Убрать обломки";
+        if(expeditionSelection.Kind!=ExpeditionObject.Rocket) return;
+        actionsPanel.gameObject.SetActive(rocket);
+        if(!rocket) return;
+        primaryAction.gameObject.SetActive(false);
+        mapAction.gameObject.SetActive(false);
+        deleteAction.gameObject.SetActive(true);
+        actionsHint.text="";
+        deleteActionText.text=removalPending?"Подтвердить удаление":"Удалить";
     }
 
     void RefreshExpeditionCard()

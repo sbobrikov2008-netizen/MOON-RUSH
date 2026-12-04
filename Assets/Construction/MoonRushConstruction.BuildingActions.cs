@@ -100,8 +100,8 @@ public sealed partial class MoonRushConstruction
         switch(site.Kind)
         {
             case BuildingKind.ResearchModule:
-            case BuildingKind.ScienceLab: Research(true); break;
-            case BuildingKind.LandingPad: Research(false); break;
+            case BuildingKind.ScienceLab: Research(); break;
+            case BuildingKind.LandingPad: Research(); break;
             case BuildingKind.WaterStation: BeginPipe(false,true,site); break;
             case BuildingKind.SolarStation: ToggleSolarPower(); break;
             case BuildingKind.AirlockCapsule: ToggleSurfaceDoor(); break;
@@ -157,7 +157,7 @@ public sealed partial class MoonRushConstruction
         primaryAction.interactable=true;
         primaryActionText.color=primaryAction.interactable?Light:Muted;
         mapAction.gameObject.SetActive(lab);
-        mapAction.interactable=lab;
+        mapAction.interactable=lab && deposits.Count>0;
         bool mapVisible=depositMap!=null && depositMap.activeSelf;
         mapAction.targetGraphic.color=mapVisible?(Color)new Color32(32,96,105,255):HudTile;
         mapActionText.text=mapVisible?"Скрыть месторождения":"Показать месторождения";
@@ -170,7 +170,6 @@ public sealed partial class MoonRushConstruction
             lab && !site.HasPower?"Новые исследования требуют питания. Открытые месторождения доступны." :
             action!=null && busy?"Анализ образцов уже выполняется." :
             (lab || site.Kind==BuildingKind.LandingPad) && industry.Samples==0?"Ожидается доставка образца астронавтом или луноходом." :
-            lab && showNewDeposit && busy?"Обнаруженное месторождение будет показано после завершения анализа." :
             site.Kind==BuildingKind.CargoHangar?"На склад поступают материалы со станций без подключённого конвейера.":
             lab?$"Экспериментов с лунитом: {industry.LunariteExperiments}" : site.Definition.title;
     }

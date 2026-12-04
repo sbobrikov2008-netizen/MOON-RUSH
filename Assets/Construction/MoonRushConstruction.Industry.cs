@@ -22,7 +22,6 @@ public sealed partial class MoonRushConstruction
     float lastIndustryTick;
     bool conveyorMode, waterMode;
     Material conveyorGlass;
-    bool showNewDeposit;
 
     void UpdateIndustry()
     {
@@ -40,27 +39,25 @@ public sealed partial class MoonRushConstruction
         industry.FuelRate=colonyBalance.fuelPerMinute;
         TickColony(elapsed);
         industry.Tick(elapsed,placed,CommandPost()?.EffectiveWork>0f);
-        if(industry.LunariteStage!=previousStage)
+        bool discovered=industry.Surveys>before && industry.LastDeposit is Vector3 sampledSite && RevealDeposit(sampledSite);
+        string advancement=industry.LunariteStage!=previousStage?industry.LunariteStage switch
         {
-            Notify(NoticeKind.Positive,industry.LunariteStage switch
-            {
-                1=>"Научный отдел\nВ образцах обнаружен лунит. Можно заказать добывающую станцию.",
-                2=>"Научный отдел\nСостав лунита определён. Можно заказать станцию очистки.",
-                _=>"Научный отдел\nСвойства концентрата изучены. Можно заказать производственный цех."
-            });
-            RefreshButtons();
-        }
-        if(industry.Surveys>before)
+            1=>"В образцах обнаружен лунит. Можно построить добывающую станцию.",
+            2=>"Состав лунита определён. Можно построить станцию очистки.",
+            _=>"Свойства концентрата изучены. Можно построить производственный цех."
+        }:null;
+        if(discovered || advancement!=null)
         {
-            if(industry.LastDeposit is Vector3 sampledSite) RevealDeposit(sampledSite);
-            if(showNewDeposit && depositMap!=null) depositMap.SetActive(true);
-            showNewDeposit=false;
+            string result=discovered?$"Открыто месторождение лунита № {deposits.Count}.":"";
+            if(advancement!=null) result=(result+" "+advancement).Trim();
+            ArchiveNotice(NoticeKind.Positive,"Научный отдел\n"+result);
         }
+        if(advancement!=null) RefreshButtons();
         UpdateColonyGuidance();
         RefreshBuildingActions();
     }
 
-    void Research(bool revealMap)
+    void Research()
     {
         BuildingInstance site=inspectedBuilding;
         if(site==null) return;
@@ -95,25 +92,18 @@ public sealed partial class MoonRushConstruction
             return;
         }
         if(industry.BeginResearch(lab && site.EffectiveWork>0f,lab,site.Kind==BuildingKind.LandingPad))
-        {
-            showNewDeposit=revealMap;
             RefreshBuildingActions();
-        }
         else Notify(NoticeKind.Warning,"Исследование уже идёт или пока недоступно");
     }
 
     void ToggleDeposits()
     {
-        if (depositMap == null)
-        {
-            depositMap = new GameObject("Surveyed mineral deposits");
-            depositMap.transform.SetParent(transform,false);
-        }
-        else depositMap.SetActive(!depositMap.activeSelf);
+        if (deposits.Count==0 || depositMap==null) return;
+        depositMap.SetActive(!depositMap.activeSelf);
         RefreshBuildingActions();
     }
 
-    void RevealDeposit(Vector3 point)
+    bool RevealDeposit(Vector3 point)
     {
         if (depositMap == null)
         {
@@ -127,12 +117,13 @@ public sealed partial class MoonRushConstruction
             depositMaterial.SetColor("_Tint",new Color(.26f,.91f,.78f,.93f));
         }
         point.y=0f;
-        if(deposits.Exists(p=>(p-point).sqrMagnitude<144f)) return;
+        if(deposits.Exists(p=>(p-point).sqrMagnitude<144f)) return false;
         deposits.Add(point);
         foreach (BuildingInstance item in placed)
             if (item != null) ShowDepositsForMining(item);
         var ring=CreateOutline($"Месторождение {deposits.Count}",depositMap.transform,depositMaterial);
         PlaceRing(ring,point,18f,72,.52f);
+        return true;
     }
 
     float MiningEfficiency(Vector3 position) => ColonyIndustry.MiningEfficiency(position,deposits);

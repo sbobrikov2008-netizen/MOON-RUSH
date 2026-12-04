@@ -49,7 +49,7 @@ public sealed partial class MoonRushConstruction
     Texture2D moduleFreightPicture;
 
     Texture2D FreightPicture(LunarDelivery.Cargo cargo) =>
-        cargo!=null && cargo.Supply>=0 && cargo.Supply<freightPictures.Length
+        cargo!=null && cargo.Supply>=0 && cargo.Supply<freightPictures.Length && delivery.SupplyContainers==1
             ?freightPictures[cargo.Supply]:moduleFreightPicture;
 
     void BuildSideport()
@@ -106,7 +106,7 @@ public sealed partial class MoonRushConstruction
             var basePlate=PortObject(sideportWorld,"GroundPipe","Anchored hydraulic pedestal",hinge-new Vector2(0,12),new Vector2(27,12));
             basePlate.color=new Color(.67f,.72f,.75f);
         }
-        crewBus=PortObject(sideportWorld,"CrewBus","Crew transport bus",new Vector2(1273,101),new Vector2(99,39));
+        crewBus=PortObject(sideportWorld,"CrewBus","Crew transport bus",new Vector2(BusHome, RoadSurface-1.3f),new Vector2(99,39));
         busDoor=PortObject(sideportWorld,"BusDoor","Crew bus sliding door",new Vector2(906,108),new Vector2(13,27));
         var backbone=PortObject(sideportWorld,"GroundPipe","Tower propellant riser",new Vector2(912,325),new Vector2(330,18));
         backbone.rectTransform.localRotation=Quaternion.Euler(0,0,90);
@@ -407,7 +407,7 @@ public sealed partial class MoonRushConstruction
     const float DepotTruck=105f, BayTruck=686f, TruckDeck=125f;
     const float TruckCargoOffset=3f, ParkedForkX=760f, LiftForkX=866f;
     const float RoadSurface=104f, HangarX=1200f, HangarBase=RoadSurface;
-    const float BusHome=1070f, BusStop=990f;
+    const float BusHome=1495f, BusStop=990f;
     const float ForkClearance=11f, CarryReach=29f;
     const float PickCargo=.32f, ForkTravel=.40f, ForkAtLift=ForkTravel+(.51f-ForkTravel)/1.5f, LoadLift=.57f;
     const float BridgeTransfer=.77f, CargoInside=.90f, TruckReturn=.75f;
@@ -616,7 +616,7 @@ public sealed partial class MoonRushConstruction
 
         if(leaving || clear && clock>0f)
         {
-            RenderVehicle(crewBus,traffic.Bus,1.3f,leaving);
+            RenderVehicle(crewBus,traffic.Bus,1.3f,!leaving);
             RenderVehicle(cargoTruck,traffic.Truck,0f,leaving);
             RenderVehicle(forklift,traffic.Fork,0f,leaving,false);
             SetForks(traffic.Fork.X,ForkClearance,traffic.Fork.SurfaceY+TruckDeck-RoadSurface,

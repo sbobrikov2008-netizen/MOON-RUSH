@@ -293,6 +293,8 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
             : reason + "    ·    Esc или ПКМ — отмена";
         if(valid && selection.kind==BuildingKind.MaterialsStation)
             feedback.text=$"Эффективность добычи: {MiningEfficiency(origin):P0} · "+feedback.text;
+        if(click && !valid && !string.IsNullOrEmpty(reason))
+            Notify(NoticeKind.Warning,"Невозможно построить сооружение. "+reason);
         if (valid && click && Available(selection))
         {
             GameObject instance = Instantiate(selection.prefab, origin, placementFacing, transform);
@@ -574,7 +576,8 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
             if(!removalPending)
             {
                 removalPending=true;
-                removeBuildingLabel.text="Подтвердить удаление";
+                if(wreck) removeBuildingLabel.text="Подтвердить удаление";
+                else RefreshRocketRemoval();
                 return;
             }
             if(wreck) operations.RemoveWreck(expeditionSelection.Root);
@@ -716,6 +719,8 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
             if (port != null) CreatePortCap(port, material, false);
     }
 
+    Transform pendingWorkerInspection;
+
     void TryInspectBuilding()
     {
         Vector3 pointer = Input.mousePosition;
@@ -745,9 +750,24 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
         }
         if(actor.Active)
         {
-            InspectExpedition(actor);
+            var interior=operations.WorkerInterior(actor);
+            if(interior==null || pendingWorkerInspection==actor.Root && inspectedBuilding==interior ||
+                expeditionSelection.Root==actor.Root)
+            {
+                pendingWorkerInspection=null;
+                InspectExpedition(actor);
+                return;
+            }
+            InspectBuilding(interior);
+            pendingWorkerInspection=actor.Root;
             return;
         }
+        pendingWorkerInspection=null;
+        InspectBuilding(building);
+    }
+
+    void InspectBuilding(BuildingInstance building)
+    {
         if (building == null || building.Status != BuildingStatus.Built)
         {
             CloseInspection();
@@ -823,6 +843,7 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
 
     void CloseInspection()
     {
+        pendingWorkerInspection=null;
         expeditionSelection=default;
         inspectedCargo=null;
         SetHazardVisible(false);
@@ -998,13 +1019,19 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
         foreach (BuildingInstance building in placed)
             if (building != null && building.Kind == BuildingKind.DockingNode)
                 modules.Add((building.transform.position, building.Definition.footprintRadius));
+        var hangarFeederObstacles=new List<(Vector3 center,float radius)>();
+        foreach(var building in placed)
+            if(building!=null && building.Kind is not (BuildingKind.PressureCorridor or BuildingKind.UnitedStatesFlag))
+                hangarFeederObstacles.Add((building.transform.position,building.Definition.footprintRadius));
         var cables = new List<SolarPowerCable>(powerCables.Values);
         cables.AddRange(solarPeers.Values);
         var links = new List<ColonyIndustry.Pipe>(industry.Pipes);
         foreach (SolarPowerCable cable in cables)
         {
             if (cable == null || !cable.isActiveAndEnabled) continue;
-            cable.UpdateCrossings(terrain, spans, modules);
+            var owner=cable.GetComponentInParent<BuildingInstance>();
+            cable.UpdateCrossings(terrain,spans,owner!=null && owner.Kind==BuildingKind.CargoHangar?
+                hangarFeederObstacles:modules);
             yield return null;
         }
         foreach (var pipe in links)
@@ -1027,21 +1054,11 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
             if (command == null || !command.isActiveAndEnabled) yield break;
             if (hangar == null || !hangar.isActiveAndEnabled || hangar.Kind != BuildingKind.CargoHangar ||
                 (powerCables.TryGetValue(hangar,out SolarPowerCable existing) && existing != null)) continue;
-            foreach (float side in new[] {1f, -1f})
-            {
-                if (hangar == null || !hangar.isActiveAndEnabled || command == null || !command.isActiveAndEnabled) break;
-                Vector3[] route = SolarPowerCable.Plan(terrain, hangar.transform.position, hangar.transform.rotation,
-                    hangar.Definition.footprintRadius, command, placed, powerCables.Values, hangar,
-                    new Vector3(side * 27.895f, .76f, -11.045f), Vector3.right * side, searchLimit: 500);
-                if (route != null)
-                {
-                    powerCables[hangar] = SolarPowerCable.Install(hangar, command, route);
-                    RefreshCableCrossings();
-                    yield return null;
-                    break;
-                }
-                yield return null;
-            }
+            Vector3[] route=SolarPowerCable.PlanHangarFeed(terrain,hangar,command);
+            if(route.Length<2) continue;
+            powerCables[hangar]=SolarPowerCable.Install(hangar,command,route);
+            RefreshCableCrossings();
+            yield return null;
         }
     }
 
