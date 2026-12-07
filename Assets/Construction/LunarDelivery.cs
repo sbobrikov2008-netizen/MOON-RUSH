@@ -380,6 +380,12 @@ internal sealed class LunarDelivery
         foreach(var passenger in CrewManifest)
             if(passenger.Person!=null && !passenger.Person.Lost)
             {
+                if(passenger.Person.Arrival<0 && Ration!=null)
+                    for(int resource=0;resource<3;resource++)
+                    {
+                        passenger.Person.Supplies[resource]=Math.Max(passenger.Person.Supplies[resource],Ration(resource));
+                        passenger.Person.DaysWithoutSupply[resource]=0d;
+                    }
                 passenger.Person.Arrival=ColonyDay;
                 passenger.Person.InFlight=false;
             }

@@ -118,6 +118,7 @@ public sealed partial class MoonRushConstruction
             operations.CrashRecorded=ReportLunarImpact;
             operations.PadCollisionImpact=DestroyCollisionArea;
             operations.StaffingEnabled=true;
+            operations.CrewLanded=()=>TickColony(0);
             operations.SuitRefillAvailable=member=>CanAccessOxygen(member);
             operations.SuitOxygenExhausted=member=>ReportSurvivalDeath(member,"Кислород в скафандре исчерпан");
             operations.OverlapEarthPreparation=true;

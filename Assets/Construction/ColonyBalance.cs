@@ -35,6 +35,7 @@ internal sealed class ColonyPersonnel
             InFlight=false;
             Assignment=null;
             Workplace=null;
+            Worksite=null;
             DeathDate=DateTime.UtcNow.ToString("yyyy-MM-dd",System.Globalization.CultureInfo.InvariantCulture);
             DeathFlight=flight;
             DeathCause=cause;
@@ -42,6 +43,7 @@ internal sealed class ColonyPersonnel
         }
         internal string Assignment;
         internal BuildingKind? Workplace;
+        internal BuildingInstance Worksite;
         internal Member(string name,int age,string home,string university)
         { Name=name; Age=age; Home=home; University=university; }
         internal bool Available=>Arrival<0 && !InFlight && !Lost;

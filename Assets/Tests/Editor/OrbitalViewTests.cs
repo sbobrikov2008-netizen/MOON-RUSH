@@ -24,6 +24,20 @@ public sealed class OrbitalViewTests
         Assert.That(Vector2.Distance(middle,Vector2.Lerp(start,finish,.5f)),Is.GreaterThan(23f));
     }
 
+    [TestCase(0f)]
+    [TestCase(.5f)]
+    [TestCase(1f)]
+    public void ShipNoseFollowsRendezvousTangent(float progress)
+    {
+        var route=ViewMath("TransferPoint");
+        var moon=(Vector2)ViewMath("MoonPosition").Invoke(null,new object[]{26f});
+        var start=(Vector2)route.Invoke(null,new object[]{Mathf.Max(0f,progress-.005f),moon});
+        var end=(Vector2)route.Invoke(null,new object[]{Mathf.Min(1f,progress+.005f),moon});
+        float angle=(float)ViewMath("TransferHeading").Invoke(null,new object[]{progress,moon});
+        var nose=(Vector2)(Quaternion.Euler(0,0,angle)*Vector3.up);
+        Assert.That(Vector2.Dot(nose,(end-start).normalized),Is.GreaterThan(.998f));
+    }
+
     [TestCase(.92f)]
     [TestCase(1f)]
     [TestCase(2.25f)]

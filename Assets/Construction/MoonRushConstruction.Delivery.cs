@@ -99,15 +99,16 @@ public sealed partial class MoonRushConstruction
             if(inspectedCargo!=null && (inspectedCargo.Root==null || !inspectedCargo.Root.gameObject.activeSelf))
                 CloseInspection();
         };
-        var toggle=Rect("Open space map",canvas,Vector2.zero,Vector2.zero,new Vector2(30f,28f),new Vector2(216f,56f));
+        lunarNavigation=Rect("Lunar navigation",canvas,Vector2.zero,Vector2.zero,new Vector2(24f,24f),new Vector2(216f,100f));
+        var toggle=Rect("Open space map",lunarNavigation,Vector2.zero,Vector2.zero,Vector2.zero,new Vector2(216f,44f));
         HudButton(toggle,()=>ShowTravel(1));
-        var icon=Thumbnail(Rect("Orbit",toggle,TopLeft,TopLeft,new Vector2(16,-12),new Vector2(32,32)),FlightPicture("Orbit"));
+        var icon=Thumbnail(Rect("Orbit",toggle,TopLeft,TopLeft,new Vector2(13,-6),new Vector2(32,32)),Resources.Load<Texture2D>("Dashboard/SolarSystem"));
         icon.color=Accent;
-        Label(Rect("Map title",toggle,TopLeft,TopLeft,new Vector2(58,-12),new Vector2(145,34)),
-            "Карта",21,Light,FontStyles.Bold);
+        Label(Rect("Map title",toggle,TopLeft,TopLeft,new Vector2(51,-5),new Vector2(158,34)),
+            "Солнечная система",16,Light,FontStyles.Bold);
 
-        var earthShortcut=Rect("Direct Earth shortcut",canvas,Vector2.one,Vector2.one,
-            new Vector2(-28f,-75f),new Vector2(216f,44f));
+        var earthShortcut=Rect("Direct Earth shortcut",lunarNavigation,Vector2.zero,Vector2.zero,
+            new Vector2(0f,51f),new Vector2(216f,44f));
         HudButton(earthShortcut,()=>ShowTravel(2));
         Centered(earthShortcut,"На Землю",17,Light);
 
@@ -592,6 +593,8 @@ public sealed partial class MoonRushConstruction
         RefreshTravel();
     }
 
+    RectTransform lunarNavigation;
+
     void ShowTravel(int screen)
     {
         if(travelScreen==0 && screen!=0)
@@ -620,6 +623,10 @@ public sealed partial class MoonRushConstruction
         ClosePayloadCard();
         if(screen==2 && travelScreen!=2) ResetPortFraming();
         travelScreen=screen;
+        lunarNavigation.gameObject.SetActive(screen==0);
+        lunarReadouts.gameObject.SetActive(screen==0);
+        PositionMessageHistory(screen==0);
+        RefreshLunarReadouts();
         travelOverlay.gameObject.SetActive(screen!=0);
         if(screen==0) return;
         travelFade.alpha=.35f;
@@ -695,7 +702,8 @@ public sealed partial class MoonRushConstruction
     {
         internal LunarDelivery Mission;
         internal Vector2 Rendezvous;
-        internal RectTransform Marker;
+        internal RectTransform Marker, Ship;
+        internal float Heading;
     }
 
     readonly List<OrbitalFlight> orbitalFlights=new();
@@ -711,7 +719,10 @@ public sealed partial class MoonRushConstruction
             manifestPanel.gameObject.SetActive(true);
             RefreshTravel();
         });
-        Thumbnail(Stretch("Transport icon",flight.Marker,8,4,8,4),mission.Small?expeditionIcon:transportIcon);
+        flight.Ship=Rect("Oriented transport",flight.Marker,Middle,Middle,Vector2.zero,new Vector2(32f,39f));
+        Thumbnail(Stretch("Transport icon",flight.Ship,0,0,0,0),mission.Small?expeditionIcon:transportIcon);
+        flight.Heading=TransferHeading(mission.Progress,rendezvous);
+        flight.Ship.localRotation=Quaternion.Euler(0,0,flight.Heading);
         Centered(Rect("Flight number",flight.Marker,TopLeft,TopLeft,new Vector2(-14f,5f),new Vector2(73f,19f)),
             mission.Flight,12,Light);
         orbitalFlights.Add(flight);
@@ -719,7 +730,10 @@ public sealed partial class MoonRushConstruction
 
     void TickTravel()
     {
+        bool loading=delivery.State==LunarDelivery.Stage.Loading;
         delivery.Tick(Time.deltaTime);
+        if(loading && delivery.State==LunarDelivery.Stage.Ready)
+            Notify(NoticeKind.Positive,"Загрузка ракеты завершена");
         if(delivery.State==LunarDelivery.Stage.Transit)
         {
             var mission=delivery.DetachTransitMission();
@@ -734,6 +748,9 @@ public sealed partial class MoonRushConstruction
             Vector2 location=TransferPoint(flight.Mission.Progress,flight.Rendezvous);
             if(flight.Mission.State==LunarDelivery.Stage.Holding) location+=new Vector2(0f,22f*holding++);
             flight.Marker.anchoredPosition=location;
+            float target=TransferHeading(flight.Mission.Progress,flight.Rendezvous);
+            flight.Heading=Mathf.MoveTowardsAngle(flight.Heading,target,150f*Time.unscaledDeltaTime);
+            flight.Ship.localRotation=Quaternion.Euler(0,0,flight.Heading);
         }
         if(operations!=null)
             for(int i=0;i<orbitalFlights.Count;i++)

@@ -107,6 +107,13 @@ public sealed partial class MoonRushConstruction
         return new Vector3(Mathf.Sin(longitude)*scale,Mathf.Sin(latitude),Mathf.Cos(longitude)*scale);
     }
 
+    internal static float TransferHeading(float progress,Vector2 destination)
+    {
+        Vector2 tangent=TransferPoint(Mathf.Min(1f,progress+.01f),destination)-
+            TransferPoint(Mathf.Max(0f,progress-.01f),destination);
+        return Mathf.Atan2(tangent.y,tangent.x)*Mathf.Rad2Deg-90f;
+    }
+
     internal static Vector2 TransferPoint(float progress,Vector2 destination)
     {
         // A shallow, continuously curving transfer with a tangent departure and a direct approach.
@@ -176,9 +183,7 @@ public sealed partial class MoonRushConstruction
             if(trackedShip.texture!=icon) ShowThumbnail(trackedShip,icon);
             Vector2 where=TransferPoint(progress,arrivalMoon);
             tracker.anchoredPosition=where;
-            Vector2 axis=TransferPoint(Mathf.Min(1,progress+.01f),arrivalMoon)-
-                TransferPoint(Mathf.Max(0,progress-.01f),arrivalMoon);
-            tracker.localRotation=Quaternion.Euler(0,0,Mathf.Atan2(axis.y,axis.x)*Mathf.Rad2Deg-90);
+            trackedShip.rectTransform.localRotation=Quaternion.Euler(0,0,TransferHeading(progress,arrivalMoon));
         }
         if(active || selected!=null)
         {

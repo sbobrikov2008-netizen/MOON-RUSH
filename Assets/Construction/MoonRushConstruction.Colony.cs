@@ -48,11 +48,53 @@ public sealed partial class MoonRushConstruction
     readonly double[] reserveDays=new double[3];
     static readonly string[] resourceNames={"Продовольствие","Вода","Кислород"};
 
+    RectTransform lunarReadouts;
+    readonly TextMeshProUGUI[] lunarValues=new TextMeshProUGUI[4];
+    readonly Image[] lunarSurfaces=new Image[4];
+
+    void CreateLunarReadouts(Transform canvas)
+    {
+        lunarReadouts=Rect("Lunar resources",canvas,Vector2.one,Vector2.one,new Vector2(-24f,-18f),new Vector2(220,230));
+        var entries=new[]{("Кислород","Oxygen"),("Продовольствие","Food"),("Вода","Water"),("Персонал","Population")};
+        for(int i=0;i<entries.Length;i++)
+        {
+            var tile=Rect(entries[i].Item1,lunarReadouts,TopLeft,TopLeft,new Vector2(0,-i*43),new Vector2(220,39));
+            lunarSurfaces[i]=Fill(tile,HudTile);
+            Round(lunarSurfaces[i]);
+            lunarSurfaces[i].raycastTarget=false;
+            Label(Rect("Название",tile,TopLeft,TopLeft,new Vector2(12,-4),new Vector2(98,16)),
+                entries[i].Item1,11,Muted);
+            lunarValues[i]=Label(Rect("Запас",tile,TopLeft,TopLeft,new Vector2(12,-17),new Vector2(162,20)),
+                "0",17,Light,FontStyles.Bold);
+            FitHudText(lunarValues[i],12,17);
+            var icon=Picture(Rect("Значок ресурса",tile,Vector2.one,Vector2.one,new Vector2(-9,-7),new Vector2(25,25)),
+                Resources.Load<Texture2D>("Dashboard/"+entries[i].Item2));
+            icon.color=Accent;
+            icon.raycastTarget=false;
+        }
+        var stats=Rect("Colony statistics",lunarReadouts,TopLeft,TopLeft,new Vector2(0,-173),new Vector2(220,39));
+        HudButton(stats,()=>SetDashboardOpen(!colonyPanel.gameObject.activeSelf));
+        Centered(stats,"Полная статистика",16,Light);
+        RefreshLunarReadouts();
+    }
+
+    void RefreshLunarReadouts()
+    {
+        if(lunarReadouts==null || !lunarReadouts.gameObject.activeSelf) return;
+        for(int i=0;i<4;i++)
+        {
+            int resource=i==0?2:i-1;
+            double stock=i==3?staffingTotal:TotalReserve(resource);
+            bool shortage=i<3 && staffingTotal>0 && dailyDemand[resource]>dailyOutput[resource] &&
+                stock<dailyDemand[resource]-dailyOutput[resource];
+            string text=i==3?$"{staffingTotal}":$"{stock:0.#} {(resource==1?"л":"кг")}";
+            if(lunarValues[i].text!=text) lunarValues[i].text=text;
+            lunarSurfaces[i].color=shortage?new Color32(104,40,52,240):HudTile;
+        }
+    }
+
     void CreateColonyDashboard(Transform canvas)
     {
-        var button=Rect("Colony statistics",canvas,TopLeft,TopLeft,new Vector2(18,-18),new Vector2(224,43));
-        HudButton(button,()=>SetDashboardOpen(!colonyPanel.gameObject.activeSelf));
-        Centered(button,"Статистика базы",16,Light);
         colonyPanel=Rect("Colony dashboard",canvas,Middle,Middle,Vector2.zero,new Vector2(1010,720));
         Round(Fill(colonyPanel,HudSurface));
         Label(Rect("Statistics title",colonyPanel,TopLeft,TopLeft,new Vector2(26,-13),new Vector2(410,43)),
@@ -188,6 +230,7 @@ public sealed partial class MoonRushConstruction
         {
             member.Assignment=null;
             member.Workplace=null;
+            member.Worksite=null;
             if(member.Arrival>=0 && !member.Lost) staffingTotal++;
         }
         int population=staffingTotal;
@@ -231,7 +274,7 @@ public sealed partial class MoonRushConstruction
             }
             if(staffingTotal-staffingUsed<required) continue;
             coordinators+=Assign(coordination,"Координация базы",BuildingKind.CommandPost);
-            site.AssignedWorkers=Assign(required,site.Definition.title,kind);
+            site.AssignedWorkers=Assign(required,site.Definition.title,kind,site);
             site.MissingLaboratory=false;
             site.StaffEfficiency=1f;
             if(kind==BuildingKind.ScienceLab || kind==BuildingKind.ResearchModule) workingLab=true;
@@ -323,7 +366,8 @@ public sealed partial class MoonRushConstruction
                     double available=previous/rate;
                     member.Supplies[i]=Math.Max(0d,previous-rate*days);
                     if(member.Lost || casualties?.ContainsKey(member)==true || available>days+1e-8 ||
-                        i==2 && operations!=null && operations.HasSuitOxygen(member)) continue;
+                        i==2 && (operations!=null && operations.HasSuitOxygen(member) ||
+                            previous>0d && available+1e-8>=days)) continue;
                     member.DaysWithoutSupply[i]+=Math.Max(0d,days-available);
                     if(member.DaysWithoutSupply[i]+1e-8<SurvivalDays(i)) continue;
                     casualties??=new Dictionary<ColonyPersonnel.Member,string>();
@@ -367,9 +411,10 @@ public sealed partial class MoonRushConstruction
             if(escalation==2) ReportImportantEvent(NoticeKind.Emergency,alert.ToString());
             else Notify(NoticeKind.Warning,alert.ToString());
         }
+        RefreshLunarReadouts();
         RefreshColonyDashboard();
 
-        int Assign(int need,string workplace,BuildingKind kind)
+        int Assign(int need,string workplace,BuildingKind kind,BuildingInstance site=null)
         {
             int count=0;
             foreach(var member in personnel.Members)
@@ -378,6 +423,7 @@ public sealed partial class MoonRushConstruction
                 if(member.Arrival<0 || member.Lost || member.Assignment!=null) continue;
                 member.Assignment=workplace;
                 member.Workplace=kind;
+                member.Worksite=site;
                 count++;
             }
             staffingUsed+=count;
@@ -456,7 +502,7 @@ public sealed partial class MoonRushConstruction
         Display(powerCard,1,colonyPowerDemand.ToString("F1"));
         double powerNet=colonyPowerGeneration-colonyPowerDemand;
         Display(powerCard,2,Signed(powerNet),BalanceTint(powerNet));
-        var activity=operations?.WorkerActivityCounts()??default;
+        var activity=operations?.WorkerActivityCounts(staffingUsed)??(working:staffingUsed,resting:0);
         Display(populationCard,0,staffingTotal.ToString());
         Display(populationCard,1,activity.working.ToString());
         Display(populationCard,2,activity.resting.ToString());

@@ -19,6 +19,9 @@ internal sealed partial class LunarColonyOperations
         return true;
     }
 
+    static readonly BuildingKind[] AlternateIndoorWork=
+        {BuildingKind.ScienceLab,BuildingKind.Greenhouse,BuildingKind.AirlockCapsule};
+
     enum ArrivalTask { InspectPad, SurveyStorage, CheckGear, CheckEquipment, CollectSample, SurveyTerrain }
 
     sealed class ArrivalDuty
@@ -29,8 +32,12 @@ internal sealed partial class LunarColonyOperations
         internal ArrivalTask Current;
         internal float NextPlan, Until, ProgressAt, BestDistance, LastApproach;
         internal bool Assigned, Working, OnApron, LeavingApron, HasVisitedTerrain;
-        internal int Visit, FailedPlans;
-        internal float Oxygen=SuitOxygenSeconds, RefillAt, AirlockRetryAt;
+        internal int Visit, FailedPlans, SupplyFailures;
+        internal float AirlockProgressAt;
+        internal Vector3 AirlockProgress,AirlockOrigin;
+        internal bool ReversingAirlock;
+        internal readonly Stack<Vector3> AirlockTrail=new();
+        internal float Oxygen=SuitOxygenSeconds, RefillAt, AirlockRetryAt, NextOxygenCheck;
         internal Vector3 Supply;
         internal bool Returning, HeadingToAirlock, SupplyAssigned;
         internal BuildingInstance DestinationRoom;
@@ -85,6 +92,7 @@ internal sealed partial class LunarColonyOperations
         };
     }
 
+    internal System.Action CrewLanded;
     internal System.Func<ColonyPersonnel.Member,bool> SuitRefillAvailable;
     internal System.Action<ColonyPersonnel.Member> SuitOxygenExhausted;
 
@@ -119,18 +127,34 @@ internal sealed partial class LunarColonyOperations
                 if(!agent.IndoorArrival && duty.HasVisitedTerrain && !agent.EnteringBase)
                 {
                     duty.Oxygen=Mathf.Max(0f,duty.Oxygen-Time.deltaTime);
-                    if(duty.Oxygen<=0f && SuitRefillAvailable?.Invoke(member)==true)
+                    float returnOxygen=ReturnSeconds(position,SupplyPoint(agent))+EvaReserveSeconds;
+                    if(duty.Oxygen<=returnOxygen && now>=duty.NextOxygenCheck)
                     {
-                        // Station oxygen remains available while the worker returns for a refill.
-                        duty.Oxygen=Mathf.Min(EvaReserveSeconds,Time.deltaTime*2f);
+                        duty.NextOxygenCheck=now+4f;
+                        // The colony simulation already charges oxygen against this worker.
+                        if(SuitRefillAvailable?.Invoke(member)==true)
+                        {
+                            duty.Oxygen=SuitOxygenSeconds;
+                            if(duty.Returning)
+                            {
+                                duty.Returning=false;
+                                duty.RefillAt=0f;
+                                FinishArrivalDuty(agent,duty,now);
+                            }
+                        }
                     }
-                    else if(duty.Oxygen<=0f)
+                    if(duty.Oxygen<=0f)
                     {
-                        SuitOxygenExhausted?.Invoke(member);
-                        if(member.Lost) agent.Model.Root.gameObject.SetActive(false);
-                        continue;
+                        // Recheck synchronously before reporting a death, even between scheduled refills.
+                        if(SuitRefillAvailable?.Invoke(member)==true) duty.Oxygen=SuitOxygenSeconds;
+                        else
+                        {
+                            SuitOxygenExhausted?.Invoke(member);
+                            if(member.Lost) agent.Model.Root.gameObject.SetActive(false);
+                            continue;
+                        }
                     }
-                    if(!duty.Returning && duty.Oxygen<=ReturnSeconds(position,SupplyPoint(agent))+EvaReserveSeconds)
+                    if(!duty.Returning && duty.Oxygen<=returnOxygen)
                     {
                         FinishArrivalDuty(agent,duty,now);
                         agent.CarryingSample=false;
@@ -223,6 +247,11 @@ internal sealed partial class LunarColonyOperations
                     duty.OnApron=duty.LeavingApron=false;
                     duty.HasVisitedTerrain=true;
                     duty.LastApproach=now;
+                    if(StaffingEnabled && agent.Passenger.Person!=null)
+                    {
+                        FinishArrivalDuty(agent,duty,now);
+                        continue;
+                    }
                 }
                 if((position-duty.LastPosition).sqrMagnitude>.09f)
                 {
@@ -408,15 +437,21 @@ internal sealed partial class LunarColonyOperations
         worker.Next=now;
     }
 
-    internal (int working,int resting) WorkerActivityCounts()
+    internal (int working,int resting) WorkerActivityCounts(int assigned)
     {
-        int working=0,resting=0;
+        int working=assigned,resting=0;
         foreach(var worker in arrivedCrew)
         {
             if(worker.Passenger?.Person?.Lost!=false || worker.Disembarking) continue;
             var duty=worker.Arrival;
-            if(duty.Sleeping) resting++;
-            else if(worker.HasWork || worker.CarryingSample || duty.Working || duty.Assigned && worker.Route.Count>0)
+            bool hasAssignment=worker.Passenger.Person.Assignment!=null;
+            if(duty.Sleeping)
+            {
+                resting++;
+                if(hasAssignment) working--;
+            }
+            else if(!hasAssignment && (worker.HasWork || worker.CarryingSample || duty.Working ||
+                duty.Assigned && worker.Route.Count>0))
                 working++;
         }
         return (working,resting);
@@ -455,11 +490,14 @@ internal sealed partial class LunarColonyOperations
         {
             if(agent.Route.Count>0)
             {
-                Step(agent,.88f,true,false);
-                return true;
+                if(AdvanceAirlockTransit(agent,now)) return true;
             }
             agent.OnRamp=false;
-            agent.IndoorArrival=agent.EnteringBase;
+            bool reversed=agent.Arrival.ReversingAirlock;
+            agent.IndoorArrival=reversed?agent.LeavingBase:agent.EnteringBase;
+            agent.Arrival.ReversingAirlock=false;
+            agent.Arrival.AirlockTrail.Clear();
+            if(reversed) agent.Arrival.AirlockRetryAt=now+8f;
             agent.EnteringBase=agent.LeavingBase=false;
             agent.Arrival.Assigned=false;
             agent.Arrival.Working=false;
@@ -482,13 +520,14 @@ internal sealed partial class LunarColonyOperations
         var duty=agent.Arrival;
         if(delivery.State==LunarDelivery.Stage.Unloading || agent.CarryingSample || !duty.HasVisitedTerrain) return false;
         bool wantsEntry=duty.Returning || duty.CommandDesk>=0 || duty.ReliefDesk>=0 || duty.Bed>=0 ||
-            duty.Visit>0 && duty.Visit%3==0 && !duty.Assigned;
+            !duty.Assigned && (member.Worksite!=null || duty.Visit>0 && duty.Visit%3==0);
         if(!wantsEntry || now<duty.AirlockRetryAt) return false;
         var airlock=agent.Airlock;
         if(now>=agent.NextAirlockCheck)
         {
             agent.NextAirlockCheck=now+3f;
-            var requiredRoom=duty.CommandDesk>=0 || duty.ReliefDesk>=0?staffedCommand:duty.BedRoom;
+            var requiredRoom=duty.CommandDesk>=0 || duty.ReliefDesk>=0?staffedCommand:
+                duty.BedRoom??member.Worksite;
             if(!HasInteriorLink(airlock) || requiredRoom!=null && !ReachableFromRoom(airlock,requiredRoom))
             {
                 airlock=null;
@@ -496,8 +535,7 @@ internal sealed partial class LunarColonyOperations
                 foreach(var site in buildings)
                     if(site!=null && site.Kind==BuildingKind.AirlockCapsule && HasInteriorLink(site))
                     {
-                        var destination=duty.CommandDesk>=0 || duty.ReliefDesk>=0?staffedCommand:duty.BedRoom;
-                        if(destination!=null && !ReachableFromRoom(site,destination)) continue;
+                        if(requiredRoom!=null && !ReachableFromRoom(site,requiredRoom)) continue;
                         float distance=(site.transform.position-agent.Model.Root.position).sqrMagnitude;
                         if(distance>=nearest) continue;
                         airlock=site;
@@ -533,6 +571,7 @@ internal sealed partial class LunarColonyOperations
             agent.ExteriorDuty=false;
             agent.HasWork=false;
             agent.EnteringBase=agent.OnRamp=true;
+            StartAirlockTransit(agent,now);
             closeAirlockAt=now+18f;
         }
         else if(agent.Route.Count>0)
@@ -578,6 +617,37 @@ internal sealed partial class LunarColonyOperations
             }
         }
         return true;
+    }
+
+    void StartAirlockTransit(Agent agent,float now)
+    {
+        var duty=agent.Arrival;
+        duty.AirlockTrail.Clear();
+        duty.AirlockOrigin=duty.AirlockProgress=agent.Model.Root.position;
+        duty.AirlockProgressAt=now;
+        duty.ReversingAirlock=false;
+    }
+
+    bool AdvanceAirlockTransit(Agent agent,float now)
+    {
+        var duty=agent.Arrival;
+        int remaining=agent.Route.Count;
+        Step(agent,.88f,true,false);
+        if(!duty.ReversingAirlock && agent.Route.Count<remaining)
+            duty.AirlockTrail.Push(agent.Model.Root.position);
+        if((agent.Model.Root.position-duty.AirlockProgress).sqrMagnitude>.04f)
+        {
+            duty.AirlockProgress=agent.Model.Root.position;
+            duty.AirlockProgressAt=now;
+        }
+        if(!duty.ReversingAirlock && agent.Route.Count>0 && now-duty.AirlockProgressAt>=3f)
+        {
+            agent.Route.Clear();
+            while(duty.AirlockTrail.Count>0) agent.Route.Enqueue(duty.AirlockTrail.Pop());
+            agent.Route.Enqueue(duty.AirlockOrigin);
+            duty.ReversingAirlock=true;
+        }
+        return agent.Route.Count>0;
     }
 
     void TickIndoorCrew(Agent agent,int lane,float now)
@@ -637,7 +707,7 @@ internal sealed partial class LunarColonyOperations
         agent.ExteriorDuty=destination==null && (++agent.Trips%3==0 || agent.Room.Kind==BuildingKind.Habitat);
         var goal=destination?.Kind??(agent.ExteriorDuty?BuildingKind.AirlockCapsule:
             agent.Passenger.Person.Workplace??(agent.Trips%2==0?BuildingKind.ScienceLab:BuildingKind.Greenhouse));
-        if(goal==BuildingKind.AirlockCapsule && agent.Room.Kind==goal &&
+        if(goal==BuildingKind.AirlockCapsule && agent.Room.Kind==goal && now>=duty.AirlockRetryAt &&
             CrewAirlockAvailable(agent.Room,agent) && TryExitAirlock(agent.Room,lane,out Vector3 inside))
         {
             agent.Airlock=agent.Room;
@@ -645,10 +715,21 @@ internal sealed partial class LunarColonyOperations
             agent.Route.Enqueue(inside);
             for(int step=0;step<=8;step++) agent.Route.Enqueue(AirlockStep(agent.Airlock,lane,step));
             agent.LeavingBase=agent.OnRamp=true;
+            StartAirlockTransit(agent,now);
             closeAirlockAt=now+18f;
             return;
         }
-        var route=FindWorkRoute(agent.Room,goal,destination);
+        var assignedSite=agent.Passenger.Person.Worksite;
+        var route=FindWorkRoute(agent.Room,goal,destination??(assignedSite?.Kind==goal?assignedSite:null));
+        if(route.Count==0 && destination==null && agent.Room.Kind!=goal)
+        {
+            foreach(var alternative in AlternateIndoorWork)
+            {
+                if(alternative==goal) continue;
+                route=FindWorkRoute(agent.Room,alternative);
+                if(route.Count>0) break;
+            }
+        }
         if(route.Count>0)
         {
             var origin=agent.Room;
@@ -732,6 +813,7 @@ internal sealed partial class LunarColonyOperations
                 duty.Oxygen=SuitOxygenSeconds;
                 duty.Returning=false;
                 duty.RefillAt=0f;
+                duty.SupplyFailures=0;
                 duty.NextPlan=now+.6f;
             }
             return;
@@ -744,7 +826,11 @@ internal sealed partial class LunarColonyOperations
                 duty.LastPosition=agent.Model.Root.position;
                 duty.ProgressAt=now;
             }
-            if(now-duty.ProgressAt>3f) agent.Route.Clear();
+            if(now-duty.ProgressAt>3f)
+            {
+                agent.Route.Clear();
+                duty.SupplyFailures++;
+            }
         }
         else if(now>=duty.NextPlan && planFrame!=Time.frameCount)
         {
@@ -752,7 +838,18 @@ internal sealed partial class LunarColonyOperations
             duty.NextPlan=now+.85f;
             duty.ProgressAt=now;
             duty.LastPosition=agent.Model.Root.position;
-            FindStep(agent,home,false);
+            if(!FindStep(agent,home,false)) duty.SupplyFailures++;
+            if(duty.SupplyFailures>=3)
+            {
+                duty.SupplyFailures=0;
+                duty.SupplyAssigned=false;
+                if(SuitRefillAvailable?.Invoke(agent.Passenger.Person)==true)
+                {
+                    duty.Oxygen=SuitOxygenSeconds;
+                    duty.Returning=false;
+                    FinishArrivalDuty(agent,duty,now);
+                }
+            }
         }
     }
 
@@ -857,6 +954,7 @@ internal sealed partial class LunarColonyOperations
             duty.Target=Grounded(equipment.transform.position+direction*(equipment.Definition.footprintRadius+3f));
         else if(duty.Pad!=null && duty.Current==ArrivalTask.CheckEquipment)
             duty.Target=Grounded(Local(duty.Pad,-17f-(agent.Passenger.Seat%3)*1.6f,0,-13f-agent.Passenger.Seat*.8f));
+        if(duty.LeavingApron) return;
         if(StaffingEnabled && agent.Passenger.Person!=null && !IsEvaDestination(agent,duty.Target))
         {
             for(int i=1;i<=8;i++)
@@ -880,6 +978,35 @@ internal sealed partial class LunarColonyOperations
         if(agent.Sample!=null) agent.Sample.gameObject.SetActive(false);
         duty.Assigned=duty.Working=duty.OnApron=duty.LeavingApron=false;
         duty.NextPlan=now+.20f+(agent.Passenger.Seat%3)*.12f;
+    }
+
+    void AdvanceDisembarking(Agent agent)
+    {
+        if(agent.Route.Count==0) return;
+        Step(agent,1.02f,true,false);
+        var duty=agent.Arrival;
+        Vector3 position=agent.Model.Root.position;
+        if((position-duty.LastPosition).sqrMagnitude>.04f)
+        {
+            duty.LastPosition=position;
+            duty.ProgressAt=Time.time;
+            return;
+        }
+        if(duty.Pad==null || Time.time-duty.ProgressAt<3f) return;
+        Vector3 local=duty.Pad.transform.InverseTransformPoint(position);
+        if(local.x>-7f || local.y>1.1f) return; // Stay on the staircase until its landing.
+        duty.ProgressAt=Time.time;
+        for(int attempt=0;attempt<4;attempt++)
+        {
+            float side=(agent.Passenger.Seat+attempt)%2==0?1f:-1f;
+            float offset=side*(1.3f+attempt/2*1.1f);
+            Vector3 clear=Local(duty.Pad,Mathf.Min(local.x-.55f,-11f),.52f,local.z+offset);
+            Vector3 heading=PressureCorridor.Horizontal(clear-position);
+            if(!IsOutsideClear(clear,heading,false,duty.Pad) || !CanAdvance(agent,position,clear,false,true)) continue;
+            agent.Route.Clear();
+            agent.Route.Enqueue(clear);
+            return;
+        }
     }
 
     bool PrepareArrivalCrew(bool unloading)
@@ -915,7 +1042,7 @@ internal sealed partial class LunarColonyOperations
                 }
                 continue;
             }
-            if(agent.Route.Count>0) Step(agent,1.02f,true,false);
+            AdvanceDisembarking(agent);
             if(agent.Route.Count>0)
                 hatchClear&=rocket.root.InverseTransformPoint(agent.Model.Root.position).x<-3.75f;
             else
@@ -939,6 +1066,8 @@ internal sealed partial class LunarColonyOperations
             };
             agent.Model.Root.SetPositionAndRotation(rocket.root.TransformPoint(new Vector3(-1.68f,5.74f,0)),
                 launchPad.transform.rotation*Quaternion.Euler(0,-90,0));
+            agent.Arrival.LastPosition=agent.Model.Root.position;
+            agent.Arrival.ProgressAt=Time.time;
             agent.Route.Enqueue(rocket.root.TransformPoint(new Vector3(-2.68f,5.74f,0)));
             for(int i=1;i<=18;i++)
             {
@@ -946,7 +1075,9 @@ internal sealed partial class LunarColonyOperations
                 agent.Route.Enqueue(rocket.root.TransformPoint(new Vector3(-2.68f-t*PassengerStairRun,5.74f*(1-t),0)));
             }
             int slot=passenger.Seat-1;
-            agent.Arrival.Tasks.Enqueue(slot%3==1?ArrivalTask.SurveyStorage:
+            if(StaffingEnabled && passenger.Person!=null)
+                agent.Arrival.Tasks.Enqueue(ArrivalTask.SurveyTerrain);
+            else agent.Arrival.Tasks.Enqueue(slot%3==1?ArrivalTask.SurveyStorage:
                 slot%3==2?ArrivalTask.CheckEquipment:ArrivalTask.InspectPad);
             agent.Arrival.Tasks.Enqueue(ArrivalTask.CheckGear);
             agent.Arrival.Tasks.Enqueue(ArrivalTask.CollectSample);

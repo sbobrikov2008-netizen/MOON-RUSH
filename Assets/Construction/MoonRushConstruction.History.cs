@@ -15,9 +15,20 @@ public sealed partial class MoonRushConstruction
     readonly List<(RectTransform root,float height)> messageCards=new List<(RectTransform,float)>();
     TextMeshProUGUI emptyHistory,messageBadge,clearMessagesLabel;
 
+    RectTransform messageButton;
+
+    void PositionMessageHistory(bool lunar)
+    {
+        var anchor=lunar?TopLeft:Vector2.one;
+        messageButton.anchorMin=messageButton.anchorMax=messageButton.pivot=anchor;
+        messageButton.anchoredPosition=lunar?new Vector2(24f,-64f):new Vector2(-28f,-17f);
+        messageHistory.anchorMin=messageHistory.anchorMax=messageHistory.pivot=anchor;
+        messageHistory.anchoredPosition=lunar?new Vector2(24f,-115f):new Vector2(-28f,-69f);
+    }
+
     void CreateMessageHistory(Transform canvas)
     {
-        var button=Rect("Open message history",canvas,Vector2.one,Vector2.one,new Vector2(-28f,-17f),new Vector2(61f,42f));
+        var button=messageButton=Rect("Open message history",canvas,Vector2.one,Vector2.one,new Vector2(-28f,-17f),new Vector2(61f,42f));
         HudButton(button,()=>ShowMessageHistory(!messageHistory.gameObject.activeSelf));
         var bubble=Rect("Message bubble",button,Middle,Middle,new Vector2(0f,1f),new Vector2(29f,20f));
         var silhouette=Fill(bubble,Light);
@@ -72,6 +83,7 @@ public sealed partial class MoonRushConstruction
         var clear=Rect("Clear messages",messageHistory,new Vector2(1f,0f),new Vector2(1f,0f),new Vector2(-14f,12f),new Vector2(213f,35f));
         HudButton(clear,ClearMessageHistory);
         clearMessagesLabel=Centered(clear,"Очистить историю",14,Light);
+        PositionMessageHistory(true);
         messageHistory.gameObject.SetActive(false);
     }
 

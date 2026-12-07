@@ -1423,9 +1423,10 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
         help.gameObject.SetActive(false);
         CreateInspectionPanel(canvas.transform);
         CreateColonyHud(canvas.transform);
+        CreateLunarReadouts(canvas.transform);
         CreateColonyDashboard(canvas.transform);
         CreateTravel(canvas.transform);
-        var dayBadge=Rect("Game day",canvas.transform,TopLeft,TopLeft,new Vector2(260f,-17f),new Vector2(125f,38f));
+        var dayBadge=Rect("Game day",canvas.transform,TopLeft,TopLeft,new Vector2(24f,-17f),new Vector2(125f,38f));
         var daySurface=Fill(dayBadge,HudSurface);
         Round(daySurface);
         daySurface.raycastTarget=false;
@@ -1513,7 +1514,7 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
         float canvasScale = Mathf.Max(.01f, hudCanvas.scaleFactor);
         float widthFraction = Screen.width < Screen.height ? .90f : .52f;
         float widthLimit = Screen.width * widthFraction / InspectionWidth;
-        float heightLimit = (Screen.height - 116f * canvasScale) / InspectionHeight;
+        float heightLimit = (Screen.height - 342f * canvasScale) / InspectionHeight;
         float physicalScale = Mathf.Min(Mathf.Max(.78f, canvasScale), Mathf.Min(widthLimit, heightLimit));
         float localScale = physicalScale / canvasScale;
         if (!Mathf.Approximately(inspectionPanel.localScale.x, localScale))

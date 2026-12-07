@@ -139,7 +139,7 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
             for(int i=0;i<(StaffingEnabled?0:suited.Length);i++)
                 TickSurface(suited,i,anchor,false);
         TickDeliveredRovers();
-        if(openedAirlock!=null && Time.time>=closeAirlockAt)
+        if(openedAirlock!=null && Time.time>=closeAirlockAt && CrewAirlockAvailable(openedAirlock,null))
         {
             if(openedAirlock.TryGetComponent(out LunarBaseModule module) && module.SurfaceDoorOpen)
                 module.ToggleSurfaceDoor();
@@ -1413,6 +1413,7 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
                 return;
             }
             delivery.Touchdown();
+            CrewLanded?.Invoke();
             if(OverlapEarthPreparation && delivery==earthMission) delivery=delivery.DetachLandedMission() ?? delivery;
             firing=false;
         }
