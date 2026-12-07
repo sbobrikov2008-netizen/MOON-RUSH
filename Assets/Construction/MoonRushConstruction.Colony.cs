@@ -55,7 +55,7 @@ public sealed partial class MoonRushConstruction
     void CreateLunarReadouts(Transform canvas)
     {
         lunarReadouts=Rect("Lunar resources",canvas,Vector2.one,Vector2.one,new Vector2(-24f,-18f),new Vector2(220,230));
-        var entries=new[]{("Кислород","Oxygen"),("Продовольствие","Food"),("Вода","Water"),("Персонал","Population")};
+        var entries=new[]{("Кислород","OxygenCylinder"),("Продовольствие","Food"),("Вода","Water"),("Персонал","Population")};
         for(int i=0;i<entries.Length;i++)
         {
             var tile=Rect(entries[i].Item1,lunarReadouts,TopLeft,TopLeft,new Vector2(0,-i*43),new Vector2(220,39));
@@ -69,7 +69,7 @@ public sealed partial class MoonRushConstruction
             FitHudText(lunarValues[i],12,17);
             var icon=Picture(Rect("Значок ресурса",tile,Vector2.one,Vector2.one,new Vector2(-9,-7),new Vector2(25,25)),
                 Resources.Load<Texture2D>("Dashboard/"+entries[i].Item2));
-            icon.color=Accent;
+            icon.color=i==0?Color.white:Accent;
             icon.raycastTarget=false;
         }
         var stats=Rect("Colony statistics",lunarReadouts,TopLeft,TopLeft,new Vector2(0,-173),new Vector2(220,39));

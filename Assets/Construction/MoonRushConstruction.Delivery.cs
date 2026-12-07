@@ -99,18 +99,7 @@ public sealed partial class MoonRushConstruction
             if(inspectedCargo!=null && (inspectedCargo.Root==null || !inspectedCargo.Root.gameObject.activeSelf))
                 CloseInspection();
         };
-        lunarNavigation=Rect("Lunar navigation",canvas,Vector2.zero,Vector2.zero,new Vector2(24f,24f),new Vector2(216f,100f));
-        var toggle=Rect("Open space map",lunarNavigation,Vector2.zero,Vector2.zero,Vector2.zero,new Vector2(216f,44f));
-        HudButton(toggle,()=>ShowTravel(1));
-        var icon=Thumbnail(Rect("Orbit",toggle,TopLeft,TopLeft,new Vector2(13,-6),new Vector2(32,32)),Resources.Load<Texture2D>("Dashboard/SolarSystem"));
-        icon.color=Accent;
-        Label(Rect("Map title",toggle,TopLeft,TopLeft,new Vector2(51,-5),new Vector2(158,34)),
-            "Солнечная система",16,Light,FontStyles.Bold);
-
-        var earthShortcut=Rect("Direct Earth shortcut",lunarNavigation,Vector2.zero,Vector2.zero,
-            new Vector2(0f,51f),new Vector2(216f,44f));
-        HudButton(earthShortcut,()=>ShowTravel(2));
-        Centered(earthShortcut,"На Землю",17,Light);
+        CreateLunarNavigation(canvas);
 
         travelOverlay=Stretch("Earth and Moon screens",canvas,0,0,0,0);
         Fill(travelOverlay,new Color32(3,7,15,255));
@@ -593,6 +582,51 @@ public sealed partial class MoonRushConstruction
         RefreshTravel();
     }
 
+    void CreateLunarNavigation(Transform canvas)
+    {
+        const float width=288f, gap=8f, padding=14f, iconSize=34f, iconGap=12f;
+        const float height=LunarNavigationButtonHeight;
+        Vector2 leftCenter=new Vector2(0f,.5f);
+        lunarNavigation=Rect("Lunar navigation",canvas,Vector2.zero,Vector2.zero,
+            new Vector2(24f,24f),new Vector2(width,2f*height+gap));
+        AddButton("Direct Earth shortcut","На Землю","EarthShortcut",height+gap,2);
+        AddButton("Open space map","Солнечная система","SolarSystem",0f,1);
+
+        void AddButton(string name,string title,string texture,float y,int screen)
+        {
+            var tile=Rect(name,lunarNavigation,Vector2.zero,Vector2.zero,new Vector2(0f,y),new Vector2(width,height));
+            HudButton(tile,()=>ShowTravel(screen));
+            var icon=Picture(Rect("Navigation icon",tile,leftCenter,leftCenter,new Vector2(padding,0f),
+                new Vector2(iconSize,iconSize)),Resources.Load<Texture2D>("Dashboard/"+texture));
+            icon.raycastTarget=false;
+            const float labelStart=padding+iconSize+iconGap;
+            var caption=Label(Rect("Navigation title",tile,leftCenter,leftCenter,new Vector2(labelStart,0f),
+                new Vector2(width-labelStart-padding,height-8f)),title,18,Light,FontStyles.Bold);
+            caption.alignment=TextAlignmentOptions.MidlineLeft;
+            FitHudText(caption,15f,18f);
+            caption.textWrappingMode=TextWrappingModes.NoWrap;
+        }
+    }
+
+    void UpdateLunarNavigationScale()
+    {
+        if(lunarNavigation==null || !lunarNavigation.gameObject.activeSelf || hudCanvas==null) return;
+        float scale=LunarNavigationScale(Screen.width,hudCanvas.scaleFactor,lunarNavigation.sizeDelta.x);
+        if(!Mathf.Approximately(lunarNavigation.localScale.x,scale))
+            lunarNavigation.localScale=Vector3.one*scale;
+    }
+
+    static float LunarNavigationScale(float screenWidth,float canvasScale,float panelWidth)
+    {
+        if(canvasScale<=0f) return 1f;
+        const float minimumButtonPixels=40f;
+        const float maximumScreenFraction=.75f;
+        float minScale=minimumButtonPixels/(canvasScale*LunarNavigationButtonHeight);
+        float maxScale=screenWidth*maximumScreenFraction/(canvasScale*panelWidth);
+        return Mathf.Max(1f,Mathf.Min(minScale,maxScale));
+    }
+
+    const float LunarNavigationButtonHeight=48f;
     RectTransform lunarNavigation;
 
     void ShowTravel(int screen)
