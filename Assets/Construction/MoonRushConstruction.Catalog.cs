@@ -137,8 +137,9 @@ public sealed partial class MoonRushConstruction
             var button=CreateCatalogCard(catalogPages[page],caption,description,definition.thumbnail,
                 ()=>Select(definition),out var status,out var photo);
             selectionButtons.Add(definition,(button,status));
-            AddCatalogInfoButton((RectTransform)button.transform,caption,photo,BuildingSpecs(definition,true),
-                ()=>BuildingSpecs(definition,false),()=>Select(definition));
+            AddBuildingMetrics((RectTransform)button.transform,definition);
+            AddCatalogInfoButton((RectTransform)button.transform,caption,photo,
+                ()=>BuildingSpecs(definition),()=>Select(definition));
             if(definition.thumbnail==null)
                 StartCoroutine(RenderThumbnail(definition,shot=>
                 {
@@ -157,7 +158,7 @@ public sealed partial class MoonRushConstruction
             string title=LinkTitle(conveyor);
             Texture fallback=Resources.Load<Texture2D>(conveyor?"ConveyorCatalog":"PipelineCatalog");
             var card=CreateCatalogCard(catalogPages[1],title,LinkPurpose(conveyor),fallback,()=>BeginPipe(conveyor),out _,out var photo);
-            AddCatalogInfoButton((RectTransform)card.transform,title,photo,"Промышленное соединение",
+            AddCatalogInfoButton((RectTransform)card.transform,title,photo,
                 ()=>LinkPurpose(conveyor),()=>BeginPipe(conveyor));
             StartCoroutine(RenderStudio(title,parent=>BuildLinkStudio(parent,conveyor),shot=>
             {
@@ -226,12 +227,9 @@ public sealed partial class MoonRushConstruction
         catalogInfoBuild=null;
     }
 
-    void AddCatalogInfoButton(RectTransform card,string name,RawImage photo,string summary,
+    void AddCatalogInfoButton(RectTransform card,string name,RawImage photo,
         System.Func<string> details,UnityEngine.Events.UnityAction build)
     {
-        StatIcon(card,"HudChart",11,251,18);
-        var metric=StatLabel(card,summary,35,250,231,23,12,StatsMint);
-        FitHudText(metric,9,12);
         var info=Rect("Информация",card,Vector2.one,Vector2.one,new Vector2(-15,-15),new Vector2(37,34));
         HudButton(info,()=>
         {
@@ -252,7 +250,87 @@ public sealed partial class MoonRushConstruction
         Centered(info,"i",17,StatsMint);
     }
 
-    string BuildingSpecs(BuildingDefinition definition,bool compact)
+    void AddBuildingMetrics(RectTransform card,BuildingDefinition definition)
+    {
+        var needs=new List<(string icon,string value)>();
+        var yields=new List<(string icon,string value)>();
+        var kind=definition.kind;
+        if(definition.powerDemandKw>0f) needs.Add(("Power",$"{definition.powerDemandKw:0.#} кВт"));
+        int workers=CrewRequirement(kind);
+        if(workers>0) needs.Add(("HudWorker",$"{workers} чел."));
+        if(definition.solarCapacityKw>0f) yields.Add(("HudSolar",$"{definition.solarCapacityKw:0.#} кВт"));
+        switch(kind)
+        {
+            case BuildingKind.Greenhouse:
+                LifeSupport("HudFood","кг",colonyBalance.greenhouseCapacity,colonyBalance.foodPerPerson);
+                break;
+            case BuildingKind.WaterStation:
+                LifeSupport("HudWater","л",colonyBalance.waterCapacity,colonyBalance.waterPerPerson);
+                break;
+            case BuildingKind.OxygenStation:
+                LifeSupport("HudOxygen","кг",colonyBalance.oxygenCapacity,colonyBalance.oxygenPerPerson);
+                break;
+            case BuildingKind.MaterialsStation:
+                yields.Add(("HudOre",$"{definition.productionPerMinute:0.#} ед./мин"));
+                break;
+            case BuildingKind.Refinery:
+                yields.Add(("HudRefined",$"{colonyBalance.refineryPerMinute:0.#} ед./мин"));
+                break;
+            case BuildingKind.FuelWorks:
+                yields.Add(("HudFuel",$"{colonyBalance.fuelPerMinute:0.#} ед./мин"));
+                break;
+            case BuildingKind.ScienceLab:
+                yields.Add(("HudResearch",$"{colonyBalance.lunariteDiscoverySeconds:0.#} с / анализ"));
+                break;
+            case BuildingKind.FuelStorage:
+                needs.Add(("HudFuel",$"{ColonyIndustry.FuelCapacity:0.#} ед."));
+                break;
+            case BuildingKind.CargoHangar:
+                needs.Add(("Rover",$"{LunarColonyOperations.HangarCapacity} мест"));
+                break;
+            default:
+                if(definition.capacity>0) needs.Add(("HudPeople",$"{definition.capacity} мест"));
+                break;
+        }
+
+        bool paired=needs.Count>0 && yields.Count>0;
+        if(paired)
+        {
+            var slash=StatLabel(card,"/",133,249,16,29,18,StatsMint,FontStyles.Bold);
+            slash.alignment=TextAlignmentOptions.Center;
+            Column(needs,12,116);
+            Column(yields,153,117);
+        }
+        else
+        {
+            var metrics=needs.Count>0?needs:yields;
+            if(metrics.Count>2)
+            {
+                Column(metrics.GetRange(0,2),12,116);
+                Column(metrics.GetRange(2,metrics.Count-2),153,117);
+            }
+            else Column(metrics,12,258);
+        }
+
+        void LifeSupport(string icon,string unit,float people,float daily)
+        {
+            yields.Add((icon,$"{people*daily:0.#} {unit}/сут."));
+            yields.Add(("HudPeople",$"{people:0} чел."));
+        }
+        void Column(List<(string icon,string value)> items,float x,float width)
+        {
+            for(int i=0;i<items.Count;i++)
+            {
+                float y=250f+i*14f;
+                StatIcon(card,items[i].icon,x,y,13);
+                var value=StatLabel(card,items[i].value,x+18f,y-1f,width-18f,15f,12,Light);
+                FitHudText(value,10,12);
+                value.textWrappingMode=TextWrappingModes.NoWrap;
+            }
+        }
+    }
+
+    string BuildingSpecs(BuildingDefinition definition)
     {
         var kind=definition.kind;
         int workers=CrewRequirement(kind);
@@ -270,7 +348,6 @@ public sealed partial class MoonRushConstruction
             BuildingKind.FuelStorage=>$"До {ColonyIndustry.FuelCapacity:0.#} ед. топлива",
             _=>null
         };
-        if(compact) return energy+(workers>0?$" · {workers} чел.":"")+(production!=null?$" · {production}":"");
         string conditions=kind switch
         {
             BuildingKind.LandingPad=>"Принимает транспортную ракету при наличии готового свободного места.",

@@ -168,6 +168,35 @@ public sealed class OrbitalViewTests
     }
 
     [Test]
+    public void CrewBusEmergesFromTheFacadeAndReturnsFacingForwards()
+    {
+        var sample=ViewMath("SampleCrewBus");
+        const float departure=28f;
+        (float x,bool visible,bool facesRight) At(float seconds)=>
+            ((float,bool,bool))sample.Invoke(null,new object[]{seconds,departure});
+        Assert.That(At(0f).visible,Is.False);
+        Assert.That(At(7f).visible,Is.True);
+        Assert.That(At(7f).facesRight,Is.False);
+        Assert.That(At(9f).x,Is.EqualTo(At(departure-1f).x));
+        Assert.That(At(departure+1f).visible,Is.True);
+        Assert.That(At(departure+1f).facesRight,Is.True);
+        Assert.That(At(departure+10f).visible,Is.False);
+        Assert.That(At(departure+10f).x,Is.EqualTo(At(0f).x));
+    }
+
+    [Test]
+    public void ForkliftClearsTheFullWidthOfTheFreightTruck()
+    {
+        var sample=ViewMath("SampleCargoMoveForVehicle");
+        for(int frame=0;frame<=200;frame++)
+        {
+            var move=sample.Invoke(null,new object[]{frame/200f,false});
+            float gap=(float)Field(move,"ForkX")-(float)Field(move,"TruckX");
+            Assert.That(gap,Is.GreaterThanOrEqualTo((130f+43f)*.5f));
+        }
+    }
+
+    [Test]
     public void GarageTrafficWaitsAtStopLinesAndCrossesOnlyThroughTheOpenGate()
     {
         var sample=ViewMath("SampleGarageTraffic");
