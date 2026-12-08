@@ -42,6 +42,11 @@ public sealed partial class MoonRushConstruction
     const float LaunchCenter=744f, PadSurface=171f, TrenchSurface=147f;
     const float TrenchLeft=693f, TrenchRight=791f;
     float portZoom=1f, portZoomGoal=1f, portAltitude;
+    const float PortCameraReturnDuration=5f;
+    float portLaunchExitAt=float.NegativeInfinity;
+    bool portCameraReturning;
+    Vector2 portBeforeLaunchPan;
+    float portBeforeLaunchZoom=1f;
 
     Texture2D PortTexture(string name)=>Resources.Load<Texture2D>("Sideport/"+name);
 
@@ -314,19 +319,28 @@ public sealed partial class MoonRushConstruction
         float now=Time.time;
         float dt=Time.unscaledDeltaTime;
         bool free=!rocketPicker.gameObject.activeSelf && !payloadCard.gameObject.activeSelf && !loadPanel.gameObject.activeSelf && !manifestPanel.gameObject.activeSelf && !launchRisk.gameObject.activeSelf && !cancelFlightPanel.gameObject.activeSelf;
-        if(free)
-            NavigateTravel(ref portPanGoal,ref portZoomGoal,.92f,2.25f,new Vector2(480f,125f),!launching && !countdown);
-        bool framing=countdown || launching;
-        float returnBlend=stage>=LunarDelivery.Stage.Transit?1f-Ease(0,1,.45f,8.5f,delivery.GroundRecoveryClock):0f;
-        float cameraFlight=launching?seconds:LunarDelivery.LaunchDuration;
-        portAltitude=AscentCameraAltitude(cameraFlight)*(launching?1f:returnBlend);
-        float targetZoom=framing?LaunchZoom:Mathf.Lerp(portZoomGoal,LaunchZoom,returnBlend);
-        portZoom=Mathf.Lerp(portZoom,targetZoom,1f-Mathf.Exp(-6f*dt));
-        portPan=Vector2.Lerp(portPan,framing?Vector2.zero:portPanGoal*(1f-returnBlend),1f-Mathf.Exp(-8f*dt));
         if(launching)
         {
+            portAltitude=AscentCameraAltitude(seconds);
             portZoom=LaunchZoom;
             portPan=Vector2.zero;
+        }
+        else if(portCameraReturning)
+        {
+            float elapsed=Time.unscaledTime-portLaunchExitAt;
+            float blend=PortCameraReturnBlend(elapsed);
+            portAltitude=AscentCameraAltitude(LunarDelivery.LaunchDuration)*(1f-blend);
+            portZoom=Mathf.Lerp(LaunchZoom,portZoomGoal,blend);
+            portPan=Vector2.Lerp(Vector2.zero,portPanGoal,blend);
+            portCameraReturning=elapsed<PortCameraReturnDuration;
+        }
+        else
+        {
+            if(free && !countdown)
+                NavigateTravel(ref portPanGoal,ref portZoomGoal,.92f,2.25f,new Vector2(480f,125f),true);
+            portAltitude=0f;
+            portZoom=Mathf.Lerp(portZoom,countdown?LaunchZoom:portZoomGoal,1f-Mathf.Exp(-6f*dt));
+            portPan=Vector2.Lerp(portPan,countdown?Vector2.zero:portPanGoal,1f-Mathf.Exp(-8f*dt));
         }
         float thrust=Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(0f,1.55f,ignition));
         float shake=launching?Mathf.Max(0f,1f-seconds/2.65f)*4.1f*thrust:0f;
@@ -741,6 +755,17 @@ public sealed partial class MoonRushConstruction
         float y=phase<.30f?Ease(RoadSurface+9f,PassengerGround,.04f,.28f,phase):deck;
         return (deck,new Vector2(x,y));
     }
+
+    void BeginPortCameraReturn()
+    {
+        portLaunchExitAt=Time.unscaledTime;
+        portCameraReturning=true;
+        portPanGoal=portBeforeLaunchPan;
+        portZoomGoal=portBeforeLaunchZoom;
+    }
+
+    internal static float PortCameraReturnBlend(float elapsed) =>
+        Ease(0f,1f,0f,PortCameraReturnDuration,elapsed);
 
     void ResetPortFraming()
     {

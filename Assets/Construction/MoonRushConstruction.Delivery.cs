@@ -248,7 +248,7 @@ public sealed partial class MoonRushConstruction
         StyleAction(loadRocketControl,UiMint);
         StyleAction(cancelFlightControl,new Color32(104,43,59,243));
         rocketChoiceIcon=PreparationIcon(portRocketTypeControl,"PortRocketPad",Panel);
-        PreparationIcon(chooseCargoControl,"PortHelmet",StatsMint);
+        PreparationIcon(chooseCargoControl,"PortCrewCargo",StatsMint);
         PreparationIcon(loadRocketControl,"PortCargo",Panel);
         PreparationIcon(launchFromPad,"PortAscent",Panel);
         PreparationIcon(cancelFlightControl,"PortCancel",Light);
@@ -596,6 +596,11 @@ public sealed partial class MoonRushConstruction
         pendingLandingRisk=false;
         launchRisk.gameObject.SetActive(false);
         delivery.Launch();
+        if(delivery.State==LunarDelivery.Stage.Countdown)
+        {
+            portBeforeLaunchPan=portCameraReturning?portPanGoal:portPan;
+            portBeforeLaunchZoom=portCameraReturning?portZoomGoal:portZoom;
+        }
         loadPanel.gameObject.SetActive(false);
         RefreshTravel();
     }
@@ -691,7 +696,8 @@ public sealed partial class MoonRushConstruction
         launchRisk.gameObject.SetActive(screen==2 && pendingLandingRisk);
         rocketPicker.gameObject.SetActive(false);
         ClosePayloadCard();
-        if(screen==2 && travelScreen!=2) ResetPortFraming();
+        if(screen==2 && travelScreen!=2 && !portCameraReturning &&
+            delivery.State is not (LunarDelivery.Stage.Countdown or LunarDelivery.Stage.Launch)) ResetPortFraming();
         travelScreen=screen;
         activeFlightPanel.gameObject.SetActive(false);
         followedFlight=null;
@@ -909,6 +915,7 @@ public sealed partial class MoonRushConstruction
             Notify(NoticeKind.Positive,"Загрузка ракеты завершена");
         if(delivery.State==LunarDelivery.Stage.Transit)
         {
+            BeginPortCameraReturn();
             var mission=delivery.DetachTransitMission();
             TrackOrbitalFlight(mission,MoonPosition(Time.time+mission.Journey-mission.Elapsed));
             rocketSelected=false;
