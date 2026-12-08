@@ -31,18 +31,20 @@ public sealed partial class MoonRushConstruction
     readonly RectTransform[] statsPages=new RectTransform[3];
     readonly TextMeshProUGUI[] statsTabs=new TextMeshProUGUI[3];
     readonly TextMeshProUGUI[] statsNotes=new TextMeshProUGUI[3];
-    readonly Image[] workforceSegments=new Image[3];
+    readonly Image[] workforceSegments=new Image[2];
     readonly TextMeshProUGUI[] coverageWarnings=new TextMeshProUGUI[4];
     RectTransform dashboardShield;
     ScrollRect dashboardScroll;
-    TextMeshProUGUI statsDay,statsProblems;
+    TextMeshProUGUI statsDay,statsProblems,autonomyValue,autonomyDetail;
+    readonly List<(RectTransform root,RawImage portrait,TextMeshProUGUI text,Button locate)> staffRows=new();
     int statsTab;
     bool dashboardCameraWasEnabled;
 
     sealed class StatCard
     {
+        internal RectTransform Root;
         internal TextMeshProUGUI Value,Production,Demand,Balance,Status;
-        internal Image Produced,Consumed;
+        internal Image Produced;
     }
 
     sealed class Nation
@@ -62,7 +64,8 @@ public sealed partial class MoonRushConstruction
     readonly TextMeshProUGUI[] lunarValues=new TextMeshProUGUI[4];
     readonly Image[] coverageLines=new Image[4];
     RectTransform shortagePanel;
-    TextMeshProUGUI shortageText;
+    TextMeshProUGUI shortageText,shortageTitle,shortageLifetime;
+    RawImage shortageIcon;
     int selectedShortage=-1;
 
     void CreateLunarReadouts(Transform canvas)
@@ -85,12 +88,16 @@ public sealed partial class MoonRushConstruction
         }
         var stats=Rect("Colony statistics",lunarReadouts,TopLeft,TopLeft,new Vector2(0,-253),new Vector2(width,42));
         HudButton(stats,()=>SetDashboardOpen(!colonyPanel.gameObject.activeSelf));
-        StatIcon(stats,"HudActivity",13,9,24);
+        StatIcon(stats,"HudChart",13,9,24);
         StatLabel(stats,"Полная статистика",45,8,183,25,16,Light,FontStyles.Bold);
-        shortagePanel=Rect("Дефицит ресурсов",canvas,Vector2.one,Vector2.one,new Vector2(-24,-325),new Vector2(390,230));
+        shortagePanel=Rect("Дефицит ресурсов",canvas,Vector2.one,Vector2.one,new Vector2(-24,-325),new Vector2(390,286));
         Round(Fill(shortagePanel,HudSurface));
         AddHudBorder(shortagePanel);
-        shortageText=Label(Stretch("Причина дефицита",shortagePanel,16,12,50,12),"",16,Light);
+        shortageIcon=Thumbnail(Rect("Ресурс",shortagePanel,TopLeft,TopLeft,new Vector2(14,-12),new Vector2(37,37)),null);
+        shortageIcon.color=StatsMint;
+        shortageTitle=StatLabel(shortagePanel,"",63,10,261,23,17,Light,FontStyles.Bold);
+        shortageLifetime=StatLabel(shortagePanel,"",63,37,300,35,23,StatsRed,FontStyles.Bold);
+        shortageText=Label(Stretch("Причина дефицита",shortagePanel,16,12,18,80),"",16,Light);
         FitHudText(shortageText,13,16);
         shortageText.alignment=TextAlignmentOptions.TopLeft;
         var close=Rect("Закрыть",shortagePanel,Vector2.one,Vector2.one,new Vector2(-9,-9),new Vector2(34,34));
@@ -116,16 +123,23 @@ public sealed partial class MoonRushConstruction
     {
         if(!shortagePanel.gameObject.activeSelf || selectedShortage<0) return;
         double deficit=LunarShortfall(selectedShortage);
+        var icon=Resources.Load<Texture2D>("Dashboard/"+ReadoutIcons[selectedShortage]);
+        if(shortageIcon.texture!=icon) ShowThumbnail(shortageIcon,icon);
         if(selectedShortage==3)
         {
-            shortageText.text=$"Персонал\nДоступно: {staffingTotal}\nТребуется: {staffingNeed}\nНе хватает: {deficit:0}"+
+            shortageTitle.text="Персонал";
+            shortageLifetime.text=$"Не хватает: {deficit:0}";
+            shortageText.text=$"Доступно: {staffingTotal}\nТребуется: {staffingNeed}\nНе хватает: {deficit:0}"+
                 (deficit>0?"\nДоставьте работников с Земли.":"\nПотребность обеспечена.");
             return;
         }
         int resource=selectedShortage==0?2:selectedShortage-1;
         string unit=resource==1?"л":"кг";
         string advice=deficit<=.001?"Потребность обеспечена.":ResourceAdvice(resource,deficit);
-        shortageText.text=$"{resourceNames[resource]}\nЗапас: {TotalReserve(resource):0.##} {unit}\n"+
+        shortageTitle.text=resourceNames[resource];
+        double days=DaysForResource(resource);
+        shortageLifetime.text=double.IsPositiveInfinity(days)?"Самообеспечение":days<=0d?"Запас исчерпан":$"{days:0.#} сут.";
+        shortageText.text=$"Запас: {TotalReserve(resource):0.##} {unit}\n"+
             $"Производство: {dailyOutput[resource]:0.##} {unit}/сут.\nПотребление: {dailyDemand[resource]:0.##} {unit}/сут.\n"+
             $"Дефицит: {deficit:0.##} {unit}/сут.\n{advice}";
     }
@@ -178,7 +192,7 @@ public sealed partial class MoonRushConstruction
         Fill(dashboardShield,new Color32(4,10,17,155));
         colonyPanel=Rect("Colony dashboard",dashboardShield,Middle,Middle,Vector2.zero,new Vector2(930,720));
         Round(Fill(colonyPanel,StatsBackground));
-        StatIcon(colonyPanel,"HudActivity",24,18,38);
+        StatIcon(colonyPanel,"HudChart",24,18,38);
         StatLabel(colonyPanel,"Состояние базы",75,15,475,42,30,Light,FontStyles.Bold);
         statsDay=StatLabel(colonyPanel,"",25,66,260,27,17,Muted);
         statsProblems=StatLabel(colonyPanel,"",297,66,535,27,17,StatsMint);
@@ -187,7 +201,7 @@ public sealed partial class MoonRushConstruction
         Centered(close,"×",24,Light);
         var tabs=new[]{"Ресурсы","Персонал","Инфраструктура"};
         var resources=new[]{"Кислород","Продовольствие","Вода","Электричество"};
-        var personnelLabels=new[]{"Людей на Луне","Работают","Отдыхают","Не хватает работников"};
+        var personnelLabels=new[]{"Людей на Луне","Работают","Свободные работники","Не хватает работников"};
         var infrastructure=new[]{"Всего зданий","Работающие здания","Неработающие здания","Луноходы"};
         for(int tab=0;tab<3;tab++)
         {
@@ -202,9 +216,19 @@ public sealed partial class MoonRushConstruction
             var page=tab==0?content:Rect(tabs[tab],dashboardScroll.viewport,TopLeft,TopLeft,Vector2.zero,Vector2.zero);
             if(tab!=0) page.anchorMax=Vector2.one;
             statsPages[tab]=page;
+            if(tab==0)
+            {
+                var autonomy=Rect("Автономность лунной базы",page,TopLeft,TopLeft,Vector2.zero,new Vector2(882,118));
+                Round(Fill(autonomy,StatsTile));
+                StatIcon(autonomy,"HudChart",18,17,42);
+                StatLabel(autonomy,"Автономность лунной базы",75,10,650,26,20,Light,FontStyles.Bold);
+                autonomyValue=StatLabel(autonomy,"",75,38,650,39,30,StatsMint,FontStyles.Bold);
+                autonomyDetail=StatLabel(autonomy,"",75,81,787,29,15,Muted);
+                FitHudText(autonomyDetail,12,15);
+            }
             for(int i=0;i<4;i++)
             {
-                string icon=tab==0?(i==3?"Power":ReadoutIcons[i]):tab==1?(i==0?"HudPeople":"HudActivity"):(i==3?"Rover":"HudActivity");
+                string icon=tab==0?(i==3?"Power":ReadoutIcons[i]):tab==1?"HudPeople":i==3?"Rover":"HudChart";
                 string title=tab==0?resources[i]:tab==1?personnelLabels[i]:infrastructure[i];
                 statsCards[tab,i]=CreateStatCard(page,i,title,icon,tab==0);
             }
@@ -215,9 +239,9 @@ public sealed partial class MoonRushConstruction
                 Fill(track,StatsTrack);
                 workforceSegments[0]=MeterFill(track,StatsMint);
                 workforceSegments[1]=MeterFill(track,StatsBlue);
-                workforceSegments[2]=MeterFill(track,new Color32(68,86,113,255));
+
             }
-            float notesY=tab==0?506:tab==1?321:250;
+            float notesY=tab==0?620:tab==1?321:250;
             statsNotes[tab]=StatLabel(page,"",0,notesY,StatsContentWidth-12,44,16,Light);
             WrapText(statsNotes[tab]);
         }
@@ -254,6 +278,7 @@ public sealed partial class MoonRushConstruction
         colonyPanel.gameObject.SetActive(open);
         if(open)
         {
+            CloseSubjectProfile();
             shortagePanel.gameObject.SetActive(false);
             dashboardShield.SetAsLastSibling();
             UpdateStatisticsScale();
@@ -275,24 +300,23 @@ public sealed partial class MoonRushConstruction
 
     StatCard CreateStatCard(RectTransform page,int index,string title,string icon,bool detailed)
     {
-        float height=detailed?232f:112f;
-        var card=Rect(title,page,TopLeft,TopLeft,new Vector2(index%2*448,-(index/2)*(height+14)),new Vector2(StatsCardWidth,height));
+        const float height=112f;
+        Vector2 offset=detailed?new Vector2(0,-130f-index*121f):new Vector2(index%2*448,-(index/2)*(height+14));
+        var card=Rect(title,page,TopLeft,TopLeft,offset,new Vector2(detailed?StatsContentWidth:StatsCardWidth,height));
         Round(Fill(card,StatsTile));
         StatIcon(card,icon,17,14,39);
         StatLabel(card,title,69,11,343,29,18,Light,FontStyles.Bold);
-        var result=new StatCard{Value=StatLabel(card,"0",69,39,343,37,29,Light,FontStyles.Bold)};
+        var result=new StatCard{Root=card,Value=StatLabel(card,"0",69,39,343,37,29,Light,FontStyles.Bold)};
         if(!detailed) return result;
-        result.Production=StatLabel(card,"",18,81,398,21,15,StatsMint);
-        result.Demand=StatLabel(card,"",18,119,398,21,15,StatsBlue);
-        var produced=Rect("Выработка",card,TopLeft,TopLeft,new Vector2(18,-105),new Vector2(398,6));
-        var consumed=Rect("Потребление",card,TopLeft,TopLeft,new Vector2(18,-143),new Vector2(398,6));
-        Fill(produced,StatsTrack);
-        Fill(consumed,StatsTrack);
-        result.Produced=MeterFill(produced,StatsMint);
-        result.Consumed=MeterFill(consumed,StatsBlue);
-        result.Balance=StatLabel(card,"",18,159,398,26,18,Light,FontStyles.Bold);
-        result.Status=StatLabel(card,"",18,189,398,32,14,Muted);
-        FitHudText(result.Status,12,14);
+        result.Production=StatLabel(card,"",70,83,225,19,14,StatsMint);
+        result.Demand=StatLabel(card,"",303,83,225,19,14,StatsBlue);
+        result.Balance=StatLabel(card,"",533,83,330,21,15,Light,FontStyles.Bold);
+        var track=Rect("Запас времени",card,TopLeft,TopLeft,new Vector2(70,-77),new Vector2(792,4));
+        Fill(track,StatsTrack).raycastTarget=false;
+        result.Produced=MeterFill(track,StatsMint);
+        result.Status=StatLabel(card,"",518,18,344,49,26,Muted,FontStyles.Bold);
+        result.Status.alignment=TextAlignmentOptions.MidlineRight;
+        FitHudText(result.Status,15,26);
         return result;
     }
 
@@ -639,39 +663,35 @@ public sealed partial class MoonRushConstruction
         float notesTop;
         if(statsTab==0)
         {
-            UpdateResourceCard(statsCards[0,0],2,started);
-            UpdateResourceCard(statsCards[0,1],0,started);
-            UpdateResourceCard(statsCards[0,2],1,started);
+            UpdateAutonomy();
             var power=statsCards[0,3];
             power.Value.text=$"{colonyPowerGeneration:0.##} кВт";
             power.Production.text=$"Выработка   {colonyPowerGeneration:0.##} кВт";
             power.Demand.text=$"Потребность   {colonyPowerDemand:0.##} кВт";
-            CompareMeters(power,colonyPowerGeneration,colonyPowerDemand);
             power.Balance.text=$"Баланс мощности   {Signed(powerBalance)} кВт";
             power.Balance.color=powerBalance<-.001?StatsRed:powerBalance>.001?StatsMint:Light;
             power.Status.text=powerBalance<-.001?$"Дефицит {Math.Abs(powerBalance):0.##} кВт":
-                powerBalance>.001?$"Резерв {powerBalance:0.##} кВт":colonyPowerDemand>0?"Сеть сбалансирована":"Потребности в мощности нет";
+                powerBalance>.001?$"Резерв {powerBalance:0.##} кВт":"";
             power.Status.color=powerBalance<-.001?StatsRed:Muted;
-            SetNotes(0,problemCount>0?"Актуальные проблемы\n"+problems.ToString().TrimEnd():"");
-            notesTop=506f;
+            power.Produced.transform.parent.gameObject.SetActive(false);
+            SetNotes(0,problemCount>0?"Актуальные проблемы"+(char)10+problems.ToString().TrimEnd():"");
+            notesTop=620f;
         }
         else if(statsTab==1)
         {
-            var activity=operations?.WorkerActivityCounts(staffingUsed)??(working:staffingUsed,resting:0);
-            int work=Math.Min(staffingTotal,Math.Max(0,activity.working));
-            int rest=Math.Min(staffingTotal-work,Math.Max(0,activity.resting));
-            int other=staffingTotal-work-rest;
+            int work=Math.Min(staffingTotal,Math.Max(0,staffingUsed));
+            int free=staffingTotal-work;
             statsCards[1,0].Value.text=staffingTotal.ToString();
             statsCards[1,1].Value.text=work.ToString();
-            statsCards[1,2].Value.text=rest.ToString();
+            statsCards[1,2].Value.text=free.ToString();
             statsCards[1,3].Value.text=missing.ToString();
             statsCards[1,3].Value.color=missing>0?StatsRed:Light;
-            float workPart=Coverage(work,staffingTotal), restPart=Coverage(rest,staffingTotal);
+            float workPart=Coverage(work,staffingTotal);
             SetMeter(workforceSegments[0],workPart);
-            SetMeter(workforceSegments[1],restPart,workPart);
-            SetMeter(workforceSegments[2],Coverage(other,staffingTotal),workPart+restPart);
-            SetNotes(1,$"<color=#65DFCE>Работают {work}</color>     <color=#7B9AB2>Отдыхают {rest}</color>     Остальные {other}");
-            notesTop=321f;
+            SetMeter(workforceSegments[1],Coverage(free,staffingTotal),workPart);
+            SetNotes(1,$"<color=#65DFCE>Работают {work}</color>     <color=#7B9AB2>Свободны {free}</color>");
+            int staffCount=RefreshStaffRows();
+            notesTop=staffCount>0?373f+staffCount*76f-44f:321f;
         }
         else
         {
@@ -705,29 +725,98 @@ public sealed partial class MoonRushConstruction
         notes.rectTransform.sizeDelta=new Vector2(width,Mathf.Max(28f,Mathf.Ceil(height)+8f));
     }
 
-    void UpdateResourceCard(StatCard card,int resource,bool started)
+    readonly int[] sortedResources={0,1,2};
+    double DaysForResource(int resource) =>
+        dailyDemand[resource]<=0d || dailyOutput[resource]>=dailyDemand[resource]?
+            double.PositiveInfinity:ReserveLifetime(TotalReserve(resource),dailyDemand[resource]-dailyOutput[resource]);
+
+    void UpdateAutonomy()
     {
-        double stock=TotalReserve(resource), production=dailyOutput[resource], demand=dailyDemand[resource];
-        double balance=production-demand;
-        string unit=resource==1?"л":"кг";
-        card.Value.text=$"{stock:0.##} {unit}";
-        card.Production.text=$"Производство   {production:0.##} {unit}/сут.";
-        card.Demand.text=$"Потребление   {demand:0.##} {unit}/сут.";
-        CompareMeters(card,production,demand);
-        card.Balance.text=$"Суточный баланс   {Signed(balance)} {unit}";
-        card.Balance.color=balance<-.001?StatsRed:balance>.001?StatsMint:Light;
-        bool empty=stock<=.001 && demand>0d;
-        card.Status.text=empty?"Критично: запас исчерпан":balance<-.001?
-            $"Запаса хватит на {ReserveLifetime(stock,-balance):0.#} сут.":
-            !started?"База ещё не построена":demand<=0d?"Потребления нет":"Потребность обеспечена";
-        card.Status.color=empty || balance<-.001?StatsRed:Muted;
+        Array.Sort(sortedResources,(a,b)=>
+        {
+            int order=DaysForResource(a).CompareTo(DaysForResource(b));
+            return order!=0?order:a.CompareTo(b);
+        });
+        int first=sortedResources[0];
+        double minimum=DaysForResource(first);
+        bool hasDemand=dailyDemand[0]>0d || dailyDemand[1]>0d || dailyDemand[2]>0d;
+        autonomyValue.text=!hasDemand?"Нет потребления":double.IsPositiveInfinity(minimum)?"∞ · Самообеспечение":$"{minimum:0.#} сут.";
+        autonomyValue.color=minimum<=.001d?StatsRed:StatsMint;
+        autonomyDetail.text=(double.IsPositiveInfinity(minimum)?"":$"Первым закончится: {resourceNames[first].ToLowerInvariant()}. ")+
+            "При текущем производстве и потреблении.";
+        double maximum=0d;
+        for(int i=0;i<3;i++)
+        {
+            double days=DaysForResource(i);
+            if(!double.IsPositiveInfinity(days)) maximum=Math.Max(maximum,days);
+        }
+        for(int row=0;row<3;row++)
+        {
+            int resource=sortedResources[row];
+            var card=statsCards[0,resource==2?0:resource+1];
+            card.Root.anchoredPosition=new Vector2(0,-130f-row*121f);
+            double days=DaysForResource(resource), balance=dailyOutput[resource]-dailyDemand[resource];
+            bool limiting=row==0 && !double.IsPositiveInfinity(days);
+            string unit=resource==1?"л":"кг";
+            card.Value.text=$"{TotalReserve(resource):0.##} {unit}";
+            card.Production.text=$"Производство {dailyOutput[resource]:0.##} {unit}/сут.";
+            card.Demand.text=$"Потребление {dailyDemand[resource]:0.##} {unit}/сут.";
+            card.Balance.text=$"Суточный баланс {Signed(balance)} {unit}";
+            card.Balance.color=balance<0d?StatsRed:balance>0d?StatsMint:Light;
+            card.Status.text=dailyDemand[resource]<=0d?"Нет потребления":double.IsPositiveInfinity(days)?
+                "Самообеспечение":(days<=.001d?"Запас исчерпан":$"{days:0.#} сут.")+(limiting?"\nЗакончится первым":"");
+            card.Status.color=limiting?StatsRed:Light;
+            card.Produced.color=limiting?StatsRed:StatsMint;
+            SetMeter(card.Produced,dailyDemand[resource]<=0d?0f:double.IsPositiveInfinity(days)?1f:Coverage(days,maximum));
+        }
     }
 
-    static void CompareMeters(StatCard card,double production,double demand)
+    int RefreshStaffRows()
     {
-        double maximum=Math.Max(production,demand);
-        SetMeter(card.Produced,Coverage(production,maximum));
-        SetMeter(card.Consumed,Coverage(demand,maximum));
+        int count=0;
+        for(int pass=0;pass<2;pass++)
+        foreach(var member in personnel.Members)
+        {
+            if(member.Arrival<0 || member.Lost!=(pass==1)) continue;
+            if(count==staffRows.Count)
+            {
+                int index=count;
+                var row=Rect("Сотрудник",statsPages[1],TopLeft,TopLeft,new Vector2(0,-373f-index*76f),new Vector2(StatsContentWidth,70));
+                HudButton(row,()=>OpenRosterSubject(index));
+                var portrait=Thumbnail(Rect("Портрет",row,TopLeft,TopLeft,new Vector2(9,-7),new Vector2(55,56)),null);
+                var text=StatLabel(row,"",76,6,705,56,16,Light);
+                FitHudText(text,13,16);
+                var locate=Rect("Найти на карте",row,TopLeft,TopLeft,new Vector2(810,-12),new Vector2(58,46));
+                var locateButton=HudButton(locate,()=>OpenRosterSubject(index));
+                StatIcon(locate,"HudLocate",16,10,26);
+                staffRows.Add((row,portrait,text,locateButton));
+            }
+            var item=staffRows[count++];
+            item.root.gameObject.SetActive(true);
+            item.root.GetComponent<Image>().color=member.Lost?new Color32(53,53,56,255):StatsTile;
+            var photo=CrewPortrait(member);
+            if(item.portrait.texture!=photo) ShowThumbnail(item.portrait,photo);
+            item.portrait.material=member.Lost?MemorialMaterial():null;
+            item.locate.gameObject.SetActive(!member.Lost);
+            item.text.color=member.Lost?Color.gray:Light;
+            string job=member.Assignment??"Свободный работник";
+            string activity=member.Lost?member.DeathCause:operations?.WorkerActivity(member)??"Ожидает назначения";
+            item.text.text=$"{member.Name} · {(member.Lost?"Погиб":job)}\n{activity}";
+        }
+        for(int i=count;i<staffRows.Count;i++) staffRows[i].root.gameObject.SetActive(false);
+        return count;
+    }
+
+    void OpenRosterSubject(int index)
+    {
+        foreach(bool lost in new[]{false,true})
+        foreach(var member in personnel.Members)
+        {
+            if(member.Arrival<0 || member.Lost!=lost || index--!=0) continue;
+            SetDashboardOpen(false);
+            OpenSubjectProfile(member,default,!lost);
+            return;
+        }
     }
 
     static string PowerIssue(BuildingInstance site) => site.PowerStatus switch
@@ -921,6 +1010,7 @@ public sealed partial class MoonRushConstruction
     bool ReportSurvivalDeath(ColonyPersonnel.Member member,string cause,string flight=null)
     {
         if(!member.RecordDeath(cause,flight)) return false;
+        if(member.Arrival>=0) member.BodyUntil=colonyDay+1d;
         member.DeathDate=$"Сутки {(int)Math.Floor(colonyDay)+1}";
         for(int i=0;i<member.Supplies.Length;i++)
         {

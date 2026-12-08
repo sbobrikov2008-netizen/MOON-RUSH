@@ -22,7 +22,8 @@ internal sealed class ColonyPersonnel
         internal readonly int Age;
         internal readonly string Home, University;
         internal string Profile=>$"{Age} лет · США\nРодной город: {Home}\nОбразование: {University}\n{Role}";
-        internal double Arrival=-1;
+        internal double Arrival=-1, BodyUntil=-1;
+        internal string ArrivalFlight;
         internal bool InFlight, Lost;
         internal string DeathDate, DeathFlight, DeathCause;
         internal readonly double[] Supplies=new double[3];

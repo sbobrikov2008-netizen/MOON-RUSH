@@ -26,6 +26,29 @@ public class MoonRushCamera : MonoBehaviour
     float zoomHeight;
     float zoomGoal;
 
+    System.Func<Transform> followedSubject;
+    Transform followed;
+    internal System.Func<bool> PointerOnUi;
+
+    internal void Follow(System.Func<Transform> subject)
+    {
+        followedSubject=subject;
+        followed=subject();
+    }
+
+    internal void StopFollowing(Transform subject)
+    {
+        if(followed==subject) StopFollowing();
+    }
+
+    internal void StopFollowing()
+    {
+        followedSubject=null;
+        followed=null;
+        panGoal=position;
+        zoomGoal=zoomHeight;
+    }
+
     void Awake()
     {
         view = GetComponent<Camera>();
@@ -65,7 +88,25 @@ public class MoonRushCamera : MonoBehaviour
     {
         float dt = Time.unscaledDeltaTime;
         float blend = 1f - Mathf.Exp(-13f * dt);
-        float wheel = Input.mouseScrollDelta.y;
+        float rawWheel=Input.mouseScrollDelta.y;
+        bool drag=Input.GetMouseButton(1) || Input.GetMouseButton(2);
+        bool overUi=(rawWheel!=0f || drag) && PointerOnUi?.Invoke()==true;
+        float wheel=overUi?0f:rawWheel;
+        bool manual=wheel!=0f || Input.GetKey(KeyCode.RightArrow) || Input.GetKey(KeyCode.LeftArrow) ||
+            Input.GetKey(KeyCode.UpArrow) || Input.GetKey(KeyCode.DownArrow) ||
+            !overUi && drag &&
+                (Input.GetAxisRaw("Mouse X")!=0f || Input.GetAxisRaw("Mouse Y")!=0f);
+        if(followedSubject!=null)
+        {
+            followed=followedSubject();
+            if(manual || followed==null || !followed.gameObject.activeInHierarchy) StopFollowing();
+            else
+            {
+                Vector3 p=followed.position;
+                zoomGoal=Mathf.Clamp(p.y+39f,minimumHeight,maximumHeight);
+                panGoal=Clamp(new Vector2(p.x,p.z)-heading*HorizontalTravel(zoomGoal-p.y));
+            }
+        }
         if (wheel != 0f)
         {
             float distanceToGround = zoomGoal - GroundBelow(position);

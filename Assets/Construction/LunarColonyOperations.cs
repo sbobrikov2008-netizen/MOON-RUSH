@@ -9,12 +9,17 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
         public LunarVehicleModels.Model Model;
         public BuildingInstance FreightSource, FreightTarget;
         public float NextAirlockCheck;
+        public bool RoverCommissioned, EmergencyReturn, HangarFull, HangarUnpowered;
+        public float RoverProgressAt;
+        public Vector3 RoverProgressPosition;
+        public string DeliveryFlight;
+        public double DeliveredDay=-1;
         public bool IndoorArrival, EnteringBase, LeavingBase, ExteriorDuty, RoverWorking, NeedsFirstDock, RoverParked;
         public int DockedAfterTrip, DockApproachRetries;
         public ColonyIndustry.Resource FreightKind;
         public double FreightAmount;
         public int FreightRetries;
-        public BuildingInstance Room, Hangar, Airlock;
+        public BuildingInstance Room, Hangar, Airlock, WaitingHangar;
         public int ParkingSlot;
         public readonly Queue<Vector3> Route = new Queue<Vector3>();
         public float Next, Cycle, NextClearanceCheck;
@@ -164,10 +169,10 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
         return false;
     }
 
-    void RegisterDeliveredRover(Vector3 point,Quaternion rotation)
+    void RegisterDeliveredRover(Vector3 point,Quaternion rotation,string flight=null,double day=-1)
     {
         if(deliveredRovers==rovers.Length) Array.Resize(ref rovers,rovers.Length*2);
-        var rover=new Agent { Model=models.Rover(transform), ParkingSlot=-1 };
+        var rover=new Agent { Model=models.Rover(transform), ParkingSlot=-1, DeliveryFlight=flight, DeliveredDay=day };
         rover.Model.Root.SetPositionAndRotation(point,rotation);
         rover.Model.Root.gameObject.name=$"VIPER-{deliveredRovers+1:00}";
         rover.Sample=models.Sample(rover.Model.Tool);
@@ -192,21 +197,56 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
                     rover.ParkingSlot=-1;
                     rover.Route.Clear();
                     rover.HasDestination=rover.Docking=rover.OnRamp=rover.LeavingHangar=rover.HasWork=rover.RoverParked=false;
-                    rover.Model.Root.position=Grounded(rover.Model.Root.position);
+                    rover.EmergencyReturn=false;
+                    rover.HangarFull=false;
                 }
+                BuildingInstance selected=null;
+                float closest=float.PositiveInfinity;
+                int selectedSlot=-1;
+                rover.HangarFull=false;
+                rover.HangarUnpowered=false;
+                rover.WaitingHangar=null;
+                float fullDistance=float.PositiveInfinity;
                 foreach(var hangar in buildings)
                 {
-                    if(hangar==null || hangar.Kind!=BuildingKind.CargoHangar || !hangar.HasPower) continue;
+                    if(hangar==null || hangar.Kind!=BuildingKind.CargoHangar) continue;
+                    if(!hangar.HasPower && !rover.RoverCommissioned)
+                    {
+                        rover.HangarUnpowered=true;
+                        continue;
+                    }
                     int used=0;
                     for(int j=0;j<deliveredRovers;j++)
                         if(rovers[j].Hangar==hangar && rovers[j].ParkingSlot>=0) used|=1<<rovers[j].ParkingSlot;
                     int slot=0;
                     while(slot<HangarCapacity && (used&(1<<slot))!=0) slot++;
-                    if(slot==HangarCapacity) continue;
-                    rover.Hangar=hangar;
-                    rover.ParkingSlot=slot;
-                    rover.NeedsFirstDock=true;
-                    break;
+                    if(slot==HangarCapacity)
+                    {
+                        rover.HangarFull=true;
+                        float waitDistance=(hangar.transform.position-rover.Model.Root.position).sqrMagnitude;
+                        if(waitDistance<fullDistance)
+                        {
+                            fullDistance=waitDistance;
+                            rover.WaitingHangar=hangar;
+                        }
+                        continue;
+                    }
+                    float distance=(hangar.transform.position-rover.Model.Root.position).sqrMagnitude;
+                    if(distance>=closest) continue;
+                    selected=hangar;
+                    selectedSlot=slot;
+                    closest=distance;
+                }
+                if(selected!=null)
+                {
+                    rover.Hangar=selected;
+                    rover.ParkingSlot=selectedSlot;
+                    rover.NeedsFirstDock=!rover.RoverCommissioned;
+                    rover.EmergencyReturn=rover.RoverCommissioned;
+                    rover.Route.Clear();
+                    rover.HasDestination=false;
+                    rover.HangarFull=false;
+                    rover.WaitingHangar=null;
                 }
             }
         }
@@ -215,20 +255,51 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
         {
             var rover=rovers[i];
             bool powered=rover.Hangar!=null && rover.Hangar.HasPower;
-            rover.RoverWorking=powered && ActiveRovers<RoverLimit;
+            bool available=powered && ActiveRovers<RoverLimit;
+            rover.RoverWorking=available;
+            if(available) ActiveRovers++;
+            if(rover.Hangar!=null && rover.RoverCommissioned && !available && !rover.RoverParked && !rover.EmergencyReturn)
+            {
+                CancelRoverFreight(rover);
+                rover.EmergencyReturn=true;
+                rover.CarryingSample=false;
+                rover.HasWork=false;
+                rover.HasDestination=false;
+                if(!rover.OnRamp) rover.Route.Clear();
+                rover.Next=Time.time;
+            }
             bool docking=rover.NeedsFirstDock || rover.Docking || !rover.RoverParked &&
                 (rover.Task==4 || rover.Trips>rover.DockedAfterTrip);
-            if(powered && (rover.RoverWorking || docking))
+            if(rover.Hangar!=null && (powered && (rover.RoverWorking || docking) ||
+                rover.EmergencyReturn && !rover.RoverParked))
             {
-                if(rover.RoverWorking) ActiveRovers++;
                 TickSurface(rovers,i,rover.Hangar,true);
             }
+            else if(rover.RoverCommissioned && rover.WaitingHangar!=null)
+                ApproachHangarWaitingArea(rover,i);
             else
             {
                 rover.Speed=0;
                 Animate(rover,0f,true,true);
             }
         }
+    }
+
+    void ApproachHangarWaitingArea(Agent rover,int index)
+    {
+        if(rover.Route.Count>0)
+        {
+            Step(rover,3.8f,true,true);
+            return;
+        }
+        rover.Speed=0;
+        Animate(rover,0f,true,true);
+        if(Time.time<rover.Next || planFrame==Time.frameCount) return;
+        float side=index%2==0?-1f:1f;
+        Vector3 target=Grounded(Local(rover.WaitingHangar,side*(36f+index%4*4f),0f,RoverRampExit+14f));
+        if((target-rover.Model.Root.position).sqrMagnitude<16f) return;
+        planFrame=Time.frameCount;
+        rover.Next=Time.time+(FindStep(rover,target,true)?.3f:4f);
     }
 
     void ResetCrew(int index)
@@ -483,6 +554,23 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
                 }
             }
             Step(agent,rover?4.65f:agent.OnRamp?.74f:agent.Task==1?EvaCautiousSpeed:EvaTraverseSpeed,true,rover);
+            if(rover && !agent.OnRamp)
+            {
+                if((agent.Model.Root.position-agent.RoverProgressPosition).sqrMagnitude>.16f || agent.RoverProgressAt<=0f)
+                {
+                    agent.RoverProgressPosition=agent.Model.Root.position;
+                    agent.RoverProgressAt=Time.time;
+                }
+                else if(Time.time-agent.RoverProgressAt>4f && agent.Route.Count>0)
+                {
+                    agent.Route.Clear();
+                    agent.HasDestination=false;
+                    if(agent.Task==4) agent.DockApproachRetries++; else agent.Trips++;
+                    agent.RoverProgressAt=0f;
+                    agent.Next=Time.time+.35f;
+                    return;
+                }
+            }
             if(agent.Route.Count==0)
             {
                 agent.OnRamp=false;
@@ -497,6 +585,8 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
                     }
                     agent.Docking=false;
                     agent.NeedsFirstDock=false;
+                    agent.RoverCommissioned=true;
+                    agent.EmergencyReturn=false;
                     agent.RoverParked=true;
                     agent.DockedAfterTrip=agent.Trips;
                     agent.DockApproachRetries=0;
@@ -560,7 +650,7 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
 
         Vector3 current=agent.Model.Root.position;
         if(agent.CarryingSample && RouteSampleDelivery(agent,index,rover)) return;
-        if(rover && !agent.NeedsFirstDock && agent.Trips==agent.DockedAfterTrip && RouteRoverFreight(agent)) return;
+        if(rover && !agent.EmergencyReturn && !agent.NeedsFirstDock && agent.Trips==agent.DockedAfterTrip && RouteRoverFreight(agent)) return;
         if(!rover && agent.Trips>=2 && !agent.CarryingSample)
         {
             BuildingInstance airlock=Find(BuildingKind.AirlockCapsule);
@@ -610,7 +700,7 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
         }
         if(!agent.HasDestination)
         {
-            if(rover && (agent.NeedsFirstDock || agent.Trips>agent.DockedAfterTrip))
+            if(rover && (agent.EmergencyReturn || agent.NeedsFirstDock || agent.Trips>agent.DockedAfterTrip))
             {
                 agent.Task=4;
                 float approachSide=(agent.ParkingSlot+agent.DockApproachRetries)%2==0?-12f:12f;
@@ -1656,6 +1746,19 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
         }
     }
 
+    internal string RoverPassport(ExpeditionSelection selection,double day)
+    {
+        if(selection.Index<0 || selection.Index>=deliveredRovers) return "";
+        Agent rover=rovers[selection.Index];
+        string activity=CurrentActivity(selection);
+        string hangar=rover.Hangar!=null?rover.Hangar.Definition.title:"Не закреплён";
+        string info=$"<b>Текущее задание</b>\n{activity}\n\n<b>Технические показатели</b>\n"+
+            $"Скорость: {Mathf.Max(0f,rover.Speed):0.#} м/с\n\n<b>Доставка и обслуживание</b>\nАнгар: {hangar}";
+        if(rover.DeliveryFlight!=null) info+=$"\nРейс: {rover.DeliveryFlight}";
+        if(rover.DeliveredDay>=0) info+=$"\nНа Луне: {Math.Max(0,day-rover.DeliveredDay):0.#} сут.";
+        return info;
+    }
+
     internal string CurrentActivity(ExpeditionSelection card)
     {
         if(card.Kind==ExpeditionObject.Wreck) return string.Empty;
@@ -1679,7 +1782,10 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
         if(actor==null) return string.Empty;
         if(rover)
         {
-            if(actor.Hangar==null || !actor.Hangar.HasPower) return "Ожидает подключения ангара";
+            if(actor.Hangar==null) return actor.HangarFull?"Не подключён — нет места в ангаре":
+                actor.HangarUnpowered?"Ожидает подключения ангара":"Не подключён — отсутствует ангар";
+            if(actor.EmergencyReturn && !actor.RoverParked) return "Аварийно возвращается в ангар";
+            if(!actor.Hangar.HasPower) return actor.RoverParked?"В ангаре · ожидает питания":"Ожидает подключения ангара";
             if(actor.RoverParked) return "В ангаре";
             if(actor.NeedsFirstDock) return "Направляется в ангар";
             if(actor.Docking || actor.Task==4) return "Возвращается в ангар";

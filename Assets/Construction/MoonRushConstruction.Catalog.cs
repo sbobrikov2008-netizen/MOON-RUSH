@@ -20,7 +20,7 @@ public sealed partial class MoonRushConstruction
         (BuildingKind.FuelStorage, "FuelStorage")
     };
 
-    const float CatalogCardWidth=282f, CatalogCardHeight=274f, CatalogSpacing=13f;
+    const float CatalogCardWidth=282f, CatalogCardHeight=306f, CatalogSpacing=13f;
     static readonly Vector2 TopLeft=new Vector2(0f,1f), Middle=new Vector2(.5f,.5f), Bottom=new Vector2(.5f,0f);
     static readonly Color HudSurface=new Color32(14,24,37,241);
     static readonly Color HudTile=new Color32(23,43,64,234);
@@ -32,10 +32,16 @@ public sealed partial class MoonRushConstruction
     CanvasGroup catalogFade;
     Sprite cornerSprite;
     bool catalogOpen;
+    RectTransform catalogInfo;
+    RawImage catalogInfoPhoto;
+    TextMeshProUGUI catalogInfoTitle,catalogInfoDetail;
+    ScrollRect catalogInfoScroll;
+    UnityEngine.Events.UnityAction catalogInfoBuild;
+    string catalogInfoKey;
 
     void CreateCatalog(Transform canvas)
     {
-        panel=Rect("Construction catalog",canvas,Bottom,Bottom,new Vector2(0f,96f),new Vector2(-56f,382f));
+        panel=Rect("Construction catalog",canvas,Bottom,Bottom,new Vector2(0f,96f),new Vector2(-56f,413f));
         panel.anchorMin=new Vector2(0f,0f);
         panel.anchorMax=new Vector2(1f,0f);
         Round(Fill(panel,HudSurface));
@@ -115,6 +121,7 @@ public sealed partial class MoonRushConstruction
         foreach(var row in catalogPages)
             row.sizeDelta=new Vector2(row.childCount*CatalogCardWidth+Mathf.Max(0,row.childCount-1)*CatalogSpacing,
                 CatalogCardHeight);
+        CreateCatalogInfo(canvas);
         RefreshButtons();
         SetCatalogTab(0);
 
@@ -130,11 +137,18 @@ public sealed partial class MoonRushConstruction
             var button=CreateCatalogCard(catalogPages[page],caption,description,definition.thumbnail,
                 ()=>Select(definition),out var status,out var photo);
             selectionButtons.Add(definition,(button,status));
+            AddCatalogInfoButton((RectTransform)button.transform,caption,photo,BuildingSpecs(definition,true),
+                ()=>BuildingSpecs(definition,false),()=>Select(definition));
             if(definition.thumbnail==null)
                 StartCoroutine(RenderThumbnail(definition,shot=>
                 {
                     catalogRenders[definition]=shot;
                     ShowThumbnail(photo,shot);
+                    if(catalogInfoKey==caption)
+                    {
+                        ShowThumbnail(catalogInfoPhoto,shot);
+                        catalogInfoPhoto.enabled=shot!=null;
+                    }
                 }));
         }
 
@@ -142,11 +156,18 @@ public sealed partial class MoonRushConstruction
         {
             string title=LinkTitle(conveyor);
             Texture fallback=Resources.Load<Texture2D>(conveyor?"ConveyorCatalog":"PipelineCatalog");
-            CreateCatalogCard(catalogPages[1],title,LinkPurpose(conveyor),fallback,()=>BeginPipe(conveyor),out _,out var photo);
+            var card=CreateCatalogCard(catalogPages[1],title,LinkPurpose(conveyor),fallback,()=>BeginPipe(conveyor),out _,out var photo);
+            AddCatalogInfoButton((RectTransform)card.transform,title,photo,"Промышленное соединение",
+                ()=>LinkPurpose(conveyor),()=>BeginPipe(conveyor));
             StartCoroutine(RenderStudio(title,parent=>BuildLinkStudio(parent,conveyor),shot=>
             {
                 linkThumbnails[conveyor?1:0]=shot;
                 ShowThumbnail(photo,shot);
+                if(catalogInfoKey==title)
+                {
+                    ShowThumbnail(catalogInfoPhoto,shot);
+                    catalogInfoPhoto.enabled=shot!=null;
+                }
                 if(inspectedPipe!=null && ColonyIndustry.IsSolid(inspectedPipe.Cargo)==conveyor)
                     ShowThumbnail(inspectionImage,shot);
             }));
@@ -167,9 +188,105 @@ public sealed partial class MoonRushConstruction
         var details=Label(Rect("Building purpose",card,TopLeft,TopLeft,new Vector2(12f,-195f),new Vector2(258f,53f)),
             description,14,Muted);
         WrapText(details);
-        status=Label(Rect("Availability",card,TopLeft,TopLeft,new Vector2(12f,-249f),new Vector2(255f,19f)),
+        status=Label(Rect("Availability",card,TopLeft,TopLeft,new Vector2(12f,-281f),new Vector2(255f,19f)),
             "Доступно",12,Accent,FontStyles.Bold);
         return button;
+    }
+
+    void CreateCatalogInfo(Transform canvas)
+    {
+        catalogInfo=Rect("Характеристики сооружения",canvas,Middle,Middle,Vector2.zero,new Vector2(650,690));
+        Round(Fill(catalogInfo,StatsBackground));
+        catalogInfoTitle=StatLabel(catalogInfo,"",22,13,545,43,23,Light,FontStyles.Bold);
+        FitHudText(catalogInfoTitle,14,23);
+        var close=Rect("Закрыть сведения",catalogInfo,Vector2.one,Vector2.one,new Vector2(-12,-12),new Vector2(38,35));
+        HudButton(close,CloseCatalogInfo);
+        Centered(close,"×",18,Light);
+        var content=TravelScroll(catalogInfo,22,63,22,62,out catalogInfoScroll);
+        catalogInfoPhoto=Thumbnail(Rect("Настоящая модель",content,TopLeft,TopLeft,Vector2.zero,new Vector2(588,218)),null);
+        catalogInfoDetail=StatLabel(content,"",0,234,588,280,17,Light);
+        catalogInfoDetail.alignment=TextAlignmentOptions.TopLeft;
+        WrapText(catalogInfoDetail);
+        var build=Rect("Построить",catalogInfo,Bottom,Bottom,new Vector2(0,10),new Vector2(606,42));
+        var buildButton=HudButton(build,()=>
+        {
+            var action=catalogInfoBuild;
+            CloseCatalogInfo();
+            action?.Invoke();
+        });
+        Centered(build,"Построить",17,Light);
+        StyleAction(buildButton,UiMint);
+        catalogInfo.gameObject.SetActive(false);
+    }
+
+    void CloseCatalogInfo()
+    {
+        if(catalogInfo!=null) catalogInfo.gameObject.SetActive(false);
+        catalogInfoKey=null;
+        catalogInfoBuild=null;
+    }
+
+    void AddCatalogInfoButton(RectTransform card,string name,RawImage photo,string summary,
+        System.Func<string> details,UnityEngine.Events.UnityAction build)
+    {
+        StatIcon(card,"HudChart",11,251,18);
+        var metric=StatLabel(card,summary,35,250,231,23,12,StatsMint);
+        FitHudText(metric,9,12);
+        var info=Rect("Информация",card,Vector2.one,Vector2.one,new Vector2(-15,-15),new Vector2(37,34));
+        HudButton(info,()=>
+        {
+            catalogInfoKey=name;
+            catalogInfoBuild=build;
+            catalogInfoTitle.text=name;
+            catalogInfoDetail.text=details();
+            var size=catalogInfoDetail.rectTransform;
+            float height=catalogInfoDetail.GetPreferredValues(catalogInfoDetail.text,588,float.PositiveInfinity).y+12;
+            size.sizeDelta=new Vector2(588,height);
+            catalogInfoScroll.content.sizeDelta=new Vector2(0,234+height);
+            ShowThumbnail(catalogInfoPhoto,photo.texture);
+            catalogInfoPhoto.enabled=photo.texture!=null;
+            catalogInfo.gameObject.SetActive(true);
+            catalogInfo.SetAsLastSibling();
+            catalogInfoScroll.verticalNormalizedPosition=1f;
+        });
+        Centered(info,"i",17,StatsMint);
+    }
+
+    string BuildingSpecs(BuildingDefinition definition,bool compact)
+    {
+        var kind=definition.kind;
+        int workers=CrewRequirement(kind);
+        string energy=definition.solarCapacityKw>0?
+            $"{definition.solarCapacityKw:0.#} кВт":$"{definition.powerDemandKw:0.#} кВт";
+        string production=kind switch
+        {
+            BuildingKind.Greenhouse=>$"{colonyBalance.greenhouseCapacity*colonyBalance.foodPerPerson:0.#} кг еды/сут. · до {colonyBalance.greenhouseCapacity:0} чел.",
+            BuildingKind.WaterStation=>$"{colonyBalance.waterCapacity*colonyBalance.waterPerPerson:0.#} л воды/сут. · до {colonyBalance.waterCapacity:0} чел.",
+            BuildingKind.OxygenStation=>$"{colonyBalance.oxygenCapacity*colonyBalance.oxygenPerPerson:0.#} кг O₂/сут. · до {colonyBalance.oxygenCapacity:0} чел.",
+            BuildingKind.MaterialsStation=>$"До {definition.productionPerMinute:0.#} ед. лунита/мин на месторождении",
+            BuildingKind.Refinery=>$"До {colonyBalance.refineryPerMinute:0.#} ед. концентрата/мин · требуется лунит",
+            BuildingKind.FuelWorks=>$"До {colonyBalance.fuelPerMinute:0.#} ед. топлива/мин · требуются вода и концентрат",
+            BuildingKind.ScienceLab=>$"Базовый анализ образца: {colonyBalance.lunariteDiscoverySeconds:0.#} с",
+            BuildingKind.FuelStorage=>$"До {ColonyIndustry.FuelCapacity:0.#} ед. топлива",
+            _=>null
+        };
+        if(compact) return energy+(workers>0?$" · {workers} чел.":"")+(production!=null?$" · {production}":"");
+        string conditions=kind switch
+        {
+            BuildingKind.LandingPad=>"Принимает транспортную ракету при наличии готового свободного места.",
+            BuildingKind.SolarStation=>"Выработка зависит от прямого солнечного света и затенения. Для передачи мощности требуется кабельная сеть.",
+            BuildingKind.CargoHangar=>$"Подключается кабелем. Обслуживает до {LunarColonyOperations.HangarCapacity} луноходов.",
+            BuildingKind.Refinery=>"Перерабатывает единицу сырого лунита в единицу концентрата. Требуется подача сырья.",
+            BuildingKind.FuelWorks=>"На единицу топлива расходует по единице концентрата и воды. Требуется подключение подачи обоих ресурсов.",
+            BuildingKind.FuelStorage=>"Получает готовое топливо по промышленному трубопроводу.",
+            BuildingKind.AirlockCapsule=>"Соединяет поверхность Луны с герметичной сетью базы.",
+            BuildingKind.PressureCorridor or BuildingKind.DockingNode=>"Соединяет совместимые герметичные шлюзы.",
+            _=>ColonyPowerNetwork.NeedsCommand(kind)?"Требуется действующий командный пункт.":""
+        };
+        return CatalogText(definition.inspectionDescription??definition.description)+"\n\n"+
+            (definition.solarCapacityKw>0?"Выработка электроэнергии: до ":"Потребление электроэнергии: ")+energy+
+            $"\nРаботники: {workers}"+(definition.capacity>0?$"\nВместимость: {definition.capacity}":"")+
+            (production!=null?$"\nПроизводство: {production}":"")+"\n"+conditions+"\n"+CatalogText(definition.characteristics);
     }
 
     void SetCatalogTab(int page)
@@ -248,6 +365,7 @@ public sealed partial class MoonRushConstruction
     {
         if(panel==null || catalogOpen==open) return;
         catalogOpen=open;
+        if(!open) CloseCatalogInfo();
         if(open)
         {
             Cancel();

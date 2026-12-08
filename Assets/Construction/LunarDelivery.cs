@@ -387,6 +387,7 @@ internal sealed class LunarDelivery
                         passenger.Person.DaysWithoutSupply[resource]=0d;
                     }
                 passenger.Person.Arrival=ColonyDay;
+                passenger.Person.ArrivalFlight=Flight;
                 passenger.Person.InFlight=false;
             }
         Enter(Stage.Unloading);

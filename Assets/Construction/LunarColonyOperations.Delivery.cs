@@ -152,7 +152,7 @@ internal sealed partial class LunarColonyOperations
             delivery.Deposit(box);
             if(item.Robot)
             {
-                RegisterDeliveredRover(Grounded(automaticCrate.position),launchPad.transform.rotation);
+                RegisterDeliveredRover(Grounded(automaticCrate.position),launchPad.transform.rotation,delivery.Flight,delivery.ColonyDay);
                 automaticCrate.gameObject.SetActive(false);
                 Destroy(automaticCrate.gameObject);
             }

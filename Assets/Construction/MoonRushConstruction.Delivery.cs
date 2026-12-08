@@ -10,6 +10,7 @@ public sealed partial class MoonRushConstruction
     readonly LunarDelivery delivery=new LunarDelivery();
     RectTransform travelOverlay, travelFrame, orbitView, portView, manifestPanel, loadPanel, launchRisk, cancelFlightPanel;
     RectTransform rocketPicker,payloadCard;
+    RawImage rocketChoiceIcon;
     Button portRocketTypeControl, chooseCargoControl, loadRocketControl, launchFromPad, cancelFlightControl;
     TextMeshProUGUI rocketWarning;
     bool returnToLoadPanel;
@@ -77,6 +78,7 @@ public sealed partial class MoonRushConstruction
     void CreateTravel(Transform canvas)
     {
         travelControls=mapCamera.GetComponent<MoonRushCamera>();
+        if(travelControls!=null) travelControls.PointerOnUi=()=>IsOverInterface(Input.mousePosition);
         flightBudget=colonyBalance.startingFlightBudget;
         delivery.SupplySecondsPerDay=colonyBalance.secondsPerDay;
         delivery.Ration=DailyRation;
@@ -235,15 +237,21 @@ public sealed partial class MoonRushConstruction
         Fill(cargoMeter,Accent).raycastTarget=false;
         launchControl=TravelButton(loadPanel,"",22,50,506,39,FlightAction);
         launchLabel=launchControl.GetComponentInChildren<TextMeshProUGUI>();
-        chooseCargoControl=TravelButton(portView,"Выбрать экипаж и груз",1040,224,362,42,OpenLaunchVehicle);
+        chooseCargoControl=TravelButton(portView,"Выбрать экипаж и груз",1040,234,362,48,OpenLaunchVehicle);
         portRocketTypeControl=TravelButton(portView,"Выбрать ракету",1040,72,362,48,OpenRocketPicker);
         launchFromPad=TravelButton(portView,"Запустить ракету",1040,72,362,48,FlightAction);
         loadRocketControl=TravelButton(portView,"Начать загрузку",1040,72,362,48,FlightAction);
-        cancelFlightControl=TravelButton(portView,"Отменить полёт",1040,126,362,38,ShowFlightCancellation);
+        cancelFlightControl=TravelButton(portView,"Отменить полёт",1040,126,362,48,ShowFlightCancellation);
         StyleAction(portRocketTypeControl,UiMint);
         StyleAction(launchFromPad,UiMint);
         StyleAction(loadRocketControl,UiMint);
         StyleAction(cancelFlightControl,new Color32(104,43,59,243));
+        rocketChoiceIcon=PreparationIcon(portRocketTypeControl,"SolarSystem",Panel);
+        PreparationIcon(chooseCargoControl,"HudPeople",StatsMint);
+        PreparationIcon(loadRocketControl,"HudFood",Panel);
+        PreparationIcon(launchFromPad,"Power",Panel);
+        var cancelIcon=Rect("Значок отмены",cancelFlightControl.transform,new Vector2(0,.5f),Middle,new Vector2(34,0),new Vector2(24,24));
+        Centered(cancelIcon,"×",18,Light);
         cancelFlightPanel=TravelPanel(portView,"Flight cancellation",460,540,520,212);
         TravelLabel(cancelFlightPanel,"Отменить полёт?",22,188,470,40,23,Light);
         cancellationCost=TravelLabel(cancelFlightPanel,"",22,137,470,82,18,Light);
@@ -588,6 +596,15 @@ public sealed partial class MoonRushConstruction
         RefreshTravel();
     }
 
+    RawImage PreparationIcon(Button button,string resource,Color color)
+    {
+        var rect=Rect("Значок этапа",button.transform,new Vector2(0,.5f),Middle,new Vector2(34,0),new Vector2(24,24));
+        var icon=Picture(rect,Resources.Load<Texture2D>("Dashboard/"+resource));
+        icon.color=color;
+        icon.raycastTarget=false;
+        return icon;
+    }
+
     void CreateLunarNavigation(Transform canvas) =>
         lunarNavigation=CreateNavigation(canvas,"Lunar navigation","На Землю","EarthShortcut",2,
             "Солнечная система","SolarSystem",1);
@@ -664,6 +681,8 @@ public sealed partial class MoonRushConstruction
             mapCamera.backgroundColor=lunarBackground;
             if(travelControls!=null) travelControls.enabled=travelControlsEnabled;
         }
+        CloseCatalogInfo();
+        if(screen!=0) travelControls?.StopFollowing();
         cancelFlightPanel.gameObject.SetActive(false);
         launchRisk.gameObject.SetActive(screen==2 && pendingLandingRisk);
         rocketPicker.gameObject.SetActive(false);
@@ -716,9 +735,13 @@ public sealed partial class MoonRushConstruction
             row.gameObject.AddComponent<LayoutElement>().preferredHeight=58f;
             var photo=Thumbnail(Rect("Crew portrait",row,TopLeft,TopLeft,new Vector2(4f,-4f),new Vector2(64f,50f)),
                 CrewPortrait(member));
-            if(member.Lost) photo.material=MemorialMaterial();
+            if(member.Lost)
+            {
+                photo.material=MemorialMaterial();
+                Round(Fill(row,new Color32(51,51,54,255)));
+            }
             var name=Label(Stretch("Crew member",row,78f,4f,5f,4f),
-                member.Name+(member.Lost?" · Погиб":""),16,Light);
+                member.Name+(member.Lost?" · Погиб":""),16,member.Lost?Color.gray:Light);
             WrapText(name);
             dossierPortraitRows.Add(row);
         }
@@ -1017,8 +1040,9 @@ public sealed partial class MoonRushConstruction
             !cancelFlightPanel.gameObject.activeSelf && !pendingLandingRisk;
         portRocketTypeControl.gameObject.SetActive(planning && showRocketControls);
         StyleAction(portRocketTypeControl,rocketSelected?HudTile:UiMint);
+        rocketChoiceIcon.color=rocketSelected?StatsMint:Panel;
         ((RectTransform)portRocketTypeControl.transform).anchoredPosition=new Vector2(1040,
-            (rocketSelected?176f:72f)-ReferenceHeight(portView));
+            (rocketSelected?180f:72f)-ReferenceHeight(portView));
         bool configuringRocket=planning && rocketSelected && showRocketControls;
         chooseCargoControl.gameObject.SetActive(configuringRocket);
 

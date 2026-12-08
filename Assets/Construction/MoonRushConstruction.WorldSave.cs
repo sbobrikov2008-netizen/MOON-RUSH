@@ -36,10 +36,10 @@ public sealed partial class MoonRushConstruction
 
     [Serializable] sealed class SavedWorker
     {
-        public bool lost, indoor;
-        public double arrival;
+        public bool lost, indoor, hasPosition;
+        public double arrival, bodyUntil=-1;
         public double[] supplies, shortages;
-        public string date, flight, cause;
+        public string date, flight, cause, arrivalFlight;
         public Vector3 position;
         public int room=-1;
     }
@@ -82,7 +82,9 @@ public sealed partial class MoonRushConstruction
         public Vector3 position;
         public Quaternion rotation;
         public int hangar,slot;
-        public bool parked;
+        public bool parked,commissioned;
+        public string flight;
+        public double day=-1;
     }
 
     [Serializable] internal sealed class SavedWreck
@@ -156,10 +158,12 @@ public sealed partial class MoonRushConstruction
                 {
                     lost=member.Lost,arrival=member.Arrival,supplies=(double[])member.Supplies.Clone(),
                     shortages=(double[])member.DaysWithoutSupply.Clone(),
-                    date=member.DeathDate,flight=member.DeathFlight,cause=member.DeathCause
+                    date=member.DeathDate,flight=member.DeathFlight,cause=member.DeathCause,
+                    arrivalFlight=member.ArrivalFlight,bodyUntil=member.BodyUntil
                 };
                 if(operations!=null && operations.TryGetWorkerLocation(member,out var position,out var room))
                 {
+                    worker.hasPosition=true;
                     worker.position=position;
                     worker.room=buildings.IndexOf(room);
                     worker.indoor=worker.room>=0;
@@ -229,6 +233,7 @@ public sealed partial class MoonRushConstruction
             var member=personnel.Members[i];
             var worker=save.workers[i];
             member.Lost=worker.lost; member.Arrival=worker.arrival;
+            member.BodyUntil=worker.bodyUntil; member.ArrivalFlight=worker.arrivalFlight;
             member.DeathDate=worker.date; member.DeathFlight=worker.flight; member.DeathCause=worker.cause;
             Array.Copy(worker.supplies,member.Supplies,3);
             Array.Copy(worker.shortages,member.DaysWithoutSupply,3);
@@ -296,7 +301,7 @@ public sealed partial class MoonRushConstruction
         for(int i=0;i<save.workers.Length && i<personnel.Members.Length;i++)
         {
             var worker=save.workers[i];
-            if(worker.arrival<0 || worker.lost) continue;
+            if(worker.arrival<0 || worker.lost && (!worker.hasPosition || worker.bodyUntil<=colonyDay)) continue;
             operations.RestoreWorker(personnel.Members[i],i,worker.position,
                 worker.indoor && worker.room>=0 && worker.room<restored.Count?restored[worker.room]:null);
         }
@@ -328,7 +333,7 @@ internal sealed partial class LunarColonyOperations
         var agent=new Agent
         {
             Model=models.Person(transform,room==null,index%3),Room=room,IndoorArrival=room!=null,
-            Passenger=new LunarDelivery.Passenger(member.Name,member.Role,"",index+1){Person=member},
+            Passenger=new LunarDelivery.Passenger(member.Name,member.Role,member.ArrivalFlight??"",index+1){Person=member},
             Arrival=new ArrivalDuty{Anchor=position,HasVisitedTerrain=true}
         };
         agent.Model.Root.position=room!=null?position:Grounded(position);
@@ -342,20 +347,23 @@ internal sealed partial class LunarColonyOperations
         {
             var rover=rovers[i];
             result[i]=new MoonRushConstruction.SavedRover{position=rover.Model.Root.position,
-                rotation=rover.Model.Root.rotation,hangar=buildings.IndexOf(rover.Hangar),slot=rover.ParkingSlot,parked=rover.RoverParked};
+                rotation=rover.Model.Root.rotation,hangar=buildings.IndexOf(rover.Hangar),slot=rover.ParkingSlot,parked=rover.RoverParked,
+                commissioned=rover.RoverCommissioned,flight=rover.DeliveryFlight,day=rover.DeliveredDay};
         }
         return result;
     }
 
     internal void RestoreRover(MoonRushConstruction.SavedRover saved,List<BuildingInstance> buildings)
     {
-        RegisterDeliveredRover(saved.position,saved.rotation);
-        if(saved.hangar<0) return;
+        RegisterDeliveredRover(saved.position,saved.rotation,saved.flight,saved.flight!=null?saved.day:-1);
         var rover=rovers[deliveredRovers-1];
+        rover.RoverCommissioned=saved.commissioned || saved.parked;
+        if(saved.hangar<0 || saved.hangar>=buildings.Count || saved.slot<0 || saved.slot>=HangarCapacity) return;
         rover.Hangar=buildings[saved.hangar];
         rover.ParkingSlot=saved.slot;
         rover.RoverParked=saved.parked;
-        rover.NeedsFirstDock=!saved.parked;
+        rover.NeedsFirstDock=!rover.RoverCommissioned;
+        rover.EmergencyReturn=rover.RoverCommissioned && !saved.parked;
     }
 
     internal MoonRushConstruction.SavedWreck[] SaveWrecks()

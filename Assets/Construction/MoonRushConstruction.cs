@@ -146,8 +146,9 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
         TickTravel();
         UpdateLunarNavigationScale();
         UpdateStatisticsScale();
+        UpdateSubjectProfile();
         TickWorldSave();
-        if(catalogOpen && Input.GetKeyDown(KeyCode.Escape))
+        if(catalogOpen && (catalogInfo==null || !catalogInfo.gameObject.activeSelf) && Input.GetKeyDown(KeyCode.Escape))
         {
             SetCatalogOpen(false);
             return;
@@ -162,6 +163,11 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
         if(colonyPanel!=null && colonyPanel.gameObject.activeSelf)
         {
             if(Input.GetKeyDown(KeyCode.Escape)) SetDashboardOpen(false);
+            return;
+        }
+        if(catalogInfo!=null && catalogInfo.gameObject.activeSelf)
+        {
+            if(Input.GetKeyDown(KeyCode.Escape)) CloseCatalogInfo();
             return;
         }
         if((selection!=null || pipeMode) && !HasLivingConstructionCrew())
@@ -846,6 +852,7 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
     void CloseInspection()
     {
         pendingWorkerInspection=null;
+        CloseSubjectProfile();
         if(shortagePanel!=null) shortagePanel.gameObject.SetActive(false);
         expeditionSelection=default;
         inspectedCargo=null;
@@ -1428,6 +1435,7 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
         CreateColonyHud(canvas.transform);
         CreateLunarReadouts(canvas.transform);
         CreateColonyDashboard(canvas.transform);
+        CreateSubjectProfile(canvas.transform);
         CreateTravel(canvas.transform);
         var dayBadge=Rect("Game day",canvas.transform,TopLeft,TopLeft,new Vector2(24f,-17f),new Vector2(125f,38f));
         var daySurface=Fill(dayBadge,HudSurface);
