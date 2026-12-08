@@ -192,32 +192,52 @@ public sealed partial class MoonRushConstruction
             holdDowns[i].rectTransform.pivot=new Vector2(i%2==0?.18f:.82f,.28f);
             if(i%2==1) holdDowns[i].uvRect=new Rect(1,0,-1,1);
         }
-        // Clip the original facade into contiguous sections and lift its left roofline.
-        const float split=183f, roofBase=110f, rise=13f;
-        HangarWall(0,0,split,roofBase,0);
-        HangarWall(0,roofBase,split,208-roofBase,rise);
-        HangarWall(split,0,384-split,208,0);
-        Metal(107,roofBase,split-107,rise,new Color32(103,125,133,255),"Обшивка под поднятой крышей");
-        Metal(split-3,130,3,15,new Color32(144,165,171,255),"Торец уступа крыши");
-        Metal(98,0,12,113,new Color32(102,124,134,255),"Выступающий косяк ворот");
-        Metal(98,110,24,7,new Color32(159,178,180,255),"Козырёк ворот");
-        Metal(98,0,3,110,new Color32(172,187,190,255),"Кромка косяка");
-        Metal(101,6,6,49,new Color32(217,176,53,255),"Предупреждающая разметка");
+        // Two contiguous side elevations share a baseline. The left eave rises with its wall.
+        const float split=183f, raisedHeight=221f;
+        HangarWall(0,split,raisedHeight);
+        HangarWall(split,384-split,208f);
+        Metal(107,0,9,119,new Color32(103,125,133,255),"Край ворот в плоскости стены");
+        Metal(107,4,2,111,new Color32(159,178,180,255),"Металлическая кромка");
+        Metal(109,7,6,36,new Color32(217,176,53,255),"Предупреждающая разметка");
+        Metal(181,131,2,10,new Color32(162,185,188,255),"Торец уступа крыши");
+        RoofVent(143,141,16);
+        RoofVent(275,133,20);
+        RoofVent(306,133,13);
+        WallLight(121,87);
+        WallLight(193,83);
+        WallLight(335,84);
+        Metal(279,66,50,21,new Color32(43,61,73,255),"Табличка ангара");
+        var plate=Rect("Номер ангара",sideportWorld,Vector2.zero,Vector2.zero,
+            new Vector2(HangarX-192+279,HangarBase+66),new Vector2(50,21));
+        Centered(plate,"H-01",13,new Color32(227,235,237,255));
         var caution=Rect("Наклонные полосы",sideportWorld,Vector2.zero,Vector2.zero,
-            new Vector2(HangarX-192+101,HangarBase+6),new Vector2(6,49));
+            new Vector2(HangarX-192+109,HangarBase+7),new Vector2(6,36));
         caution.gameObject.AddComponent<RectMask2D>();
-        for(int i=0;i<7;i++)
+        for(int i=0;i<5;i++)
         {
             var stripe=Rect("Чёрная полоса",caution,Vector2.zero,Middle,new Vector2(3,3+i*8),new Vector2(14,3));
             stripe.localRotation=Quaternion.Euler(0,0,34);
             Fill(stripe,new Color32(34,39,42,255)).raycastTarget=false;
         }
 
-        void HangarWall(float x,float y,float width,float height,float rise)
+        void HangarWall(float x,float width,float height)
         {
-            var wall=PortObject(sideportWorld,"Hangar","Обшивка ангара",new Vector2(HangarX-192+x+width*.5f,HangarBase+y+rise),
+            var wall=PortObject(sideportWorld,"Hangar","Обшивка ангара",new Vector2(HangarX-192+x+width*.5f,HangarBase),
                 new Vector2(width,height));
-            wall.uvRect=new Rect(x/384f,y/208f,width/384f,height/208f);
+            wall.uvRect=new Rect(x/384f,0,width/384f,1);
+        }
+
+        void RoofVent(float x,float roof,float width)
+        {
+            Metal(x,roof,width,8,new Color32(79,101,110,255),"Вентиляционный короб");
+            Metal(x,roof+8,width,2,new Color32(141,161,166,255),"Крышка вентиляции");
+            Metal(x+3,roof+3,width-6,1,new Color32(32,47,54,255),"Решётка вентиляции");
+        }
+
+        void WallLight(float x,float y)
+        {
+            Metal(x,y,10,7,new Color32(52,70,78,255),"Корпус светильника");
+            Metal(x+2,y+2,6,3,new Color32(199,224,219,255),"Рассеиватель светильника");
         }
 
         void Metal(float x,float y,float width,float height,Color tint,string name)
@@ -439,7 +459,7 @@ public sealed partial class MoonRushConstruction
     const float RoadSurface=104f, HangarX=1200f, HangarBase=RoadSurface;
     const float BusHome=1301f, BusStop=990f, BusWidth=99f, BusHeight=39f;
     const float BusWheelInset=BusHeight*3f/89f;
-    const float HangarOcclusionEdge=HangarX-192f+98f;
+    const float HangarOcclusionEdge=HangarX-192f+107f;
     const float ForkClearance=11f, CarryReach=29f;
     const float PickCargo=.32f, ForkTravel=.40f, ForkAtLift=ForkTravel+(.51f-ForkTravel)/1.5f, LoadLift=.57f;
     const float BridgeTransfer=.77f, CargoInside=.90f, TruckReturn=.75f;

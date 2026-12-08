@@ -11,6 +11,7 @@ public sealed partial class MoonRushConstruction
     RectTransform travelOverlay, travelFrame, orbitView, portView, manifestPanel, loadPanel, launchRisk, cancelFlightPanel;
     RectTransform rocketPicker,payloadCard;
     RawImage rocketChoiceIcon;
+    Image loadingProgress;
     Button portRocketTypeControl, chooseCargoControl, loadRocketControl, launchFromPad, cancelFlightControl;
     TextMeshProUGUI rocketWarning;
     bool returnToLoadPanel;
@@ -137,7 +138,7 @@ public sealed partial class MoonRushConstruction
     {
         BuildSideport();
         CreateNavigation(portView,"Earth navigation","На лунную базу","MoonShortcut",0,"Солнечная система","SolarSystem",1);
-        TravelButton(portView,"Информация о полёте",1114,786,288,48,ShowManifest);
+        PreparationIcon(TravelButton(portView,"Информация о полёте",1114,786,288,48,ShowManifest),"PortFlightLog",StatsMint);
         loadPanel=TravelPanel(portView,"Mission preparation",850,685,552,590);
         rocketPicker=TravelPanel(portView,"Rocket selection",302,668,836,510);
         TravelLabel(rocketPicker,"Тип ракеты",24,486,690,42,27,Light);
@@ -246,12 +247,15 @@ public sealed partial class MoonRushConstruction
         StyleAction(launchFromPad,UiMint);
         StyleAction(loadRocketControl,UiMint);
         StyleAction(cancelFlightControl,new Color32(104,43,59,243));
-        rocketChoiceIcon=PreparationIcon(portRocketTypeControl,"SolarSystem",Panel);
-        PreparationIcon(chooseCargoControl,"HudPeople",StatsMint);
-        PreparationIcon(loadRocketControl,"HudFood",Panel);
-        PreparationIcon(launchFromPad,"Power",Panel);
-        var cancelIcon=Rect("Значок отмены",cancelFlightControl.transform,new Vector2(0,.5f),Middle,new Vector2(34,0),new Vector2(24,24));
-        Centered(cancelIcon,"×",18,Light);
+        rocketChoiceIcon=PreparationIcon(portRocketTypeControl,"PortRocketPad",Panel);
+        PreparationIcon(chooseCargoControl,"PortHelmet",StatsMint);
+        PreparationIcon(loadRocketControl,"PortCargo",Panel);
+        PreparationIcon(launchFromPad,"PortAscent",Panel);
+        PreparationIcon(cancelFlightControl,"PortCancel",Light);
+        var loadTrack=Stretch("Ход загрузки",loadRocketControl.transform,56,4,16,41);
+        Fill(loadTrack,new Color32(27,65,68,155)).raycastTarget=false;
+        loadingProgress=MeterFill(loadTrack,UiMint);
+        loadTrack.gameObject.SetActive(false);
         cancelFlightPanel=TravelPanel(portView,"Flight cancellation",460,540,520,212);
         TravelLabel(cancelFlightPanel,"Отменить полёт?",22,188,470,40,23,Light);
         cancellationCost=TravelLabel(cancelFlightPanel,"",22,137,470,82,18,Light);
@@ -1074,8 +1078,11 @@ public sealed partial class MoonRushConstruction
         bool loading=delivery.State==LunarDelivery.Stage.Loading;
         loadRocketControl.gameObject.SetActive(configuringRocket || loading && showRocketControls);
         loadRocketControl.interactable=configuringRocket;
-        loadRocketControl.GetComponentInChildren<TextMeshProUGUI>().text=loading?
-            $"Загрузка — {Mathf.Min(99,Mathf.FloorToInt(100f*delivery.Elapsed/delivery.LoadingTime))}%":"Начать загрузку";
+        float loaded=loading?Mathf.Clamp01(delivery.Elapsed/delivery.LoadingTime):0f;
+        int percent=Mathf.Min(99,Mathf.FloorToInt(100f*loaded));
+        loadingProgress.transform.parent.gameObject.SetActive(loading);
+        SetMeter(loadingProgress,percent/100f);
+        loadRocketControl.GetComponentInChildren<TextMeshProUGUI>().text=loading?$"Загрузка — {percent}%":"Начать загрузку";
         RefreshFlightList();
         launchFromPad.gameObject.SetActive(ready && showRocketControls);
         cancelFlightControl.gameObject.SetActive(rocketSelected && delivery.State<=LunarDelivery.Stage.Ready && showRocketControls);

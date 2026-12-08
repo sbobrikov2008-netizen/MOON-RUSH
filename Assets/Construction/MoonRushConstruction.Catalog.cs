@@ -20,7 +20,7 @@ public sealed partial class MoonRushConstruction
         (BuildingKind.FuelStorage, "FuelStorage")
     };
 
-    const float CatalogCardWidth=282f, CatalogCardHeight=306f, CatalogSpacing=13f;
+    const float CatalogCardWidth=282f, CatalogCardHeight=345f, CatalogSpacing=13f;
     static readonly Vector2 TopLeft=new Vector2(0f,1f), Middle=new Vector2(.5f,.5f), Bottom=new Vector2(.5f,0f);
     static readonly Color HudSurface=new Color32(14,24,37,241);
     static readonly Color HudTile=new Color32(23,43,64,234);
@@ -41,7 +41,7 @@ public sealed partial class MoonRushConstruction
 
     void CreateCatalog(Transform canvas)
     {
-        panel=Rect("Construction catalog",canvas,Bottom,Bottom,new Vector2(0f,96f),new Vector2(-56f,413f));
+        panel=Rect("Construction catalog",canvas,Bottom,Bottom,new Vector2(0f,96f),new Vector2(-56f,452f));
         panel.anchorMin=new Vector2(0f,0f);
         panel.anchorMax=new Vector2(1f,0f);
         Round(Fill(panel,HudSurface));
@@ -189,7 +189,7 @@ public sealed partial class MoonRushConstruction
         var details=Label(Rect("Building purpose",card,TopLeft,TopLeft,new Vector2(12f,-195f),new Vector2(258f,53f)),
             description,14,Muted);
         WrapText(details);
-        status=Label(Rect("Availability",card,TopLeft,TopLeft,new Vector2(12f,-281f),new Vector2(255f,19f)),
+        status=Label(Rect("Availability",card,TopLeft,TopLeft,new Vector2(12f,-321f),new Vector2(255f,19f)),
             "Доступно",12,Accent,FontStyles.Bold);
         return button;
     }
@@ -296,20 +296,21 @@ public sealed partial class MoonRushConstruction
         bool paired=needs.Count>0 && yields.Count>0;
         if(paired)
         {
-            var slash=StatLabel(card,"/",133,249,16,29,18,StatsMint,FontStyles.Bold);
-            slash.alignment=TextAlignmentOptions.Center;
-            Column(needs,12,116);
-            Column(yields,153,117);
+            var rule=Rect("Разделитель характеристик",card,TopLeft,TopLeft,new Vector2(119,-253),new Vector2(1,63));
+            Fill(rule,StatsMint).raycastTarget=false;
+            Column("Потребление",needs,12,100);
+            Column("Производство",yields,130,140);
         }
         else
         {
             var metrics=needs.Count>0?needs:yields;
             if(metrics.Count>2)
             {
-                Column(metrics.GetRange(0,2),12,116);
-                Column(metrics.GetRange(2,metrics.Count-2),153,117);
+                Column("Потребление",metrics.GetRange(0,2),12,113);
+                Column("",metrics.GetRange(2,metrics.Count-2),130,140);
             }
-            else Column(metrics,12,258);
+            else if(metrics.Count>0)
+                Column(needs.Count>0?"Характеристики":"Производство",metrics,12,258);
         }
 
         void LifeSupport(string icon,string unit,float people,float daily)
@@ -317,14 +318,15 @@ public sealed partial class MoonRushConstruction
             yields.Add((icon,$"{people*daily:0.#} {unit}/сут."));
             yields.Add(("HudPeople",$"{people:0} чел."));
         }
-        void Column(List<(string icon,string value)> items,float x,float width)
+        void Column(string title,List<(string icon,string value)> items,float x,float width)
         {
+            StatLabel(card,title,x,251,width,18f,13,StatsMint,FontStyles.Bold);
             for(int i=0;i<items.Count;i++)
             {
-                float y=250f+i*14f;
-                StatIcon(card,items[i].icon,x,y,13);
-                var value=StatLabel(card,items[i].value,x+18f,y-1f,width-18f,15f,12,Light);
-                FitHudText(value,10,12);
+                float y=272f+i*22f;
+                StatIcon(card,items[i].icon,x,y,18);
+                var value=StatLabel(card,items[i].value,x+23f,y-2f,width-23f,21f,16,Light);
+                FitHudText(value,13,16);
                 value.textWrappingMode=TextWrappingModes.NoWrap;
             }
         }
