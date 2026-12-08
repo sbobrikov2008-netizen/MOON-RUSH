@@ -86,6 +86,7 @@ public sealed partial class MoonRushConstruction
 
     void SelectPlanet(Planet body)
     {
+        followedFlight=null;
         focusedPlanet=body;
         solarOverview=false;
         trackVehicle=false;

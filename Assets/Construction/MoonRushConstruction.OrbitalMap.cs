@@ -203,6 +203,7 @@ public sealed partial class MoonRushConstruction
                 Input.GetKey(KeyCode.RightArrow) || Input.GetKey(KeyCode.UpArrow) || Input.GetKey(KeyCode.DownArrow))
             {
                 trackVehicle=false;
+                followedFlight=null;
                 solarOverview=false;
                 focusedPlanet=null;
             }
@@ -216,7 +217,9 @@ public sealed partial class MoonRushConstruction
             orbitPanGoal=Vector2.zero;
         }
         AnimateSolarSystem(time);
-        if(trackVehicle && active) orbitPanGoal=(new Vector2(720,405)-tracker.anchoredPosition)*orbitZoomGoal;
+        if(followedFlight!=null)
+            orbitPanGoal=(new Vector2(720,405)-followedFlight.Marker.anchoredPosition)*orbitZoomGoal;
+        else if(trackVehicle && active) orbitPanGoal=(new Vector2(720,405)-tracker.anchoredPosition)*orbitZoomGoal;
         if(!active) trackVehicle=false;
         float blend=1f-Mathf.Exp(-7f*Time.unscaledDeltaTime);
         orbitZoom=Mathf.Lerp(orbitZoom,orbitZoomGoal,blend);

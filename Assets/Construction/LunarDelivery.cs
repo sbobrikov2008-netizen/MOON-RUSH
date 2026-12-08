@@ -340,7 +340,7 @@ internal sealed class LunarDelivery
         }
     }
 
-    int LivingPassengers()
+    internal int LivingPassengers()
     {
         int count=0;
         foreach(var passenger in CrewManifest)

@@ -23,7 +23,7 @@ public sealed partial class MoonRushConstruction
     const float CatalogCardWidth=282f, CatalogCardHeight=274f, CatalogSpacing=13f;
     static readonly Vector2 TopLeft=new Vector2(0f,1f), Middle=new Vector2(.5f,.5f), Bottom=new Vector2(.5f,0f);
     static readonly Color HudSurface=new Color32(14,24,37,241);
-    static readonly Color HudTile=new Color32(28,44,61,250);
+    static readonly Color HudTile=new Color32(23,43,64,234);
     readonly RectTransform[] catalogPages=new RectTransform[2];
     readonly Button[] catalogTabs=new Button[2];
     readonly TextMeshProUGUI[] catalogTabTitles=new TextMeshProUGUI[2];
@@ -262,7 +262,15 @@ public sealed partial class MoonRushConstruction
     {
         var button=MakeButton(rect,HudTile,action);
         Round((Image)button.targetGraphic);
+        AddHudBorder(rect);
         return button;
+    }
+
+    static void AddHudBorder(RectTransform rect)
+    {
+        var border=rect.gameObject.AddComponent<Outline>();
+        border.effectColor=new Color32(117,192,185,96);
+        border.effectDistance=new Vector2(1f,1f);
     }
 
     TextMeshProUGUI Centered(RectTransform parent,string text,int size,Color tint)

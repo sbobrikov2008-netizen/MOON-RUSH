@@ -112,8 +112,8 @@ public sealed partial class MoonRushConstruction
         CreateOrbitView();
         CreatePortView();
 
-        TravelButton(travelFrame,"На лунную базу",1194,748,216,44,()=>ShowTravel(0));
-        TravelButton(orbitView,"На Землю",1194,696,216,44,()=>ShowTravel(2));
+        CreateNavigation(orbitView,"Orbit navigation","На Землю","EarthShortcut",2,"На лунную базу","MoonShortcut",0);
+        CreateFlightList();
         manifestPanel=TravelPanel(travelFrame,"Flight dossier",988,641,410,538);
         var dossierContent=TravelScroll(manifestPanel,18,55,18,45,out _);
         manifest=TravelLabel(dossierContent,"",0,0,350,400,18,Light);
@@ -126,6 +126,7 @@ public sealed partial class MoonRushConstruction
         dossierCrew=Rect("Crew portraits",dossierContent,TopLeft,TopLeft,Vector2.zero,Vector2.zero);
         AddVerticalFlow(dossierCrew,0,6f);
         TravelButton(manifestPanel,"×",346,524,44,36,()=>manifestPanel.gameObject.SetActive(false));
+        followFlightButton=TravelButton(manifestPanel,"Следить за ракетой",18,46,374,36,FollowViewedFlight);
         manifestPanel.gameObject.SetActive(false);
         travelOverlay.gameObject.SetActive(false);
     }
@@ -133,8 +134,8 @@ public sealed partial class MoonRushConstruction
     void CreatePortView()
     {
         BuildSideport();
-        TravelButton(portView,"К карте",30,90,174,44,()=>ShowTravel(1));
-        TravelButton(portView,"Информация о полёте",216,90,245,44,ShowManifest);
+        CreateNavigation(portView,"Earth navigation","На лунную базу","MoonShortcut",0,"Солнечная система","SolarSystem",1);
+        TravelButton(portView,"Информация о полёте",1114,786,288,48,ShowManifest);
         loadPanel=TravelPanel(portView,"Mission preparation",850,685,552,590);
         rocketPicker=TravelPanel(portView,"Rocket selection",302,668,836,510);
         TravelLabel(rocketPicker,"Тип ракеты",24,486,690,42,27,Light);
@@ -234,16 +235,21 @@ public sealed partial class MoonRushConstruction
         Fill(cargoMeter,Accent).raycastTarget=false;
         launchControl=TravelButton(loadPanel,"",22,50,506,39,FlightAction);
         launchLabel=launchControl.GetComponentInChildren<TextMeshProUGUI>();
-        chooseCargoControl=TravelButton(portView,"Выбрать экипаж и груз",1040,146,362,45,OpenLaunchVehicle);
-        portRocketTypeControl=TravelButton(portView,"Выбрать ракету",1040,198,362,45,OpenRocketPicker);
-        launchFromPad=TravelButton(portView,"Запустить ракету",1040,94,362,45,FlightAction);
-        loadRocketControl=TravelButton(portView,"Начать загрузку",1040,94,362,45,FlightAction);
-        cancelFlightControl=TravelButton(portView,"Отменить полёт",1040,42,362,37,ShowFlightCancellation);
+        chooseCargoControl=TravelButton(portView,"Выбрать экипаж и груз",1040,224,362,42,OpenLaunchVehicle);
+        portRocketTypeControl=TravelButton(portView,"Выбрать ракету",1040,72,362,48,OpenRocketPicker);
+        launchFromPad=TravelButton(portView,"Запустить ракету",1040,72,362,48,FlightAction);
+        loadRocketControl=TravelButton(portView,"Начать загрузку",1040,72,362,48,FlightAction);
+        cancelFlightControl=TravelButton(portView,"Отменить полёт",1040,126,362,38,ShowFlightCancellation);
+        StyleAction(portRocketTypeControl,UiMint);
+        StyleAction(launchFromPad,UiMint);
+        StyleAction(loadRocketControl,UiMint);
+        StyleAction(cancelFlightControl,new Color32(104,43,59,243));
         cancelFlightPanel=TravelPanel(portView,"Flight cancellation",460,540,520,212);
         TravelLabel(cancelFlightPanel,"Отменить полёт?",22,188,470,40,23,Light);
         cancellationCost=TravelLabel(cancelFlightPanel,"",22,137,470,82,18,Light);
         TravelButton(cancelFlightPanel,"Назад",22,49,150,34,()=>{cancelFlightPanel.gameObject.SetActive(false); RefreshTravel();});
-        TravelButton(cancelFlightPanel,"Подтвердить отмену",235,49,263,34,ConfirmFlightCancellation);
+        StyleAction(TravelButton(cancelFlightPanel,"Подтвердить отмену",235,49,263,34,ConfirmFlightCancellation),
+            new Color32(104,43,59,243));
         cancelFlightPanel.gameObject.SetActive(false);
         launchRisk=TravelPanel(portView,"Launch risk",495,530,450,208);
         TravelLabel(launchRisk,"Риск посадки Starship",22,184,407,35,20,Light);
@@ -582,22 +588,29 @@ public sealed partial class MoonRushConstruction
         RefreshTravel();
     }
 
-    void CreateLunarNavigation(Transform canvas)
+    void CreateLunarNavigation(Transform canvas) =>
+        lunarNavigation=CreateNavigation(canvas,"Lunar navigation","На Землю","EarthShortcut",2,
+            "Солнечная система","SolarSystem",1);
+
+    RectTransform CreateNavigation(Transform canvas,string name,string top,string topIcon,int topScreen,
+        string bottom,string bottomIcon,int bottomScreen)
     {
         const float width=288f, gap=8f, padding=14f, iconSize=34f, iconGap=12f;
         const float height=LunarNavigationButtonHeight;
         Vector2 leftCenter=new Vector2(0f,.5f);
-        lunarNavigation=Rect("Lunar navigation",canvas,Vector2.zero,Vector2.zero,
+        var navigation=Rect(name,canvas,Vector2.zero,Vector2.zero,
             new Vector2(24f,24f),new Vector2(width,2f*height+gap));
-        AddButton("Direct Earth shortcut","На Землю","EarthShortcut",height+gap,2);
-        AddButton("Open space map","Солнечная система","SolarSystem",0f,1);
+        AddButton(top,top,topIcon,height+gap,topScreen);
+        AddButton(bottom,bottom,bottomIcon,0f,bottomScreen);
+        return navigation;
 
         void AddButton(string name,string title,string texture,float y,int screen)
         {
-            var tile=Rect(name,lunarNavigation,Vector2.zero,Vector2.zero,new Vector2(0f,y),new Vector2(width,height));
+            var tile=Rect(name,navigation,Vector2.zero,Vector2.zero,new Vector2(0f,y),new Vector2(width,height));
             HudButton(tile,()=>ShowTravel(screen));
             var icon=Picture(Rect("Navigation icon",tile,leftCenter,leftCenter,new Vector2(padding,0f),
                 new Vector2(iconSize,iconSize)),Resources.Load<Texture2D>("Dashboard/"+texture));
+            icon.color=UiMint;
             icon.raycastTarget=false;
             const float labelStart=padding+iconSize+iconGap;
             var caption=Label(Rect("Navigation title",tile,leftCenter,leftCenter,new Vector2(labelStart,0f),
@@ -657,9 +670,11 @@ public sealed partial class MoonRushConstruction
         ClosePayloadCard();
         if(screen==2 && travelScreen!=2) ResetPortFraming();
         travelScreen=screen;
+        activeFlightPanel.gameObject.SetActive(false);
+        followedFlight=null;
         lunarNavigation.gameObject.SetActive(screen==0);
         lunarReadouts.gameObject.SetActive(screen==0);
-        PositionMessageHistory(screen==0);
+        shortagePanel.gameObject.SetActive(false);
         RefreshLunarReadouts();
         travelOverlay.gameObject.SetActive(screen!=0);
         if(screen==0) return;
@@ -732,6 +747,105 @@ public sealed partial class MoonRushConstruction
         cargoScroll.verticalNormalizedPosition=1f;
     }
 
+    static readonly Color UiMint=new Color32(145,241,211,255);
+    RectTransform activeFlightPanel,flightListContent;
+    TextMeshProUGUI flightCount;
+    Button followFlightButton;
+    OrbitalFlight followedFlight;
+    readonly List<(OrbitalFlight flight,TextMeshProUGUI text,Image progress)> flightRows=new();
+
+    void StyleAction(Button button,Color color)
+    {
+        button.targetGraphic.color=color;
+        button.GetComponentInChildren<TextMeshProUGUI>().color=color==UiMint?Panel:Light;
+    }
+
+    void CreateFlightList()
+    {
+        var toggle=TravelButton(orbitView,"Активные рейсы · 0",1114,786,288,48,()=>
+        {
+            activeFlightPanel.gameObject.SetActive(orbitalFlights.Count>0 && !activeFlightPanel.gameObject.activeSelf);
+            RefreshFlightList();
+        });
+        flightCount=toggle.GetComponentInChildren<TextMeshProUGUI>();
+        activeFlightPanel=TravelPanel(orbitView,"Active flights",1015,729,387,320);
+        flightListContent=TravelScroll(activeFlightPanel,10,10,10,10,out _);
+        activeFlightPanel.gameObject.SetActive(false);
+    }
+
+    void RefreshFlightList()
+    {
+        if(flightCount==null) return;
+        flightCount.text=$"Активные рейсы · {orbitalFlights.Count}";
+        if(orbitalFlights.Count==0) activeFlightPanel.gameObject.SetActive(false);
+        if(!activeFlightPanel.gameObject.activeSelf) return;
+        bool changed=flightRows.Count!=orbitalFlights.Count;
+        for(int i=0;!changed && i<flightRows.Count;i++) changed=flightRows[i].flight!=orbitalFlights[i];
+        if(changed)
+        {
+            foreach(var row in flightRows)
+            {
+                var root=row.text.transform.parent.gameObject;
+                root.SetActive(false);
+                Destroy(root);
+            }
+            flightRows.Clear();
+            foreach(var flight in orbitalFlights)
+            {
+                var row=Rect("Active flight",flightListContent,TopLeft,TopLeft,new Vector2(0,-flightRows.Count*104f),new Vector2(351,96));
+                Round(Fill(row,HudTile));
+                var label=TravelLabel(row,"",10,90,331,54,14,Light);
+                TravelButton(row,"Подробнее",223,32,118,27,()=>OpenFlightDetails(flight));
+                var progress=Fill(Rect("Flight progress",row,Vector2.zero,Vector2.zero,new Vector2(10,9),new Vector2(196,3)),UiMint);
+                flightRows.Add((flight,label,progress));
+            }
+            flightListContent.sizeDelta=new Vector2(0,flightRows.Count*104f);
+        }
+        foreach(var row in flightRows)
+        {
+            var flight=row.flight.Mission;
+            row.text.text=$"{FlightName(flight)} · {flight.Flight}\nЗемля → Луна · Людей: {flight.LivingPassengers()}\nДо прибытия: {FlightEta(flight)}";
+            row.progress.rectTransform.sizeDelta=new Vector2(196f*flight.Progress,3f);
+        }
+    }
+
+    static string FlightName(LunarDelivery mission)=>mission.Small?"Falcon 9":"Starship";
+    static string FlightEta(LunarDelivery mission)=>mission.State==LunarDelivery.Stage.Transit?
+        $"{Mathf.CeilToInt(Mathf.Max(0f,mission.Journey-mission.Elapsed))} с":"Ожидает посадки";
+
+    static string FlightDetails(LunarDelivery mission)
+    {
+        var supplies=new double[3];
+        for(int i=0;i<mission.Containers;i++)
+        {
+            var cargo=mission.PackedCargo(i);
+            if(cargo?.Contents.Supply is >=0 and <3) supplies[cargo.Contents.Supply]+=cargo.ResourceQuantity;
+        }
+        return $"{FlightName(mission)} · {mission.Flight}\nЗемля → Луна\n"+
+            $"Статус: {(mission.State==LunarDelivery.Stage.Transit?"В полёте":"Ожидает посадки")}\n"+
+            $"Людей: {mission.LivingPassengers()}\nПродовольствие: {supplies[0]:0.##} кг\nВода: {supplies[1]:0.##} л\n"+
+            $"Кислород: {supplies[2]:0.##} кг\nЛуноходы: {mission.Robots}\n"+
+            $"Полёт завершён на {mission.Progress:P0}\nДо прибытия: {FlightEta(mission)}";
+    }
+
+    void OpenFlightDetails(OrbitalFlight flight)
+    {
+        viewedFlight=flight.Mission;
+        activeFlightPanel.gameObject.SetActive(false);
+        manifestPanel.gameObject.SetActive(true);
+        RefreshTravel();
+    }
+
+    void FollowViewedFlight()
+    {
+        followedFlight=orbitalFlights.Find(f=>f.Mission==viewedFlight);
+        if(followedFlight==null) return;
+        solarOverview=false;
+        focusedPlanet=null;
+        orbitZoomGoal=Mathf.Max(.65f,orbitZoomGoal);
+        manifestPanel.gameObject.SetActive(false);
+    }
+
     sealed class OrbitalFlight
     {
         internal LunarDelivery Mission;
@@ -749,9 +863,7 @@ public sealed partial class MoonRushConstruction
         flight.Marker=Rect($"Рейс {mission.Flight}",orbitalWorld,Vector2.zero,Middle,Vector2.zero,new Vector2(45f,45f));
         MakeButton(flight.Marker,Color.clear,()=>
         {
-            viewedFlight=mission;
-            manifestPanel.gameObject.SetActive(true);
-            RefreshTravel();
+            OpenFlightDetails(flight);
         });
         flight.Ship=Rect("Oriented transport",flight.Marker,Middle,Middle,Vector2.zero,new Vector2(32f,39f));
         Thumbnail(Stretch("Transport icon",flight.Ship,0,0,0,0),mission.Small?expeditionIcon:transportIcon);
@@ -793,6 +905,12 @@ public sealed partial class MoonRushConstruction
                 if(!operations.TryAcceptArrival(flight.Mission)) continue;
                 flight.Marker.gameObject.SetActive(false);
                 Destroy(flight.Marker.gameObject);
+                if(followedFlight==flight) followedFlight=null;
+                if(viewedFlight==flight.Mission)
+                {
+                    viewedFlight=null;
+                    manifestPanel.gameObject.SetActive(false);
+                }
                 orbitalFlights.RemoveAt(i);
                 break;
             }
@@ -887,7 +1005,9 @@ public sealed partial class MoonRushConstruction
         bool planning=delivery.State==LunarDelivery.Stage.Planning;
         if(manifestPanel.gameObject.activeSelf)
         {
-            manifest.text=viewedFlight!=null?viewedFlight.Manifest():planning && !rocketSelected?"Ракета не выбрана":
+            followFlightButton.gameObject.SetActive(travelScreen==1 && viewedFlight!=null &&
+                orbitalFlights.Exists(f=>f.Mission==viewedFlight));
+            manifest.text=viewedFlight!=null?FlightDetails(viewedFlight):planning && !rocketSelected?"Ракета не выбрана":
                 delivery.Manifest()+"\n\n"+(travelScreen==2?SpaceportStatus():DeliveryStatus());
             RefreshDossierPortraits();
         }
@@ -896,6 +1016,9 @@ public sealed partial class MoonRushConstruction
         bool showRocketControls=!loadPanel.gameObject.activeSelf && !rocketPicker.gameObject.activeSelf &&
             !cancelFlightPanel.gameObject.activeSelf && !pendingLandingRisk;
         portRocketTypeControl.gameObject.SetActive(planning && showRocketControls);
+        StyleAction(portRocketTypeControl,rocketSelected?HudTile:UiMint);
+        ((RectTransform)portRocketTypeControl.transform).anchoredPosition=new Vector2(1040,
+            (rocketSelected?176f:72f)-ReferenceHeight(portView));
         bool configuringRocket=planning && rocketSelected && showRocketControls;
         chooseCargoControl.gameObject.SetActive(configuringRocket);
 
@@ -924,8 +1047,12 @@ public sealed partial class MoonRushConstruction
         }
         RefreshCrewRoster();
         bool ready=delivery.State==LunarDelivery.Stage.Ready && !pendingLandingRisk;
-        loadRocketControl.gameObject.SetActive(configuringRocket);
+        bool loading=delivery.State==LunarDelivery.Stage.Loading;
+        loadRocketControl.gameObject.SetActive(configuringRocket || loading && showRocketControls);
         loadRocketControl.interactable=configuringRocket;
+        loadRocketControl.GetComponentInChildren<TextMeshProUGUI>().text=loading?
+            $"Загрузка — {Mathf.Min(99,Mathf.FloorToInt(100f*delivery.Elapsed/delivery.LoadingTime))}%":"Начать загрузку";
+        RefreshFlightList();
         launchFromPad.gameObject.SetActive(ready && showRocketControls);
         cancelFlightControl.gameObject.SetActive(rocketSelected && delivery.State<=LunarDelivery.Stage.Ready && showRocketControls);
         RefreshPayloadCard();
@@ -937,6 +1064,7 @@ public sealed partial class MoonRushConstruction
     {
         var rect=Rect(name,parent,TopLeft,TopLeft,new Vector2(x,top-810f),new Vector2(width,height));
         Round(Fill(rect,HudSurface));
+        AddHudBorder(rect);
         return rect;
     }
 

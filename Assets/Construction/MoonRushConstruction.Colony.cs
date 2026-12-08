@@ -50,32 +50,101 @@ public sealed partial class MoonRushConstruction
 
     RectTransform lunarReadouts;
     readonly TextMeshProUGUI[] lunarValues=new TextMeshProUGUI[4];
-    readonly Image[] lunarSurfaces=new Image[4];
+    readonly Image[] coverageLines=new Image[4];
+    RectTransform shortagePanel;
+    TextMeshProUGUI shortageText;
+    int selectedShortage=-1;
 
     void CreateLunarReadouts(Transform canvas)
     {
         lunarReadouts=Rect("Lunar resources",canvas,Vector2.one,Vector2.one,new Vector2(-24f,-18f),new Vector2(220,230));
-        var entries=new[]{("Кислород","OxygenCylinder"),("Продовольствие","Food"),("Вода","Water"),("Персонал","Population")};
+        var entries=new[]{("Кислород",""),("Продовольствие","HudFood"),("Вода","HudWater"),("Персонал","HudPeople")};
         for(int i=0;i<entries.Length;i++)
         {
             var tile=Rect(entries[i].Item1,lunarReadouts,TopLeft,TopLeft,new Vector2(0,-i*43),new Vector2(220,39));
-            lunarSurfaces[i]=Fill(tile,HudTile);
-            Round(lunarSurfaces[i]);
-            lunarSurfaces[i].raycastTarget=false;
+            int row=i;
+            HudButton(tile,()=>OpenShortage(row));
+            coverageLines[i]=Fill(Stretch("Обеспеченность",tile,12,2,12,35),UiMint);
+            coverageLines[i].raycastTarget=false;
             Label(Rect("Название",tile,TopLeft,TopLeft,new Vector2(12,-4),new Vector2(98,16)),
                 entries[i].Item1,11,Muted);
             lunarValues[i]=Label(Rect("Запас",tile,TopLeft,TopLeft,new Vector2(12,-17),new Vector2(162,20)),
                 "0",17,Light,FontStyles.Bold);
             FitHudText(lunarValues[i],12,17);
-            var icon=Picture(Rect("Значок ресурса",tile,Vector2.one,Vector2.one,new Vector2(-9,-7),new Vector2(25,25)),
-                Resources.Load<Texture2D>("Dashboard/"+entries[i].Item2));
-            icon.color=i==0?Color.white:Accent;
-            icon.raycastTarget=false;
+            var iconFrame=Rect("Значок ресурса",tile,Vector2.one,Vector2.one,new Vector2(-9,-5),new Vector2(28,27));
+            if(i==0)
+            {
+                var oxygen=Centered(iconFrame,"O₂",20,UiMint);
+                oxygen.raycastTarget=false;
+            }
+            else
+            {
+                var icon=Picture(iconFrame,Resources.Load<Texture2D>("Dashboard/"+entries[i].Item2));
+                icon.color=UiMint;
+                icon.raycastTarget=false;
+            }
         }
         var stats=Rect("Colony statistics",lunarReadouts,TopLeft,TopLeft,new Vector2(0,-173),new Vector2(220,39));
         HudButton(stats,()=>SetDashboardOpen(!colonyPanel.gameObject.activeSelf));
         Centered(stats,"Полная статистика",16,Light);
+        shortagePanel=Rect("Дефицит ресурсов",canvas,Vector2.one,Vector2.one,new Vector2(-24,-238),new Vector2(390,230));
+        Round(Fill(shortagePanel,HudSurface));
+        AddHudBorder(shortagePanel);
+        shortageText=Label(Stretch("Причина дефицита",shortagePanel,16,12,50,12),"",16,Light);
+        FitHudText(shortageText,13,16);
+        shortageText.alignment=TextAlignmentOptions.TopLeft;
+        var close=Rect("Закрыть",shortagePanel,Vector2.one,Vector2.one,new Vector2(-9,-9),new Vector2(34,34));
+        HudButton(close,()=>shortagePanel.gameObject.SetActive(false));
+        Centered(close,"×",18,Light);
+        shortagePanel.gameObject.SetActive(false);
         RefreshLunarReadouts();
+    }
+
+    double LunarShortfall(int row) => row==3?Math.Max(0,staffingNeed-staffingTotal):
+        Math.Max(0,dailyDemand[row==0?2:row-1]-dailyOutput[row==0?2:row-1]);
+
+    void OpenShortage(int row)
+    {
+        if(LunarShortfall(row)<=.001) return;
+        selectedShortage=row;
+        CloseInspection();
+        shortagePanel.gameObject.SetActive(true);
+        RefreshShortage();
+    }
+
+    void RefreshShortage()
+    {
+        if(!shortagePanel.gameObject.activeSelf || selectedShortage<0) return;
+        double deficit=LunarShortfall(selectedShortage);
+        if(selectedShortage==3)
+        {
+            shortageText.text=$"Персонал\nДоступно: {staffingTotal}\nТребуется: {staffingNeed}\nНе хватает: {deficit:0}"+
+                (deficit>0?"\nДоставьте работников с Земли.":"\nПотребность обеспечена.");
+            return;
+        }
+        int resource=selectedShortage==0?2:selectedShortage-1;
+        string unit=resource==1?"л":"кг";
+        var kind=resource==0?BuildingKind.Greenhouse:resource==1?BuildingKind.WaterStation:BuildingKind.OxygenStation;
+        string advice=null;
+        foreach(var site in placed)
+            if(site!=null && site.Kind==kind && site.EffectiveWork<=0f)
+            {
+                string reason=StructureBlock(site);
+                if(reason==null) continue;
+                string remedy=BuildingMissingCommand(site)?"Постройте командный пункт.":
+                    site.CommandUnavailable?"Восстановите работу командного пункта.":
+                    !site.HasPower?(site.PowerStatus==BuildingPowerStatus.Disconnected?
+                        "Подключите станцию к сети.":"Восстановите питание станции."):
+                    site.AssignedWorkers<site.RequiredWorkers || site.DispatcherMissing?
+                        "Обеспечьте станцию работниками.":"Восстановите работу станции.";
+                advice=$"Причина: {reason}. {remedy}";
+                break;
+            }
+        if(deficit<=.001) advice="Потребность обеспечена.";
+        else advice??=$"Причина: выработка ниже потребления. Дополнительных работающих станций: {StationsForShortfall(resource,deficit)}.";
+        shortageText.text=$"{resourceNames[resource]}\nЗапас: {TotalReserve(resource):0.##} {unit}\n"+
+            $"Производство: {dailyOutput[resource]:0.##} {unit}/сут.\nПотребление: {dailyDemand[resource]:0.##} {unit}/сут.\n"+
+            $"Дефицит: {deficit:0.##} {unit}/сут.\n{advice}";
     }
 
     void RefreshLunarReadouts()
@@ -85,12 +154,12 @@ public sealed partial class MoonRushConstruction
         {
             int resource=i==0?2:i-1;
             double stock=i==3?staffingTotal:TotalReserve(resource);
-            bool shortage=i<3 && staffingTotal>0 && dailyDemand[resource]>dailyOutput[resource] &&
-                stock<dailyDemand[resource]-dailyOutput[resource];
+            bool shortage=LunarShortfall(i)>.001;
             string text=i==3?$"{staffingTotal}":$"{stock:0.#} {(resource==1?"л":"кг")}";
             if(lunarValues[i].text!=text) lunarValues[i].text=text;
-            lunarSurfaces[i].color=shortage?new Color32(104,40,52,240):HudTile;
+            coverageLines[i].color=shortage?NoticeRed:UiMint;
         }
+        RefreshShortage();
     }
 
     void CreateColonyDashboard(Transform canvas)

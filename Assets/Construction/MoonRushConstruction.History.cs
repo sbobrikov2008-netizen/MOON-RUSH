@@ -17,13 +17,13 @@ public sealed partial class MoonRushConstruction
 
     RectTransform messageButton;
 
-    void PositionMessageHistory(bool lunar)
+    void PositionMessageHistory()
     {
-        var anchor=lunar?TopLeft:Vector2.one;
+        var anchor=TopLeft;
         messageButton.anchorMin=messageButton.anchorMax=messageButton.pivot=anchor;
-        messageButton.anchoredPosition=lunar?new Vector2(24f,-64f):new Vector2(-28f,-17f);
+        messageButton.anchoredPosition=new Vector2(24f,-64f);
         messageHistory.anchorMin=messageHistory.anchorMax=messageHistory.pivot=anchor;
-        messageHistory.anchoredPosition=lunar?new Vector2(24f,-115f):new Vector2(-28f,-69f);
+        messageHistory.anchoredPosition=new Vector2(24f,-115f);
     }
 
     void CreateMessageHistory(Transform canvas)
@@ -31,17 +31,20 @@ public sealed partial class MoonRushConstruction
         var button=messageButton=Rect("Open message history",canvas,Vector2.one,Vector2.one,new Vector2(-28f,-17f),new Vector2(61f,42f));
         HudButton(button,()=>ShowMessageHistory(!messageHistory.gameObject.activeSelf));
         var bubble=Rect("Message bubble",button,Middle,Middle,new Vector2(0f,1f),new Vector2(29f,20f));
-        var silhouette=Fill(bubble,Light);
+        var silhouette=Fill(bubble,UiMint);
         Round(silhouette);
         silhouette.raycastTarget=false;
+        var inside=Fill(Stretch("Message bubble interior",bubble,2,2,2,2),HudTile);
+        Round(inside);
+        inside.raycastTarget=false;
         var tail=Rect("Message tail",bubble,Middle,Middle,new Vector2(-8f,-8f),new Vector2(7f,7f));
         tail.localRotation=Quaternion.Euler(0f,0f,45f);
-        Fill(tail,Light).raycastTarget=false;
+        Fill(tail,UiMint).raycastTarget=false;
         for(int i=0;i<3;i++)
         {
             var line=Rect("Message line",bubble,Middle,Middle,new Vector2(i==2?-2f:0f,4f-i*4f),
                 new Vector2(i==2?10f:14f,1.5f));
-            Fill(line,HudTile).raycastTarget=false;
+            Fill(line,UiMint).raycastTarget=false;
         }
         var counter=Rect("Unread messages",button,Vector2.one,Middle,new Vector2(-1f,-1f),new Vector2(27f,23f));
         var badgeImage=Fill(counter,NoticeRed);
@@ -83,7 +86,7 @@ public sealed partial class MoonRushConstruction
         var clear=Rect("Clear messages",messageHistory,new Vector2(1f,0f),new Vector2(1f,0f),new Vector2(-14f,12f),new Vector2(213f,35f));
         HudButton(clear,ClearMessageHistory);
         clearMessagesLabel=Centered(clear,"Очистить историю",14,Light);
-        PositionMessageHistory(true);
+        PositionMessageHistory();
         messageHistory.gameObject.SetActive(false);
     }
 

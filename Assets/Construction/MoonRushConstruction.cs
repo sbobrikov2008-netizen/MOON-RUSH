@@ -845,6 +845,7 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
     void CloseInspection()
     {
         pendingWorkerInspection=null;
+        if(shortagePanel!=null) shortagePanel.gameObject.SetActive(false);
         expeditionSelection=default;
         inspectedCargo=null;
         SetHazardVisible(false);
@@ -1391,12 +1392,12 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
 
         RectTransform toggle = Rect("Open construction", canvas.transform, new Vector2(1f, 0f), new Vector2(1f, 0f),
             new Vector2(-30f, 28f), new Vector2(216f, 56f));
-        Button toggleButton = MakeButton(toggle, Accent, () =>
+        Button toggleButton = MakeButton(toggle, UiMint, () =>
         {
             CloseInspection();
             SetCatalogOpen(!catalogOpen);
         });
-        toggleButton.targetGraphic.color = Accent;
+        toggleButton.targetGraphic.color = UiMint;
         Round((Image)toggleButton.targetGraphic);
         var icon = Picture(Rect("Hammer", toggle, new Vector2(0f, .5f), new Vector2(0f, .5f),
             new Vector2(15f, 0f), new Vector2(28f, 28f)), hammerIcon);
