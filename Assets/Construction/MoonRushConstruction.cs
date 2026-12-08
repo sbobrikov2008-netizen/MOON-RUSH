@@ -145,6 +145,7 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
         TickHud();
         TickTravel();
         UpdateLunarNavigationScale();
+        UpdateStatisticsScale();
         TickWorldSave();
         if(catalogOpen && Input.GetKeyDown(KeyCode.Escape))
         {
