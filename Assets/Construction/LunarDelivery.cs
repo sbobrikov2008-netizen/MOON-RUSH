@@ -114,7 +114,7 @@ internal sealed class LunarDelivery
     Dictionary<BuildingKind,int> unloadedModules=>stock.Modules;
     internal event Action StockChanged;
     internal event Action<LunarDelivery> CargoDelivered, SuppliesLanded;
-    internal double ArrivalDay { get; private set; }
+    internal long ArrivalUtcTicks { get; private set; }
     internal event Action<BuildingKind> ModuleUsed;
     internal int Delivered => delivered.Count;
     internal int MassLimit=48000, SeatLimit=8, ModuleLimit=int.MaxValue;
@@ -379,7 +379,7 @@ internal sealed class LunarDelivery
     {
         if(State!=Stage.Landing) return;
         HasTouchedDown=true;
-        ArrivalDay=ColonyDay;
+        ArrivalUtcTicks=DateTime.UtcNow.Ticks;
         foreach(var passenger in CrewManifest)
             if(passenger.Person!=null && !passenger.Person.Lost)
             {
@@ -412,7 +412,7 @@ internal sealed class LunarDelivery
             stock=stock, RoverBatteryKwh=RoverBatteryKwh, ColonyDay=ColonyDay,
             SupplySecondsPerDay=SupplySecondsPerDay,Ration=Ration,FlightCasualty=FlightCasualty,
             CargoUnloaded=CargoUnloaded, CargoDelivered=CargoDelivered, SuppliesLanded=SuppliesLanded,
-            ArrivalDay=ArrivalDay, StockChanged=StockChanged
+            ArrivalUtcTicks=ArrivalUtcTicks, StockChanged=StockChanged
         };
         foreach(var item in Items)
             if(item.Count>0) landed.Items.Add(new Cargo
@@ -525,7 +525,7 @@ internal sealed class LunarDelivery
         Enter(Stage.Departure);
         if(Delivered>0 || CrewManifest.Count>0) CargoDelivered?.Invoke(this);
     }
-    internal string DeliverySummary(string arrivalTime=null)
+    internal string DeliverySummary()
     {
         var modules=new Dictionary<string,int>();
         var equipment=new Dictionary<string,int>();
@@ -545,7 +545,6 @@ internal sealed class LunarDelivery
         }
 
         var text=new StringBuilder($"Рейс {Flight} · {(Small?"Falcon 9":"Starship")}");
-        if(!string.IsNullOrEmpty(arrivalTime)) text.Append($"\nПрибытие: {arrivalTime}");
         if(CrewManifest.Exists(Arrived)) text.Append("\n\nПрибывшие сотрудники:");
         foreach(var passenger in CrewManifest)
             if(Arrived(passenger)) text.Append($"\n• {passenger.Name} — {passenger.Role}");
@@ -614,7 +613,7 @@ internal sealed class LunarDelivery
                 flight.Items.Add(new Cargo{Name=item.Name,Person=item.Person,Supply=item.Supply,Module=item.Module,
                     Robot=item.Robot,Kind=item.Kind,Kilograms=item.Kilograms,ResourceQuantity=item.ResourceQuantity,Image=item.Image});
         }
-        for(int i=0;i<flight.Items.Count && i<save.counts.Length;i++) flight.Items[i].Count=save.counts[i];
+        for(int i=0;i<flight.Items.Count && i<(save.counts?.Length??0);i++) flight.Items[i].Count=save.counts[i];
         flight.Number=save.number; flight.Small=save.small; flight.SeatLimit=save.seats;
         flight.MassLimit=save.mass; flight.ModuleLimit=save.modules; flight.Journey=save.journey;
         flight.State=(Stage)save.stage; flight.Elapsed=save.elapsed; flight.GroundClock=save.ground;
@@ -626,7 +625,7 @@ internal sealed class LunarDelivery
             if(item.Supply>=0) flight.manifest.Add(new Container(item,flight.manifest.Count+1,item.Count));
             else for(int i=0;i<item.Count;i++) flight.manifest.Add(new Container(item,flight.manifest.Count+1));
         }
-        for(int i=0;i<save.remaining.Length && i<flight.manifest.Count;i++)
+        for(int i=0;i<(save.remaining?.Length??0) && i<flight.manifest.Count;i++)
             flight.manifest[i].ResourceQuantity=save.remaining[i];
         flight.AssignCrew();
         return flight;

@@ -12,7 +12,7 @@ public sealed partial class MoonRushConstruction
         internal NoticeKind kind;
         internal JournalCategory category;
         internal string sender,message,title;
-        internal double day;
+        internal long utcTicks, arrivalUtcTicks;
         internal bool unread;
     }
 
@@ -130,23 +130,25 @@ public sealed partial class MoonRushConstruction
         return (sender,message);
     }
 
-    static string JournalTime(double day)
+    static readonly System.Globalization.CultureInfo JournalCulture=
+        System.Globalization.CultureInfo.GetCultureInfo("ru-RU");
+
+    static string FormatLocalTimestamp(long utcTicks)
     {
-        if(day<0d) return string.Empty;
-        long totalMinutes=(long)System.Math.Floor(day*1440d+1e-8);
-        long minutes=totalMinutes%1440;
-        return $"Сутки {totalMinutes/1440+1} · {minutes/60:00}:{minutes%60:00}";
+        if(utcTicks<=0 || utcTicks>System.DateTime.MaxValue.Ticks) return string.Empty;
+        var local=new System.DateTime(utcTicks,System.DateTimeKind.Utc).ToLocalTime();
+        return local.ToString("d MMMM yyyy '·' HH:mm",JournalCulture);
     }
 
     bool VisibleInJournal(JournalMessage entry) => !importantMessages || entry.category==JournalCategory.Guidance;
 
-    void ArchiveNotice(NoticeKind kind,string message) => ArchiveNotice(kind,message,null);
+    void ArchiveNotice(NoticeKind kind,string message) => ArchiveNotice(kind,message,0);
 
-    void ArchiveNotice(NoticeKind kind,string message,double? day=null,string title=null,
+    void ArchiveNotice(NoticeKind kind,string message,long arrivalUtcTicks=0,string title=null,
         JournalCategory category=JournalCategory.General)
     {
         var (sender,body)=NoticeContent(message);
-        var entry=new JournalMessage{kind=kind,sender=sender,message=body,title=title,day=day??colonyDay,category=category};
+        var entry=new JournalMessage{kind=kind,sender=sender,message=body,title=title,utcTicks=System.DateTime.UtcNow.Ticks,arrivalUtcTicks=arrivalUtcTicks,category=category};
         bool visible=messageHistory!=null && messageHistory.gameObject.activeSelf && VisibleInJournal(entry);
         entry.unread=!visible;
         messageArchive.Add(entry);
@@ -268,12 +270,17 @@ public sealed partial class MoonRushConstruction
             };
             JournalIcon(card,serviceIcon,10f,9f,22f,color);
             MessageLabel("Sender",entry.sender,39f,7f,15,color,FontStyles.Bold);
-            MessageLabel("Time",JournalTime(entry.day),39f,26f,12,new Color32(178,199,217,255),FontStyles.Normal);
+            MessageLabel("Time",FormatLocalTimestamp(entry.utcTicks),39f,26f,12,new Color32(178,199,217,255),FontStyles.Normal);
             float offset=47f;
             if(!string.IsNullOrEmpty(entry.title))
                 offset+=AddLine(entry.title,12f,15,FontStyles.Bold);
-            foreach(string line in entry.message.Split('\n'))
+            string arrival=FormatLocalTimestamp(entry.arrivalUtcTicks);
+            if(!string.IsNullOrEmpty(arrival))
+                offset+=AddLine("Прибытие: "+arrival,12f,15,FontStyles.Normal);
+            foreach(string line in (entry.message??string.Empty).Split('\n'))
             {
+                if(entry.title=="Доставка на Луну" && entry.arrivalUtcTicks==0 &&
+                    line.StartsWith("Прибытие: Сутки ",System.StringComparison.Ordinal)) continue;
                 if(line.Length==0) { offset+=5f; continue; }
                 string resourceIcon=line.StartsWith("• Продовольствие —")?"HudFood":
                     line.StartsWith("• Вода —")?"HudWater":line.StartsWith("• Кислород —")?"HudOxygen":null;

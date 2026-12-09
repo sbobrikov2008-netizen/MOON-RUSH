@@ -89,7 +89,7 @@ public sealed partial class MoonRushConstruction
         delivery.Journey=Mathf.Max(1f,transitSeconds);
         AddManifests();
         delivery.StockChanged+=RefreshButtons;
-        delivery.CargoDelivered+=flight=>ArchiveNotice(NoticeKind.Positive,flight.DeliverySummary(JournalTime(flight.ArrivalDay)),title:"Доставка на Луну");
+        delivery.CargoDelivered+=flight=>ArchiveNotice(NoticeKind.Positive,flight.DeliverySummary(),flight.ArrivalUtcTicks,title:"Доставка на Луну");
         delivery.ModuleUsed+=kind=>
         {
             operations?.ConsumeDeliveredModule(kind);
@@ -272,7 +272,7 @@ public sealed partial class MoonRushConstruction
     void AddManifests()
     {
         industry.RequireLunariteResearch=true;
-        const int originalRosterSize=46;
+        int originalRosterSize=System.Math.Min(46,personnel.Members.Length);
         for(int i=0;i<originalRosterSize;i++) AddWorker(personnel.Members[i]);
         delivery.Items.Add(new LunarDelivery.Cargo{Name="Луноход",Description="Лунный монтаж и разгрузка",
             Robot=true,Kilograms=950,Kind=LunarDelivery.Category.Supplies,Image=FlightPicture("Crate")});

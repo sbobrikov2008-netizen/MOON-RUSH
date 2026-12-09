@@ -67,13 +67,18 @@ internal sealed class ColonyIndustry
     internal void Restore(Save save,List<BuildingInstance> buildings)
     {
         if(save==null) return;
-        foreach(var value in save.stores)
-            stores[buildings[value.building]]=new Store{Observed=value.observed,Ore=value.ore,Water=value.water,
+        foreach(var value in save.stores??Array.Empty<StorageSave>())
+        {
+            if(value==null || value.building<0 || value.building>=buildings.Count) continue;
+            var site=buildings[value.building];
+            if(site==null) continue;
+            stores[site]=new Store{Observed=value.observed,Ore=value.ore,Water=value.water,
                 Refined=value.refined,Fuel=value.fuel};
-        foreach(var sample in save.samples) samples.Enqueue(Unpack(sample));
+        }
+        foreach(var sample in save.samples??Array.Empty<SampleSave>()) samples.Enqueue(Unpack(sample));
         analyzingSample=Unpack(save.analyzing);
         LastDeposit=Unpack(save.lastDeposit);
-        surveyedSites.AddRange(save.surveyed);
+        if(save.surveyed!=null) surveyedSites.AddRange(save.surveyed);
         Surveys=save.surveys; receivedSamples=save.received; LunariteStage=save.stage; LunariteExperiments=save.experiments;
         ResearchRemaining=save.research; EarthResearch=save.earthResearch;
         materialAnalysis=save.analysisStage; TestingLunarite=save.testing; rawAvailable=save.raw; concentrateAvailable=save.concentrate;

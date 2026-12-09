@@ -5,15 +5,16 @@ using UnityEngine;
 public sealed partial class MoonRushConstruction
 {
     const string LatestWorldKey="moon-rush.latest-world", WorldListKey="moon-rush.world-list";
-    string[] worldChoices=Array.Empty<string>();
+    readonly List<(string id,long utcTicks)> worldChoices=new();
     int worldChoice;
-    TMPro.TextMeshProUGUI worldLoadLabel;
+    TMPro.TextMeshProUGUI worldLoadLabel,worldSaveDate;
     string worldId;
     float nextWorldSave;
 
     [Serializable] sealed class SavedWorld
     {
         public double day, expeditionStart;
+        public long savedUtcTicks;
         public long budget;
         public float battery;
         public int unread;
@@ -76,8 +77,8 @@ public sealed partial class MoonRushConstruction
         public NoticeKind kind;
         public JournalCategory category;
         public string sender, body, title;
-        public double day;
-        public bool stamped, unread;
+        public long utcTicks, arrivalUtcTicks;
+        public bool unread;
     }
 
     [Serializable] internal sealed class SavedRover
@@ -111,6 +112,7 @@ public sealed partial class MoonRushConstruction
 
     void StartNewWorld()
     {
+        if(countryChosen) return;
         // This screen is created by a fresh scene. Legacy global memorial entries
         // are never read by world slots.
         worldId=Guid.NewGuid().ToString("N");
@@ -144,7 +146,7 @@ public sealed partial class MoonRushConstruction
             if(site!=null && site.Kind!=BuildingKind.PressureCorridor) buildings.Add(site);
         var save=new SavedWorld
         {
-            day=colonyDay,expeditionStart=expeditionStarted,budget=flightBudget,flag=flagUnlocked,
+            day=colonyDay,savedUtcTicks=DateTime.UtcNow.Ticks,expeditionStart=expeditionStarted,budget=flightBudget,flag=flagUnlocked,
             expeditionComplete=expeditionComplete,journalCategorized=true,unread=unreadMessages,battery=delivery.BootstrapBattery,
             reserves=(double[])reserves.Clone(),reserveAlerts=(int[])reserveAlertLevels.Clone(),rocketSelected=rocketSelected,
             guidance=new List<string>(sentGuidance).ToArray(),
@@ -173,7 +175,7 @@ public sealed partial class MoonRushConstruction
                 }
                 return worker;
             }),
-            messages=messageArchive.ConvertAll(entry=>new SavedMessage{kind=entry.kind,category=entry.category,sender=entry.sender,body=entry.message,title=entry.title,day=entry.day,stamped=entry.day>=0d,unread=entry.unread}).ToArray(),
+            messages=messageArchive.ConvertAll(entry=>new SavedMessage{kind=entry.kind,category=entry.category,sender=entry.sender,body=entry.message,title=entry.title,utcTicks=entry.utcTicks,arrivalUtcTicks=entry.arrivalUtcTicks,unread=entry.unread}).ToArray(),
             rovers=operations?.SaveRovers(buildings)??Array.Empty<SavedRover>(),
             wrecks=operations?.SaveWrecks()??Array.Empty<SavedWreck>(),
             rockets=operations?.SaveParkedRockets(buildings)??Array.Empty<SavedRocket>()
@@ -204,47 +206,94 @@ public sealed partial class MoonRushConstruction
 
     static int PortIndex(BuildingInstance building,Transform port)
     {
-        var ports=building.GetComponent<LunarBaseModule>().ConnectionPorts;
+        var ports=building.GetComponent<LunarBaseModule>()?.ConnectionPorts;
+        if(ports==null || port==null) return -1;
         for(int i=0;i<ports.Count;i++) if(ports[i]==port) return i;
         return -1;
     }
 
+    bool TryReadWorld(string id,out SavedWorld save)
+    {
+        save=null;
+        if(string.IsNullOrEmpty(id)) return false;
+        string data=PlayerPrefs.GetString(WorldKey(id),"");
+        if(string.IsNullOrEmpty(data)) return false;
+        try
+        {
+            save=JsonUtility.FromJson<SavedWorld>(data);
+        }
+        catch(ArgumentException error)
+        {
+            Debug.LogWarning($"MOON RUSH: не удалось прочитать сохранение {id}: {error.Message}",this);
+        }
+        return save?.draft!=null;
+    }
+
+    void CollectWorldChoices()
+    {
+        worldChoices.Clear();
+        var seen=new HashSet<string>();
+        string latest=PlayerPrefs.GetString(LatestWorldKey,"");
+        string index=PlayerPrefs.GetString(WorldListKey,"");
+        foreach(string id in (latest+"|"+index).Split(new[]{'|'},StringSplitOptions.RemoveEmptyEntries))
+            if(seen.Add(id) && TryReadWorld(id,out var save)) worldChoices.Add((id,save.savedUtcTicks));
+        worldChoice=0;
+    }
+
+    void UpdateWorldChoiceLabel()
+    {
+        if(worldChoice<0 || worldChoice>=worldChoices.Count)
+        {
+            worldSaveDate.text=string.Empty;
+            return;
+        }
+        worldLoadLabel.text=worldChoices.Count>1?$"Загрузить мир {worldChoice+1}":"Загрузить сохранение";
+        worldSaveDate.text=FormatLocalTimestamp(worldChoices[worldChoice].utcTicks);
+    }
+
     void CycleWorldChoice()
     {
-        if(worldChoices.Length<2) return;
-        worldChoice=(worldChoice+1)%worldChoices.Length;
-        worldLoadLabel.text=$"Загрузить мир {worldChoice+1}";
+        if(worldChoices.Count<2) return;
+        worldChoice=(worldChoice+1)%worldChoices.Count;
+        UpdateWorldChoiceLabel();
+    }
+
+    internal static BuildingInstance SavedBuildingAt(List<BuildingInstance> buildings,int index) =>
+        index>=0 && index<buildings.Count?buildings[index]:null;
+
+    static void CopySavedValues(double[] source,double[] target)
+    {
+        if(source!=null) Array.Copy(source,target,Math.Min(source.Length,target.Length));
     }
 
     void LoadLatestWorld()
     {
-        string id=worldChoices.Length>0?worldChoices[worldChoice]:PlayerPrefs.GetString(LatestWorldKey,"");
-        string data=PlayerPrefs.GetString(WorldKey(id),"");
-        if(string.IsNullOrEmpty(data)) return;
-        var save=JsonUtility.FromJson<SavedWorld>(data);
-        if(save==null || save.draft==null) return;
+        if(countryChosen || worldChoice<0 || worldChoice>=worldChoices.Count) return;
+        string id=worldChoices[worldChoice].id;
+        if(!TryReadWorld(id,out var save)) return;
         worldId=id;
         colonyDay=delivery.ColonyDay=save.day;
         expeditionStarted=save.expeditionStart;
         expeditionComplete=save.expeditionComplete;
         flagUnlocked=save.flag;
         flightBudget=save.budget;
-        sentGuidance.UnionWith(save.guidance);
-        Array.Copy(save.reserves,reserves,3);
+        if(save.guidance!=null) sentGuidance.UnionWith(save.guidance);
+        CopySavedValues(save.reserves,reserves);
         if(save.reserveAlerts!=null) Array.Copy(save.reserveAlerts,reserveAlertLevels,Math.Min(save.reserveAlerts.Length,reserveAlertLevels.Length));
-        for(int i=0;i<save.workers.Length && i<personnel.Members.Length;i++)
+        for(int i=0;i<(save.workers?.Length??0) && i<personnel.Members.Length;i++)
         {
             var member=personnel.Members[i];
             var worker=save.workers[i];
+            if(worker==null) continue;
             member.Lost=worker.lost; member.Arrival=worker.arrival;
             member.BodyUntil=worker.bodyUntil; member.ArrivalFlight=worker.arrivalFlight;
             member.DeathDate=worker.date; member.DeathFlight=worker.flight; member.DeathCause=worker.cause;
-            Array.Copy(worker.supplies,member.Supplies,3);
-            Array.Copy(worker.shortages,member.DaysWithoutSupply,3);
+            CopySavedValues(worker.supplies,member.Supplies);
+            CopySavedValues(worker.shortages,member.DaysWithoutSupply);
         }
         var modules=(BuildingKind[])Enum.GetValues(typeof(BuildingKind));
-        for(int i=0;i<save.modules.Length && i<modules.Length;i++) delivery.RestoreStock(modules[i],save.modules[i]);
-        delivery.RestoreRoverStock(save.rovers.Length,save.battery);
+        for(int i=0;i<(save.modules?.Length??0) && i<modules.Length;i++) delivery.RestoreStock(modules[i],save.modules[i]);
+        delivery.RestoreRoverStock((save.rovers?.Length??0),save.battery);
         delivery.RestoreFlight(save.draft,false);
         if(delivery.SeatLimit<=0)
             delivery.SeatLimit=delivery.Small?colonyBalance.smallSeats:colonyBalance.largeSeats;
@@ -253,23 +302,28 @@ public sealed partial class MoonRushConstruction
                 if(cargo.Module.HasValue) cargo.Count=0;
         rocketSelected=save.rocketSelected;
         selectedForFlight=delivery.Number;
-        foreach(var flight in save.flights)
-            TrackOrbitalFlight(delivery.RestoreFlight(flight.mission,true),flight.rendezvous);
-        for(int i=0;i<save.messages.Length;i++)
+        foreach(var flight in save.flights??Array.Empty<SavedFlight>())
+            if(flight?.mission!=null) TrackOrbitalFlight(delivery.RestoreFlight(flight.mission,true),flight.rendezvous);
+        for(int i=0;i<(save.messages?.Length??0);i++)
         {
             var message=save.messages[i];
+            if(message==null) continue;
             messageArchive.Add(new JournalMessage{kind=message.kind,sender=message.sender,message=message.body,
-                title=message.title,day=message.stamped?message.day:-1d,
+                title=message.title,utcTicks=message.utcTicks,arrivalUtcTicks=message.arrivalUtcTicks,
                 category=!save.journalCategorized && IsLegacyGuidance(message.sender,message.body)?
                     JournalCategory.Guidance:message.category,
-                unread=message.unread || save.reserveAlerts==null && i>=save.messages.Length-save.unread});
+                unread=message.unread || save.reserveAlerts==null && i>=(save.messages?.Length??0)-save.unread});
         }
         SyncMessageBadge();
 
         var restored=new List<BuildingInstance>();
-        foreach(var building in save.buildings)
+        foreach(var building in save.buildings??Array.Empty<SavedBuilding>())
         {
-            var def=catalogBuildings[building.kind];
+            if(building==null || !catalogBuildings.TryGetValue(building.kind,out var def) || def.prefab==null)
+            {
+                restored.Add(null); // Preserve saved indices for every other object.
+                continue;
+            }
             var root=Instantiate(def.prefab,building.position,building.rotation,transform);
             if(root.TryGetComponent(out LunarLandingPad pad)) pad.FitRamp(terrain,building.position,building.rotation,true);
             if(root.GetComponentInChildren<CargoHangarRamp>() is CargoHangarRamp ramp)
@@ -287,34 +341,44 @@ public sealed partial class MoonRushConstruction
             AddIndustrySockets(site);
             ShowDepositsForMining(site);
         }
-        foreach(var corridor in save.corridors)
+        foreach(var corridor in save.corridors??Array.Empty<SavedCorridor>())
         {
-            var first=restored[corridor.first];
-            var second=restored[corridor.second];
-            InstallCorridor(catalogBuildings[BuildingKind.PressureCorridor],first,second,
-                first.GetComponent<LunarBaseModule>().ConnectionPorts[corridor.start],
-                second.GetComponent<LunarBaseModule>().ConnectionPorts[corridor.end],corridor.route);
+            if(corridor==null) continue;
+            var first=SavedBuildingAt(restored,corridor.first);
+            var second=SavedBuildingAt(restored,corridor.second);
+            var firstPorts=first!=null?first.GetComponent<LunarBaseModule>()?.ConnectionPorts:null;
+            var secondPorts=second!=null?second.GetComponent<LunarBaseModule>()?.ConnectionPorts:null;
+            if(firstPorts==null || secondPorts==null || corridor.start<0 || corridor.start>=firstPorts.Count ||
+                corridor.end<0 || corridor.end>=secondPorts.Count || corridor.route==null || corridor.route.Length<2 ||
+                !catalogBuildings.TryGetValue(BuildingKind.PressureCorridor,out var corridorDefinition)) continue;
+            var start=firstPorts[corridor.start];
+            var end=secondPorts[corridor.end];
+            if(start!=null && end!=null) InstallCorridor(corridorDefinition,first,second,start,end,corridor.route);
         }
         foreach(var pipe in save.pipes??Array.Empty<SavedPipe>())
         {
+            if(pipe==null) continue;
+            var first=SavedBuildingAt(restored,pipe.first);
+            var second=SavedBuildingAt(restored,pipe.second);
+            if(first==null || second==null || pipe.route==null || pipe.route.Length<2) continue;
             var root=new GameObject("Восстановленное промышленное соединение");
             root.transform.SetParent(transform,false);
             ConfigureLinkVisual(root,pipe.cargo);
-            industry.Add(restored[pipe.first],restored[pipe.second],pipe.cargo,root,pipe.route);
+            industry.Add(first,second,pipe.cargo,root,pipe.route);
         }
         industry.Restore(save.industry,restored);
         if(save.industry?.surveyed!=null)
             foreach(var deposit in save.industry.surveyed) RevealDeposit(deposit);
         TickOperations();
-        foreach(var rover in save.rovers) operations.RestoreRover(rover,restored);
-        foreach(var wreck in save.wrecks??Array.Empty<SavedWreck>()) operations.RestoreWreck(wreck);
-        foreach(var rocket in save.rockets) operations.RestoreParkedRocket(rocket,restored);
-        for(int i=0;i<save.workers.Length && i<personnel.Members.Length;i++)
+        foreach(var rover in save.rovers??Array.Empty<SavedRover>()) if(rover!=null) operations.RestoreRover(rover,restored);
+        foreach(var wreck in save.wrecks??Array.Empty<SavedWreck>()) if(wreck!=null) operations.RestoreWreck(wreck);
+        foreach(var rocket in save.rockets??Array.Empty<SavedRocket>()) if(rocket!=null) operations.RestoreParkedRocket(rocket,restored);
+        for(int i=0;i<(save.workers?.Length??0) && i<personnel.Members.Length;i++)
         {
             var worker=save.workers[i];
-            if(worker.arrival<0 || worker.lost && (!worker.hasPosition || worker.bodyUntil<=colonyDay)) continue;
+            if(worker==null || worker.arrival<0 || worker.lost && (!worker.hasPosition || worker.bodyUntil<=colonyDay)) continue;
             operations.RestoreWorker(personnel.Members[i],i,worker.position,
-                worker.indoor && worker.room>=0 && worker.room<restored.Count?restored[worker.room]:null);
+                worker.indoor?SavedBuildingAt(restored,worker.room):null);
         }
         countryChosen=true;
         countryPanel.gameObject.SetActive(false);
@@ -371,6 +435,7 @@ internal sealed partial class LunarColonyOperations
         rover.RoverCommissioned=saved.commissioned || saved.parked;
         if(saved.hangar<0 || saved.hangar>=buildings.Count || saved.slot<0 || saved.slot>=HangarCapacity) return;
         rover.Hangar=buildings[saved.hangar];
+        if(rover.Hangar==null) return;
         rover.ParkingSlot=saved.slot;
         rover.RoverParked=saved.parked;
         rover.NeedsFirstDock=!rover.RoverCommissioned;
@@ -402,7 +467,8 @@ internal sealed partial class LunarColonyOperations
         var root=LunarVehicleModels.Root(transform,"Обломки ракеты");
         root.position=saved.origin;
         wrecks.Add(root,saved.report);
-        for(int i=0;i<saved.positions.Length;i++)
+        int count=Math.Min(saved.positions?.Length??0,Math.Min(saved.scales?.Length??0,saved.rotations?.Length??0));
+        for(int i=0;i<count;i++)
         {
             var piece=CrashPart("Обломок ракеты",i%2==0?PrimitiveType.Cylinder:PrimitiveType.Cube,
                 i%3==0?heatShield:scorchedPlating);
@@ -426,6 +492,6 @@ internal sealed partial class LunarColonyOperations
         var rocket=models.Rocket(transform,saved.small);
         rocket.root.SetPositionAndRotation(saved.position,saved.rotation);
         rocket.exhaust.gameObject.SetActive(false);
-        parkedExpeditions.Add((rocket.root,saved.manifest,saved.small,saved.pad>=0?buildings[saved.pad]:null));
+        parkedExpeditions.Add((rocket.root,saved.manifest,saved.small,MoonRushConstruction.SavedBuildingAt(buildings,saved.pad)));
     }
 }
