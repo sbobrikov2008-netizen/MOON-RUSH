@@ -17,7 +17,7 @@ public sealed partial class MoonRushConstruction
         public long budget;
         public float battery;
         public int unread;
-        public bool flag, expeditionComplete, rocketSelected;
+        public bool flag, expeditionComplete, rocketSelected, journalCategorized;
         public double[] reserves;
         public SavedWorker[] workers;
         public SavedBuilding[] buildings;
@@ -74,6 +74,7 @@ public sealed partial class MoonRushConstruction
     [Serializable] sealed class SavedMessage
     {
         public NoticeKind kind;
+        public JournalCategory category;
         public string sender, body, title;
         public double day;
         public bool stamped, unread;
@@ -144,7 +145,7 @@ public sealed partial class MoonRushConstruction
         var save=new SavedWorld
         {
             day=colonyDay,expeditionStart=expeditionStarted,budget=flightBudget,flag=flagUnlocked,
-            expeditionComplete=expeditionComplete,unread=unreadMessages,battery=delivery.BootstrapBattery,
+            expeditionComplete=expeditionComplete,journalCategorized=true,unread=unreadMessages,battery=delivery.BootstrapBattery,
             reserves=(double[])reserves.Clone(),reserveAlerts=(int[])reserveAlertLevels.Clone(),rocketSelected=rocketSelected,
             guidance=new List<string>(sentGuidance).ToArray(),
             modules=Array.ConvertAll(modules,delivery.ModuleStock),
@@ -172,7 +173,7 @@ public sealed partial class MoonRushConstruction
                 }
                 return worker;
             }),
-            messages=messageArchive.ConvertAll(entry=>new SavedMessage{kind=entry.kind,sender=entry.sender,body=entry.message,title=entry.title,day=entry.day,stamped=entry.day>=0d,unread=entry.unread}).ToArray(),
+            messages=messageArchive.ConvertAll(entry=>new SavedMessage{kind=entry.kind,category=entry.category,sender=entry.sender,body=entry.message,title=entry.title,day=entry.day,stamped=entry.day>=0d,unread=entry.unread}).ToArray(),
             rovers=operations?.SaveRovers(buildings)??Array.Empty<SavedRover>(),
             wrecks=operations?.SaveWrecks()??Array.Empty<SavedWreck>(),
             rockets=operations?.SaveParkedRockets(buildings)??Array.Empty<SavedRocket>()
@@ -259,6 +260,8 @@ public sealed partial class MoonRushConstruction
             var message=save.messages[i];
             messageArchive.Add(new JournalMessage{kind=message.kind,sender=message.sender,message=message.body,
                 title=message.title,day=message.stamped?message.day:-1d,
+                category=!save.journalCategorized && IsLegacyGuidance(message.sender,message.body)?
+                    JournalCategory.Guidance:message.category,
                 unread=message.unread || save.reserveAlerts==null && i>=save.messages.Length-save.unread});
         }
         SyncMessageBadge();

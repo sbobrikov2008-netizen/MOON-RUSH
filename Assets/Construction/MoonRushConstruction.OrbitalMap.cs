@@ -8,14 +8,13 @@ public sealed partial class MoonRushConstruction
     const float EarthDiameter=215.6f, MoonDiameter=112f;
     const int TransferSegments=96;
     static readonly Vector2 EarthCenter=new Vector2(720f,403f);
-    static readonly Color PastTransfer=new Color(.28f,.53f,.61f,.58f);
+    static readonly Color TransferMint=new Color(.40f,.91f,.76f,.86f);
     readonly System.Collections.Generic.List<RectTransform> orbitLabels=new System.Collections.Generic.List<RectTransform>();
-    readonly RectTransform[] routeSegments=new RectTransform[TransferSegments];
-    readonly Image[] routeInk=new Image[TransferSegments];
     RectTransform orbitalWorld, moonObject, tracker, routeLayer;
+    TransferRoute launchRoute;
     RectTransform kennedyMarker;
     Material earthSurface, moonSurface;
-    Vector2 orbitPan, orbitPanGoal, arrivalMoon, lastRouteMoon;
+    Vector2 orbitPan, orbitPanGoal, arrivalMoon;
     int rendezvousFlight=-1;
     bool arrivalRefined;
     float orbitZoom=1f, orbitZoomGoal=1f;
@@ -32,11 +31,7 @@ public sealed partial class MoonRushConstruction
             new Vector2((OrbitRadiusX+4f)*2f,(OrbitRadiusY+4f)*2f));
         Picture(lunarOrbit,PortTexture("OrbitEllipse"));
         routeLayer=Stretch("Rendezvous track",orbitalWorld,0,0,0,0);
-        for(int i=0;i<TransferSegments;i++)
-        {
-            routeInk[i]=TravelLine(routeLayer,Vector2.zero,Vector2.zero,2.5f,Accent);
-            routeSegments[i]=routeInk[i].rectTransform;
-        }
+        launchRoute=CreateTransferRoute("Launch trajectory");
 
         tracker=Rect("Flight marker",orbitalWorld,Vector2.zero,Middle,Vector2.zero,new Vector2(51,51));
         MakeButton(tracker,Color.clear,ShowManifest);
@@ -159,42 +154,15 @@ public sealed partial class MoonRushConstruction
         if(moonSurface!=null) moonSurface.SetFloat("_Spin",Mathf.Repeat(time*LunarOrbitSpeed/(2f*Mathf.PI),1f));
         bool active=ShowsTransfer(delivery.State) && rendezvousFlight==delivery.Number;
         tracker.gameObject.SetActive(active);
-        var selected=orbitalFlights.Find(flight=>flight.Mission==viewedFlight);
-        Vector2 routeMoon=selected!=null?selected.Rendezvous:arrivalMoon;
-        routeLayer.gameObject.SetActive(active || selected!=null);
-        if((active || selected!=null) && lastRouteMoon!=routeMoon)
-        {
-            lastRouteMoon=routeMoon;
-            for(int i=0;i<routeSegments.Length;i++)
-            {
-                Vector2 start=TransferPoint(i/(float)TransferSegments,routeMoon);
-                Vector2 end=TransferPoint((i+1f)/TransferSegments,routeMoon);
-                Vector2 delta=end-start;
-                var rect=routeSegments[i];
-                rect.anchoredPosition=(start+end)*.5f;
-                rect.sizeDelta=new Vector2(delta.magnitude+2f,2.4f);
-                rect.localRotation=Quaternion.Euler(0,0,Mathf.Atan2(delta.y,delta.x)*Mathf.Rad2Deg);
-            }
-        }
-        float progress=delivery.Progress;
+        routeLayer.gameObject.SetActive(active || orbitalFlights.Count>0);
+        launchRoute.Root.gameObject.SetActive(active);
         if(active)
         {
             var icon=delivery.Small?expeditionIcon:transportIcon;
             if(trackedShip.texture!=icon) ShowThumbnail(trackedShip,icon);
-            Vector2 where=TransferPoint(progress,arrivalMoon);
-            tracker.anchoredPosition=where;
+            float progress=delivery.Progress;
+            tracker.anchoredPosition=TransferPoint(progress,arrivalMoon);
             trackedShip.rectTransform.localRotation=Quaternion.Euler(0,0,TransferHeading(progress,arrivalMoon));
-        }
-        if(active || selected!=null)
-        {
-            float travelled=selected!=null?selected.Mission.Progress:progress;
-            for(int i=0;i<routeInk.Length;i++)
-            {
-                Color tone=(i+.5f)/TransferSegments<=travelled?PastTransfer:Accent;
-                bool flown=(i+.5f)/TransferSegments<=travelled;
-                routeInk[i].enabled=flown || i%4<2;
-                if(routeInk[i].color!=tone) routeInk[i].color=tone;
-            }
         }
 
         if(!manifestPanel.gameObject.activeSelf && !messageHistory.gameObject.activeSelf)
@@ -227,6 +195,75 @@ public sealed partial class MoonRushConstruction
         orbitalWorld.localScale=Vector3.one*orbitZoom;
         float labelScale=Mathf.Max(1f,.45f/orbitZoom);
         foreach(var label in orbitLabels) label.localScale=Vector3.one*labelScale;
+        float lineWidth=Mathf.Clamp(1.7f/Mathf.Max(.12f,orbitZoom),.75f,14f);
+        if(active) DrawTransfer(launchRoute,arrivalMoon,delivery.Progress,lineWidth);
+        foreach(var flight in orbitalFlights)
+            DrawTransfer(flight.Route,flight.Rendezvous,flight.Mission.Progress,lineWidth);
         orbitalWorld.anchoredPosition=orbitPan;
+    }
+    sealed class TransferRoute
+    {
+        internal RectTransform Root;
+        internal readonly Image[] Segments=new Image[TransferSegments];
+        internal Image FlownTip, RemainingTip;
+        internal Vector2 Destination;
+        internal float Width;
+        internal int Completed=-1;
+    }
+
+    TransferRoute CreateTransferRoute(string name) =>
+        new TransferRoute{Root=Stretch(name,routeLayer,0,0,0,0)};
+
+    void DrawTransfer(TransferRoute route,Vector2 destination,float progress,float width)
+    {
+        int completed=Mathf.Min(TransferSegments,Mathf.FloorToInt(progress*TransferSegments));
+        if(route.Completed<0)
+        {
+            for(int i=0;i<TransferSegments;i++)
+                route.Segments[i]=TravelLine(route.Root,Vector2.zero,Vector2.zero,width,TransferMint);
+            route.FlownTip=TravelLine(route.Root,Vector2.zero,Vector2.zero,width,TransferMint);
+            route.RemainingTip=TravelLine(route.Root,Vector2.zero,Vector2.zero,width,TransferMint);
+        }
+
+        bool rebuild=route.Completed<0 || route.Destination!=destination;
+        bool resize=Mathf.Abs(route.Width-width)>.10f;
+        if(!resize) width=route.Width;
+        if(rebuild || resize || completed!=route.Completed)
+        {
+            int from=rebuild || resize?0:Mathf.Min(completed,route.Completed);
+            int to=rebuild || resize?TransferSegments:Mathf.Min(TransferSegments,Mathf.Max(completed,route.Completed)+1);
+            for(int i=from;i<to;i++)
+            {
+                var image=route.Segments[i];
+                bool flown=i<completed;
+                image.enabled=flown || i>completed && IsTransferDash(i);
+                if(rebuild || resize)
+                    PositionTransferLine(image,TransferPoint(i/(float)TransferSegments,destination),
+                        TransferPoint((i+1f)/TransferSegments,destination),width);
+            }
+            route.Destination=destination;
+            route.Width=width;
+            route.Completed=completed;
+        }
+
+        route.FlownTip.enabled=completed<TransferSegments && progress*TransferSegments>completed;
+        route.RemainingTip.enabled=completed<TransferSegments && IsTransferDash(completed);
+        if(completed>=TransferSegments) return;
+        Vector2 marker=TransferPoint(progress,destination);
+        if(route.FlownTip.enabled)
+            PositionTransferLine(route.FlownTip,TransferPoint(completed/(float)TransferSegments,destination),marker,width);
+        if(route.RemainingTip.enabled)
+            PositionTransferLine(route.RemainingTip,marker,TransferPoint((completed+1f)/TransferSegments,destination),width);
+    }
+
+    static bool IsTransferDash(int segment) => segment%6<3;
+
+    static void PositionTransferLine(Image image,Vector2 start,Vector2 end,float width)
+    {
+        Vector2 delta=end-start;
+        var rect=image.rectTransform;
+        rect.anchoredPosition=(start+end)*.5f;
+        rect.sizeDelta=new Vector2(delta.magnitude+Mathf.Min(width*.28f,delta.magnitude*.25f),width);
+        rect.localRotation=Quaternion.Euler(0,0,Mathf.Atan2(delta.y,delta.x)*Mathf.Rad2Deg);
     }
 }

@@ -887,7 +887,7 @@ public sealed partial class MoonRushConstruction
         internal LunarDelivery Mission;
         internal Vector2 Rendezvous;
         internal RectTransform Marker, Ship;
-        internal float Heading;
+        internal TransferRoute Route;
     }
 
     readonly List<OrbitalFlight> orbitalFlights=new();
@@ -896,6 +896,7 @@ public sealed partial class MoonRushConstruction
     void TrackOrbitalFlight(LunarDelivery mission,Vector2 rendezvous)
     {
         var flight=new OrbitalFlight{Mission=mission,Rendezvous=rendezvous};
+        flight.Route=CreateTransferRoute($"Траектория {mission.Flight}");
         flight.Marker=Rect($"Рейс {mission.Flight}",orbitalWorld,Vector2.zero,Middle,Vector2.zero,new Vector2(45f,45f));
         MakeButton(flight.Marker,Color.clear,()=>
         {
@@ -903,11 +904,17 @@ public sealed partial class MoonRushConstruction
         });
         flight.Ship=Rect("Oriented transport",flight.Marker,Middle,Middle,Vector2.zero,new Vector2(32f,39f));
         Thumbnail(Stretch("Transport icon",flight.Ship,0,0,0,0),mission.Small?expeditionIcon:transportIcon);
-        flight.Heading=TransferHeading(mission.Progress,rendezvous);
-        flight.Ship.localRotation=Quaternion.Euler(0,0,flight.Heading);
+        PositionOrbitalFlight(flight);
         Centered(Rect("Flight number",flight.Marker,TopLeft,TopLeft,new Vector2(-14f,5f),new Vector2(73f,19f)),
             mission.Flight,12,Light);
         orbitalFlights.Add(flight);
+    }
+
+    static void PositionOrbitalFlight(OrbitalFlight flight)
+    {
+        float progress=flight.Mission.Progress;
+        flight.Marker.anchoredPosition=TransferPoint(progress,flight.Rendezvous);
+        flight.Ship.localRotation=Quaternion.Euler(0,0,TransferHeading(progress,flight.Rendezvous));
     }
 
     void TickTravel()
@@ -920,20 +927,15 @@ public sealed partial class MoonRushConstruction
         {
             BeginPortCameraReturn();
             var mission=delivery.DetachTransitMission();
-            TrackOrbitalFlight(mission,MoonPosition(Time.time+mission.Journey-mission.Elapsed));
+            TrackOrbitalFlight(mission,rendezvousFlight==mission.Number?arrivalMoon:
+                MoonPosition(Time.time+mission.Journey-mission.Elapsed));
             rocketSelected=false;
         }
-        int holding=0;
         foreach(var flight in orbitalFlights)
         {
             flight.Mission.ColonyDay=colonyDay;
             flight.Mission.Tick(Time.deltaTime);
-            Vector2 location=TransferPoint(flight.Mission.Progress,flight.Rendezvous);
-            if(flight.Mission.State==LunarDelivery.Stage.Holding) location+=new Vector2(0f,22f*holding++);
-            flight.Marker.anchoredPosition=location;
-            float target=TransferHeading(flight.Mission.Progress,flight.Rendezvous);
-            flight.Heading=Mathf.MoveTowardsAngle(flight.Heading,target,150f*Time.unscaledDeltaTime);
-            flight.Ship.localRotation=Quaternion.Euler(0,0,flight.Heading);
+            PositionOrbitalFlight(flight);
         }
         if(operations!=null)
             for(int i=0;i<orbitalFlights.Count;i++)
@@ -942,6 +944,8 @@ public sealed partial class MoonRushConstruction
                 if(!operations.TryAcceptArrival(flight.Mission)) continue;
                 flight.Marker.gameObject.SetActive(false);
                 Destroy(flight.Marker.gameObject);
+                flight.Route.Root.gameObject.SetActive(false);
+                Destroy(flight.Route.Root.gameObject);
                 if(followedFlight==flight) followedFlight=null;
                 if(viewedFlight==flight.Mission)
                 {

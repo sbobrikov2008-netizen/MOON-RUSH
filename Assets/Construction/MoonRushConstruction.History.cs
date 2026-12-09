@@ -5,9 +5,12 @@ using UnityEngine.UI;
 
 public sealed partial class MoonRushConstruction
 {
+    enum JournalCategory { General, Guidance }
+
     sealed class JournalMessage
     {
         internal NoticeKind kind;
+        internal JournalCategory category;
         internal string sender,message,title;
         internal double day;
         internal bool unread;
@@ -135,19 +138,33 @@ public sealed partial class MoonRushConstruction
         return $"Сутки {totalMinutes/1440+1} · {minutes/60:00}:{minutes%60:00}";
     }
 
-    bool VisibleInJournal(JournalMessage entry) => !importantMessages || entry.sender==MissionControl;
+    bool VisibleInJournal(JournalMessage entry) => !importantMessages || entry.category==JournalCategory.Guidance;
 
     void ArchiveNotice(NoticeKind kind,string message) => ArchiveNotice(kind,message,null);
 
-    void ArchiveNotice(NoticeKind kind,string message,double? day=null,string title=null)
+    void ArchiveNotice(NoticeKind kind,string message,double? day=null,string title=null,
+        JournalCategory category=JournalCategory.General)
     {
         var (sender,body)=NoticeContent(message);
-        var entry=new JournalMessage{kind=kind,sender=sender,message=body,title=title,day=day??colonyDay};
+        var entry=new JournalMessage{kind=kind,sender=sender,message=body,title=title,day=day??colonyDay,category=category};
         bool visible=messageHistory!=null && messageHistory.gameObject.activeSelf && VisibleInJournal(entry);
         entry.unread=!visible;
         messageArchive.Add(entry);
         if(visible) RenderMessageHistory();
         SyncMessageBadge();
+    }
+
+    static bool IsLegacyGuidance(string sender,string body)
+    {
+        if(sender!=MissionControl || string.IsNullOrEmpty(body)) return false;
+        return body.StartsWith("Для основания лунной базы рекомендуем построить следующие сооружения:") ||
+            body=="Для полноценной работы базы необходимо построить командный пункт" ||
+            body=="Постройте командный пункт, чтобы начать работу базы." ||
+            body.StartsWith("Установите шлюз, чтобы экипаж мог безопасно попасть") ||
+            body.StartsWith("Соедините шлюз с сооружениями, чтобы экипаж мог перемещаться") ||
+            body.StartsWith("Рекомендуем построить жилой модуль для проживания") ||
+            body.StartsWith("Рекомендуем подключить солнечную электростанцию") ||
+            body.StartsWith("Рекомендуем построить ангар и доставить луноход.");
     }
 
     void SelectJournalTab(bool important)

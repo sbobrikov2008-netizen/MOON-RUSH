@@ -935,7 +935,8 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
     {
         if(commandNoticeSent) return;
         commandNoticeSent=true;
-        ArchiveNotice(NoticeKind.Warning,"Для полноценной работы базы необходимо построить командный пункт");
+        ArchiveNotice(NoticeKind.Warning,"Для полноценной работы базы необходимо построить командный пункт",
+            category:JournalCategory.Guidance);
     }
 
     void ApplyPowerBalance()

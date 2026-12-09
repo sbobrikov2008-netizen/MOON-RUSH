@@ -967,7 +967,7 @@ public sealed partial class MoonRushConstruction
         if(command!=null && colonyPowerGeneration<=0)
             Advise("power","Рекомендуем подключить солнечную электростанцию, чтобы запитать оборудование базы.");
         if(command!=null && staffingNeed>staffingTotal)
-            Advise("staff","Для работы сооружений необходимо больше работников.");
+            Advise("staff","Для работы сооружений необходимо больше работников.",JournalCategory.General);
         if(!hangar || delivery.ConstructionRobots==0)
             Advise("rover","Рекомендуем построить ангар и доставить луноход. Без ангара луноход не сможет работать, а без лунохода ангар не будет выполнять свою основную функцию.");
     }
@@ -1044,10 +1044,10 @@ public sealed partial class MoonRushConstruction
         return days<7 || current>0 && days<7.5?1:0;
     }
 
-    void Advise(string key,string message)
+    void Advise(string key,string message,JournalCategory category=JournalCategory.Guidance)
     {
         if(sentGuidance.Add(key))
-            ArchiveNotice(NoticeKind.Information,"Центр управления полётами\n"+message);
+            ArchiveNotice(NoticeKind.Information,"Центр управления полётами\n"+message,category:category);
     }
 
     static string Signed(double value)=>value.ToString("+0.0;−0.0;0.0");

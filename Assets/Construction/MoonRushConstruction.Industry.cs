@@ -42,9 +42,9 @@ public sealed partial class MoonRushConstruction
         bool discovered=industry.Surveys>before && industry.LastDeposit is Vector3 sampledSite && RevealDeposit(sampledSite);
         string advancement=industry.LunariteStage!=previousStage?industry.LunariteStage switch
         {
-            1=>"В образцах обнаружен лунит. Можно построить добывающую станцию.",
-            2=>"Состав лунита определён. Можно построить станцию очистки.",
-            _=>"Свойства концентрата изучены. Можно построить производственный цех."
+            1=>"В образцах обнаружен лунит.",
+            2=>"Состав лунита определён.",
+            _=>"Свойства концентрата изучены."
         }:null;
         if(discovered || advancement!=null)
         {
@@ -52,7 +52,19 @@ public sealed partial class MoonRushConstruction
             if(advancement!=null) result=(result+" "+advancement).Trim();
             ArchiveNotice(NoticeKind.Positive,"Научный отдел\n"+result);
         }
-        if(advancement!=null) RefreshButtons();
+        if(advancement!=null)
+        {
+            string instruction=industry.LunariteStage switch
+            {
+                1=>"Постройте добывающую станцию, чтобы начать добычу лунита. Месторождения дают более высокую выработку.",
+                2=>"Постройте станцию очистки, чтобы перерабатывать добытый лунит в концентрат.",
+                _=>"Постройте производственный цех, чтобы получать готовый лунит из концентрата."
+            };
+            ArchiveNotice(NoticeKind.Information,"Научный отдел\n"+instruction,category:JournalCategory.Guidance);
+            RefreshButtons();
+        }
+        if(industry.LunariteStage==0 && industry.Samples>0 && industry.ResearchRemaining<=0f && HasResearchLab())
+            Advise("lunarite-research","Откройте карточку исследовательского центра и нажмите «Исследовать». Центр изучит образцы и сможет открыть месторождение лунита.");
         UpdateColonyGuidance();
         RefreshBuildingActions();
     }
