@@ -112,6 +112,15 @@ public sealed partial class MoonRushConstruction
         travelControls?.Follow(()=>member==null?target:member.Lost?null:operations.WorkerRoot(member));
     }
 
+    string WorkerSupplySummary(ColonyPersonnel.Member member)
+    {
+        if(member.Lost || member.Arrival<0) return string.Empty;
+        var text=new System.Text.StringBuilder("\n\n<b>Личные запасы и обеспеченность базы</b>");
+        for(int resource=0;resource<3;resource++)
+            text.Append($"\n{resourceNames[resource]}: {member.Supplies[resource]:0.##} {(resource==1?"л":"кг")} · {SupplyDuration(DaysForResource(resource))}");
+        return text.ToString();
+    }
+
     void UpdateSubjectProfile()
     {
         if(subjectProfile==null || !subjectProfile.gameObject.activeSelf || travelScreen!=0) return;
@@ -144,7 +153,7 @@ public sealed partial class MoonRushConstruction
                     $"<b>Личные данные</b>\n{member.Home}\n{member.University}"+
                     (string.IsNullOrEmpty(member.ArrivalFlight)?"":$"\nРейс прибытия: {member.ArrivalFlight}")+
                     (string.IsNullOrEmpty(member.DeathFlight)?"":$"\nРейс гибели: {member.DeathFlight}")+
-                    $"\n\n<b>Срок пребывания</b>\n{residence}{death}";
+                    $"\n\n<b>Срок пребывания</b>\n{residence}{death}"+WorkerSupplySummary(member);
                 if(lost && operations?.WorkerRoot(member) is Transform root) travelControls?.StopFollowing(root);
             }
             else

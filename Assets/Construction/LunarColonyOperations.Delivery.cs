@@ -27,10 +27,6 @@ internal sealed partial class LunarColonyOperations
     Material[] shippingMaterials;
     readonly Material[][] resourceShippingMaterials=new Material[3][];
 
-    internal double DrawLandedSupply(int resource,double quantity) =>
-        quantity>0d && delivery!=null && delivery.State==LunarDelivery.Stage.Unloading?
-            delivery.DrawUndeliveredSupply(resource,quantity):0d;
-
     internal bool HasFreeLandingPad => FindFreeLandingPad()!=null;
 
     BuildingInstance OccupiedLandingPad()

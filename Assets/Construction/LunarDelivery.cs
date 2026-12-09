@@ -113,7 +113,8 @@ internal sealed class LunarDelivery
     ColonyStock stock=new ColonyStock();
     Dictionary<BuildingKind,int> unloadedModules=>stock.Modules;
     internal event Action StockChanged;
-    internal event Action<LunarDelivery> CargoDelivered;
+    internal event Action<LunarDelivery> CargoDelivered, SuppliesLanded;
+    internal double ArrivalDay { get; private set; }
     internal event Action<BuildingKind> ModuleUsed;
     internal int Delivered => delivered.Count;
     internal int MassLimit=48000, SeatLimit=8, ModuleLimit=int.MaxValue;
@@ -300,7 +301,7 @@ internal sealed class LunarDelivery
 
     internal double DrawUndeliveredSupply(int resource,double requested)
     {
-        double remaining=requested;
+        double remaining=requested, total=0d;
         foreach(var box in manifest)
         {
             if(box.Contents.Supply!=resource || delivered.Contains(box)) continue;
@@ -308,9 +309,10 @@ internal sealed class LunarDelivery
             box.ResourceQuantity-=drawn;
             if(HasTouchedDown) box.LandedDrawn+=drawn;
             remaining-=drawn;
+            total+=drawn;
             if(remaining<=0d) break;
         }
-        return requested-remaining;
+        return total;
     }
 
     void ConsumeFlightSupplies(float dt)
@@ -319,7 +321,7 @@ internal sealed class LunarDelivery
         int alive=LivingPassengers();
         if(alive==0) return;
         double days=dt/SupplySecondsPerDay;
-        for(int resource=2;resource>=0;resource--)
+        for(int resource=1;resource>=0;resource--)
         {
             double rate=Ration(resource);
             if(rate<=0d) continue;
@@ -377,13 +379,14 @@ internal sealed class LunarDelivery
     {
         if(State!=Stage.Landing) return;
         HasTouchedDown=true;
+        ArrivalDay=ColonyDay;
         foreach(var passenger in CrewManifest)
             if(passenger.Person!=null && !passenger.Person.Lost)
             {
                 if(passenger.Person.Arrival<0 && Ration!=null)
                     for(int resource=0;resource<3;resource++)
                     {
-                        passenger.Person.Supplies[resource]=Math.Max(passenger.Person.Supplies[resource],Ration(resource));
+                        if(resource==2) passenger.Person.Supplies[resource]+=Ration(resource)*.5d;
                         passenger.Person.DaysWithoutSupply[resource]=0d;
                     }
                 passenger.Person.Arrival=ColonyDay;
@@ -391,6 +394,7 @@ internal sealed class LunarDelivery
                 passenger.Person.InFlight=false;
             }
         Enter(Stage.Unloading);
+        SuppliesLanded?.Invoke(this);
     }
     // Earth keeps the roster objects bound to its UI. The landed flight owns its frozen manifest.
     internal LunarDelivery DetachTransitMission()
@@ -407,7 +411,8 @@ internal sealed class LunarDelivery
             State=State, Number=Number, Small=Small, Elapsed=Elapsed, HasTouchedDown=HasTouchedDown, Journey=Journey,
             stock=stock, RoverBatteryKwh=RoverBatteryKwh, ColonyDay=ColonyDay,
             SupplySecondsPerDay=SupplySecondsPerDay,Ration=Ration,FlightCasualty=FlightCasualty,
-            CargoUnloaded=CargoUnloaded, CargoDelivered=CargoDelivered, StockChanged=StockChanged
+            CargoUnloaded=CargoUnloaded, CargoDelivered=CargoDelivered, SuppliesLanded=SuppliesLanded,
+            ArrivalDay=ArrivalDay, StockChanged=StockChanged
         };
         foreach(var item in Items)
             if(item.Count>0) landed.Items.Add(new Cargo
@@ -520,7 +525,7 @@ internal sealed class LunarDelivery
         Enter(Stage.Departure);
         if(Delivered>0 || CrewManifest.Count>0) CargoDelivered?.Invoke(this);
     }
-    internal string DeliverySummary()
+    internal string DeliverySummary(string arrivalTime=null)
     {
         var modules=new Dictionary<string,int>();
         var equipment=new Dictionary<string,int>();
@@ -539,21 +544,26 @@ internal sealed class LunarDelivery
             }
         }
 
-        var text=new StringBuilder($"Рейс {Flight} · {(Small?"Falcon 9":"Starship")}\nДоставка на Луну завершена.");
-        text.Append("\n\nПрибывшие сотрудники:");
-        if(!CrewManifest.Exists(passenger=>passenger.Person?.Lost!=true)) text.Append(" нет");
+        var text=new StringBuilder($"Рейс {Flight} · {(Small?"Falcon 9":"Starship")}");
+        if(!string.IsNullOrEmpty(arrivalTime)) text.Append($"\nПрибытие: {arrivalTime}");
+        if(CrewManifest.Exists(Arrived)) text.Append("\n\nПрибывшие сотрудники:");
         foreach(var passenger in CrewManifest)
-            if(passenger.Person?.Lost!=true) text.Append($"\n• {passenger.Name} — {passenger.Role}");
+            if(Arrived(passenger)) text.Append($"\n• {passenger.Name} — {passenger.Role}");
         AppendCargo("Сооружения",modules);
-        text.Append($"\n\nЗапасы:\n• Продовольствие — {resources[0]:0.##} кг"+
-            $"\n• Вода — {resources[1]:0.##} л\n• Кислород — {resources[2]:0.##} кг");
+        string[] names={"Продовольствие","Вода","Кислород"};
+        for(int resource=0;resource<resources.Length;resource++)
+            if(resources[resource]>0d)
+                text.Append($"\n• {names[resource]} — {resources[resource]:0.##} {(resource==1?"л":"кг")}");
         AppendCargo("Техника",equipment);
         return text.ToString();
 
+        bool Arrived(Passenger passenger) =>
+            passenger.Person?.ArrivalFlight==Flight || passenger.Person?.Lost!=true;
+
         void AppendCargo(string title,Dictionary<string,int> group)
         {
+            if(group.Count==0) return;
             text.Append($"\n\n{title}:");
-            if(group.Count==0) text.Append(" нет");
             foreach(var entry in group) text.Append($"\n• {entry.Key} × {entry.Value}");
         }
     }
@@ -595,6 +605,7 @@ internal sealed class LunarDelivery
             flight.RoverBatteryKwh=RoverBatteryKwh;
             flight.CargoUnloaded=CargoUnloaded;
             flight.CargoDelivered=CargoDelivered;
+            flight.SuppliesLanded=SuppliesLanded;
             flight.StockChanged=StockChanged;
             flight.Ration=Ration;
             flight.SupplySecondsPerDay=SupplySecondsPerDay;

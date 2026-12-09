@@ -97,7 +97,6 @@ internal sealed partial class LunarColonyOperations
 
     internal System.Action CrewLanded;
     internal System.Func<ColonyPersonnel.Member,bool> SuitRefillAvailable;
-    internal System.Action<ColonyPersonnel.Member> SuitOxygenExhausted;
 
     internal Transform WorkerRoot(ColonyPersonnel.Member member) =>
         arrivedCrew.Find(agent=>agent.Passenger?.Person==member)?.Model.Root;
@@ -106,14 +105,6 @@ internal sealed partial class LunarColonyOperations
     {
         var agent=arrivedCrew.Find(worker=>worker.Passenger?.Person==member);
         return agent==null?"Ожидает высадки":ArrivalActivity(agent);
-    }
-
-    internal bool HasSuitOxygen(ColonyPersonnel.Member member)
-    {
-        foreach(var agent in arrivedCrew)
-            if(agent.Passenger?.Person==member && !agent.IndoorArrival && agent.Arrival!=null)
-                return agent.Arrival.Oxygen>0f;
-        return false;
     }
 
     internal System.Func<double> CurrentColonyDay;
@@ -176,16 +167,6 @@ internal sealed partial class LunarColonyOperations
                                 duty.RefillAt=0f;
                                 FinishArrivalDuty(agent,duty,now);
                             }
-                        }
-                    }
-                    if(duty.Oxygen<=0f)
-                    {
-                        // Recheck synchronously before reporting a death, even between scheduled refills.
-                        if(SuitRefillAvailable?.Invoke(member)==true) duty.Oxygen=SuitOxygenSeconds;
-                        else
-                        {
-                            SuitOxygenExhausted?.Invoke(member);
-                            continue;
                         }
                     }
                     if(!duty.Returning && duty.Oxygen<=returnOxygen)

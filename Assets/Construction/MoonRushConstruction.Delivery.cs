@@ -85,17 +85,11 @@ public sealed partial class MoonRushConstruction
         delivery.Ration=DailyRation;
         delivery.FlightCasualty=(member,flight,resource)=>ReportSurvivalDeath(member,SupplyDeathCause(resource),flight);
         delivery.RoverBatteryKwh=colonyBalance.roverBatteryKwh;
-        delivery.CargoUnloaded+=box=>
-        {
-            int resource=box.Contents.Supply;
-            if(resource<0) return;
-            reserves[resource]+=box.ResourceQuantity;
-            AllocateSupplies(resource,DailyRation(resource));
-        };
+        delivery.SuppliesLanded+=RegisterLandedSupplies;
         delivery.Journey=Mathf.Max(1f,transitSeconds);
         AddManifests();
         delivery.StockChanged+=RefreshButtons;
-        delivery.CargoDelivered+=flight=>ArchiveNotice(NoticeKind.Positive,flight.DeliverySummary());
+        delivery.CargoDelivered+=flight=>ArchiveNotice(NoticeKind.Positive,flight.DeliverySummary(JournalTime(flight.ArrivalDay)),title:"Доставка на Луну");
         delivery.ModuleUsed+=kind=>
         {
             operations?.ConsumeDeliveredModule(kind);
@@ -454,7 +448,7 @@ public sealed partial class MoonRushConstruction
         if(item.Person!=null)
             payloadDetails.text=lost?
                 $"Погиб\nПричина: {item.Person.DeathCause}\nДата: {item.Person.DeathDate}{(string.IsNullOrEmpty(item.Person.DeathFlight)?"":$"\nРейс: {item.Person.DeathFlight}")}\n\n{item.Person.Profile}":
-                $"{item.Person.Profile}\nМестоположение: {WorkerLocation(item.Person)}\nСрок экспедиции: {colonyBalance.expeditionDays:F0} суток.";
+                $"{item.Person.Profile}\nМестоположение: {WorkerLocation(item.Person)}\nСрок экспедиции: {colonyBalance.expeditionDays:F0} суток."+WorkerSupplySummary(item.Person);
         else if(item.Module is BuildingKind kind && catalogBuildings.TryGetValue(kind,out var definition))
         {
             var rule=CrewRequirement(kind);
@@ -716,6 +710,15 @@ public sealed partial class MoonRushConstruction
         RefreshTravel();
         if(screen==1) AnimateOrbit();
         else AnimatePort();
+    }
+
+    void RegisterLandedSupplies(LunarDelivery flight)
+    {
+        for(int resource=0;resource<3;resource++)
+        {
+            reserves[resource]+=flight.DrawUndeliveredSupply(resource,double.MaxValue);
+            AllocateSupplies(resource,DailyRation(resource));
+        }
     }
 
     Texture CrewPortrait(ColonyPersonnel.Member member)

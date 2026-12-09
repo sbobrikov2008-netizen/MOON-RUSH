@@ -26,7 +26,7 @@ public sealed partial class MoonRushConstruction
         public ColonyIndustry.Save industry;
         public SavedMessage[] messages;
         public string[] guidance;
-        public int[] modules;
+        public int[] modules, reserveAlerts;
         public LunarDelivery.FlightSave draft;
         public SavedFlight[] flights;
         public SavedRover[] rovers;
@@ -74,7 +74,9 @@ public sealed partial class MoonRushConstruction
     [Serializable] sealed class SavedMessage
     {
         public NoticeKind kind;
-        public string sender, body;
+        public string sender, body, title;
+        public double day;
+        public bool stamped, unread;
     }
 
     [Serializable] internal sealed class SavedRover
@@ -143,7 +145,7 @@ public sealed partial class MoonRushConstruction
         {
             day=colonyDay,expeditionStart=expeditionStarted,budget=flightBudget,flag=flagUnlocked,
             expeditionComplete=expeditionComplete,unread=unreadMessages,battery=delivery.BootstrapBattery,
-            reserves=(double[])reserves.Clone(),rocketSelected=rocketSelected,
+            reserves=(double[])reserves.Clone(),reserveAlerts=(int[])reserveAlertLevels.Clone(),rocketSelected=rocketSelected,
             guidance=new List<string>(sentGuidance).ToArray(),
             modules=Array.ConvertAll(modules,delivery.ModuleStock),
             draft=delivery.CaptureFlight(delivery.Items),
@@ -170,7 +172,7 @@ public sealed partial class MoonRushConstruction
                 }
                 return worker;
             }),
-            messages=messageArchive.ConvertAll(entry=>new SavedMessage{kind=entry.kind,sender=entry.sender,body=entry.message}).ToArray(),
+            messages=messageArchive.ConvertAll(entry=>new SavedMessage{kind=entry.kind,sender=entry.sender,body=entry.message,title=entry.title,day=entry.day,stamped=entry.day>=0d,unread=entry.unread}).ToArray(),
             rovers=operations?.SaveRovers(buildings)??Array.Empty<SavedRover>(),
             wrecks=operations?.SaveWrecks()??Array.Empty<SavedWreck>(),
             rockets=operations?.SaveParkedRockets(buildings)??Array.Empty<SavedRocket>()
@@ -228,6 +230,7 @@ public sealed partial class MoonRushConstruction
         flightBudget=save.budget;
         sentGuidance.UnionWith(save.guidance);
         Array.Copy(save.reserves,reserves,3);
+        if(save.reserveAlerts!=null) Array.Copy(save.reserveAlerts,reserveAlertLevels,Math.Min(save.reserveAlerts.Length,reserveAlertLevels.Length));
         for(int i=0;i<save.workers.Length && i<personnel.Members.Length;i++)
         {
             var member=personnel.Members[i];
@@ -251,8 +254,13 @@ public sealed partial class MoonRushConstruction
         selectedForFlight=delivery.Number;
         foreach(var flight in save.flights)
             TrackOrbitalFlight(delivery.RestoreFlight(flight.mission,true),flight.rendezvous);
-        foreach(var message in save.messages) messageArchive.Add((message.kind,message.sender,message.body));
-        unreadMessages=Mathf.Clamp(save.unread,0,messageArchive.Count);
+        for(int i=0;i<save.messages.Length;i++)
+        {
+            var message=save.messages[i];
+            messageArchive.Add(new JournalMessage{kind=message.kind,sender=message.sender,message=message.body,
+                title=message.title,day=message.stamped?message.day:-1d,
+                unread=message.unread || save.reserveAlerts==null && i>=save.messages.Length-save.unread});
+        }
         SyncMessageBadge();
 
         var restored=new List<BuildingInstance>();

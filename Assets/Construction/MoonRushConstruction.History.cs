@@ -5,14 +5,25 @@ using UnityEngine.UI;
 
 public sealed partial class MoonRushConstruction
 {
-    readonly List<(NoticeKind kind,string sender,string message)> messageArchive =
-        new List<(NoticeKind,string,string)>();
+    sealed class JournalMessage
+    {
+        internal NoticeKind kind;
+        internal string sender,message,title;
+        internal double day;
+        internal bool unread;
+    }
+
+    const string MissionControl="Центр управления полётами";
+    readonly List<JournalMessage> messageArchive=new List<JournalMessage>();
     int unreadMessages;
+    bool importantMessages;
+    readonly Image[] journalTabs=new Image[2];
+    readonly TextMeshProUGUI[] journalTabLabels=new TextMeshProUGUI[2];
     bool confirmClearMessages;
     RectTransform messageHistory;
     ScrollRect messageScroll;
     const float HistoryWidth=574f, MessageGap=8f;
-    readonly List<(RectTransform root,float height)> messageCards=new List<(RectTransform,float)>();
+    readonly List<(RectTransform root,float height,JournalMessage entry)> messageCards=new List<(RectTransform,float,JournalMessage)>();
     TextMeshProUGUI emptyHistory,messageBadge,clearMessagesLabel;
 
     RectTransform messageButton;
@@ -56,11 +67,21 @@ public sealed partial class MoonRushConstruction
         messageHistory=Rect("Message history",canvas,Vector2.one,Vector2.one,new Vector2(-28f,-69f),new Vector2(HistoryWidth,538f));
         Round(Fill(messageHistory,HudSurface));
         Label(Rect("Messages heading",messageHistory,TopLeft,TopLeft,new Vector2(14f,-12f),new Vector2(290f,34f)),
-            "История сообщений",20,Light,FontStyles.Bold);
+            "Журнал связи",20,Light,FontStyles.Bold);
         var close=Rect("Close messages",messageHistory,Vector2.one,Vector2.one,new Vector2(-11f,-10f),new Vector2(36f,32f));
         HudButton(close,()=>ShowMessageHistory(false));
         Centered(close,"×",22,Light);
-        var viewport=Stretch("Message history viewport",messageHistory,14f,58f,25f,55f);
+        float tabWidth=(HistoryWidth-36f)/2f;
+        for(int i=0;i<journalTabs.Length;i++)
+        {
+            int tab=i;
+            var rect=Rect("Journal tab",messageHistory,TopLeft,TopLeft,
+                new Vector2(14f+i*(tabWidth+8f),-51f),new Vector2(tabWidth,34f));
+            HudButton(rect,()=>SelectJournalTab(tab==1));
+            journalTabs[i]=rect.GetComponent<Image>();
+            journalTabLabels[i]=Centered(rect,i==0?"Все сообщения":"Важные",15,Light);
+        }
+        var viewport=Stretch("Message history viewport",messageHistory,14f,58f,25f,95f);
         Fill(viewport,Color.clear);
         viewport.gameObject.AddComponent<RectMask2D>();
         messageScroll=viewport.gameObject.AddComponent<ScrollRect>();
@@ -72,7 +93,7 @@ public sealed partial class MoonRushConstruction
         content.anchorMax=Vector2.one;
         emptyHistory=Label(Stretch("Empty history",content,9f,0f,9f,0f),"Сообщений пока нет",15,Light);
         messageScroll.content=content;
-        var track=Stretch("Message scrollbar",messageHistory,HistoryWidth-21f,58f,13f,55f);
+        var track=Stretch("Message scrollbar",messageHistory,HistoryWidth-21f,58f,13f,95f);
         Round(Fill(track,HudTile));
         var thumb=Stretch("Message scroll handle",track,0f,0f,0f,0f);
         var scrollbar=track.gameObject.AddComponent<Scrollbar>();
@@ -92,7 +113,7 @@ public sealed partial class MoonRushConstruction
 
     static (string sender,string body) NoticeContent(string message)
     {
-        string sender="Центр управления полётами";
+        string sender=MissionControl;
         int firstBreak=message.IndexOf('\n');
         if(firstBreak>0)
         {
@@ -106,17 +127,49 @@ public sealed partial class MoonRushConstruction
         return (sender,message);
     }
 
-    void ArchiveNotice(NoticeKind kind,string message)
+    static string JournalTime(double day)
+    {
+        if(day<0d) return string.Empty;
+        long totalMinutes=(long)System.Math.Floor(day*1440d+1e-8);
+        long minutes=totalMinutes%1440;
+        return $"Сутки {totalMinutes/1440+1} · {minutes/60:00}:{minutes%60:00}";
+    }
+
+    bool VisibleInJournal(JournalMessage entry) => !importantMessages || entry.sender==MissionControl;
+
+    void ArchiveNotice(NoticeKind kind,string message) => ArchiveNotice(kind,message,null);
+
+    void ArchiveNotice(NoticeKind kind,string message,double? day=null,string title=null)
     {
         var (sender,body)=NoticeContent(message);
-        messageArchive.Add((kind,sender,body));
-        if(messageHistory!=null && messageHistory.gameObject.activeSelf) RenderMessageHistory();
-        else unreadMessages++;
+        var entry=new JournalMessage{kind=kind,sender=sender,message=body,title=title,day=day??colonyDay};
+        bool visible=messageHistory!=null && messageHistory.gameObject.activeSelf && VisibleInJournal(entry);
+        entry.unread=!visible;
+        messageArchive.Add(entry);
+        if(visible) RenderMessageHistory();
         SyncMessageBadge();
+    }
+
+    void SelectJournalTab(bool important)
+    {
+        importantMessages=important;
+        for(int i=0;i<journalTabs.Length;i++)
+        {
+            bool active=(i==1)==important;
+            journalTabs[i].color=active?UiMint:HudTile;
+            journalTabLabels[i].color=active?Panel:Light;
+        }
+        foreach(var entry in messageArchive)
+            if(VisibleInJournal(entry)) entry.unread=false;
+        SyncMessageBadge();
+        ClearJournalCards();
+        RenderMessageHistory(true);
     }
 
     void SyncMessageBadge()
     {
+        unreadMessages=0;
+        foreach(var entry in messageArchive) if(entry.unread) unreadMessages++;
         if(messageBadge==null) return;
         messageBadge.transform.parent.gameObject.SetActive(unreadMessages>0);
         messageBadge.text=unreadMessages.ToString();
@@ -128,9 +181,7 @@ public sealed partial class MoonRushConstruction
         clearMessagesLabel.text="Очистить историю";
         messageHistory.gameObject.SetActive(visible);
         if(!visible) return;
-        unreadMessages=0;
-        SyncMessageBadge();
-        RenderMessageHistory(true);
+        SelectJournalTab(importantMessages);
     }
 
     void ClearMessageHistory()
@@ -142,23 +193,25 @@ public sealed partial class MoonRushConstruction
             clearMessagesLabel.text="Подтвердить очистку";
             return;
         }
+        messageArchive.Clear();
+        ShowMessageHistory(true);
+    }
+
+    void ClearJournalCards()
+    {
         foreach(var card in messageCards)
         {
             card.root.gameObject.SetActive(false);
             Destroy(card.root.gameObject);
         }
         messageCards.Clear();
-        messageArchive.Clear();
-        unreadMessages=0;
-        ShowMessageHistory(true);
     }
 
     void DeleteMessage(RectTransform card)
     {
-        int index=messageCards.FindIndex(entry=>entry.root==card);
+        int index=messageCards.FindIndex(item=>item.root==card);
         if(index<0) return;
-        if(index>=messageArchive.Count-unreadMessages) unreadMessages--;
-        messageArchive.RemoveAt(index);
+        messageArchive.Remove(messageCards[index].entry);
         messageCards.RemoveAt(index);
         card.gameObject.SetActive(false);
         Destroy(card.gameObject);
@@ -172,15 +225,16 @@ public sealed partial class MoonRushConstruction
         float oldHeight=content.rect.height;
         float oldOffset=content.anchoredPosition.y;
         Rect viewport=messageScroll.viewport.rect;
-        for(int i=messageCards.Count;i<messageArchive.Count;i++)
+        int rendered=0;
+        foreach(var entry in messageArchive)
         {
-            var entry=messageArchive[i];
+            if(!VisibleInJournal(entry) || rendered++<messageCards.Count) continue;
             Color color=entry.kind switch
             {
                 NoticeKind.Emergency=>NoticeRed,
                 NoticeKind.Warning=>NoticeYellow,
                 NoticeKind.Positive=>new Color32(139,227,177,255),
-                _=>Color.white
+                _=>new Color32(170,194,215,255)
             };
             var card=Rect("Message card",content,TopLeft,TopLeft,Vector2.zero,Vector2.zero);
             card.anchorMax=Vector2.one;
@@ -188,17 +242,50 @@ public sealed partial class MoonRushConstruction
             var surface=Fill(Stretch("Message surface",card,1.5f,1.5f,1.5f,1.5f),HudTile);
             Round(surface);
             surface.raycastTarget=false;
-            var marker=Fill(Rect("Message severity",card,TopLeft,Middle,new Vector2(18f,-15f),new Vector2(8f,8f)),color);
-            Round(marker);
-            marker.raycastTarget=false;
-            Label(Stretch("Sender",card,32f,0f,43f,6f),entry.sender,15,color,FontStyles.Bold)
-                .alignment=TextAlignmentOptions.TopLeft;
-            var body=Label(Stretch("Message",card,12f,8f,12f,30f),entry.message,15,Color.white);
-            body.alignment=TextAlignmentOptions.TopLeft;
-            WrapText(body);
-            body.overflowMode=TextOverflowModes.Overflow;
-            float width=Mathf.Max(1f,viewport.width-24f-body.margin.x-body.margin.z);
-            float cardHeight=Mathf.Ceil(body.GetPreferredValues(entry.message,width,float.PositiveInfinity).y)+40f;
+            string serviceIcon=entry.sender switch
+            {
+                "Служба снабжения"=>"PortCargo",
+                "Главный инженер"=>"HudWorker",
+                "Научный отдел" or "Научная группа"=>"HudResearch",
+                _=>"PortFlightLog"
+            };
+            JournalIcon(card,serviceIcon,10f,9f,22f,color);
+            MessageLabel("Sender",entry.sender,39f,7f,15,color,FontStyles.Bold);
+            MessageLabel("Time",JournalTime(entry.day),39f,26f,12,new Color32(178,199,217,255),FontStyles.Normal);
+            float offset=47f;
+            if(!string.IsNullOrEmpty(entry.title))
+                offset+=AddLine(entry.title,12f,15,FontStyles.Bold);
+            foreach(string line in entry.message.Split('\n'))
+            {
+                if(line.Length==0) { offset+=5f; continue; }
+                string resourceIcon=line.StartsWith("• Продовольствие —")?"HudFood":
+                    line.StartsWith("• Вода —")?"HudWater":line.StartsWith("• Кислород —")?"HudOxygen":null;
+                if(resourceIcon==null) offset+=AddLine(line,12f,15,FontStyles.Normal);
+                else
+                {
+                    JournalIcon(card,resourceIcon,12f,offset+1f,16f,color);
+                    offset+=AddLine(line.Substring(2),34f,15,FontStyles.Normal);
+                }
+            }
+            float cardHeight=offset+9f;
+
+            TextMeshProUGUI MessageLabel(string name,string value,float left,float top,int size,Color tint,FontStyles style)
+            {
+                var rect=Rect(name,card,TopLeft,TopLeft,new Vector2(left,-top),
+                    new Vector2(Mathf.Max(1f,viewport.width-left-(top<46f?44f:12f)),20f));
+                var label=Label(rect,value,size,tint,style);
+                label.alignment=TextAlignmentOptions.TopLeft;
+                WrapText(label);
+                label.overflowMode=TextOverflowModes.Overflow;
+                return label;
+            }
+
+            float AddLine(string value,float left,int size,FontStyles style)
+            {
+                var label=MessageLabel("Message",value,left,offset,size,Color.white,style);
+                float width=Mathf.Max(1f,viewport.width-left-12f-label.margin.x-label.margin.z);
+                return Mathf.Ceil(label.GetPreferredValues(value,width,float.PositiveInfinity).y)+3f;
+            }
             card.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical,cardHeight);
             var delete=Rect("Delete message",card,Vector2.one,Vector2.one,new Vector2(-7f,-4f),new Vector2(30f,26f));
             HudButton(delete,()=>DeleteMessage(card));
@@ -206,7 +293,7 @@ public sealed partial class MoonRushConstruction
             var lid=Fill(Rect("Lid",delete,Middle,Middle,new Vector2(0f,4f),new Vector2(13f,2f)),Light);
             var grip=Fill(Rect("Handle",delete,Middle,Middle,new Vector2(0f,6f),new Vector2(5f,2f)),Light);
             bin.raycastTarget=lid.raycastTarget=grip.raycastTarget=false;
-            messageCards.Add((card,cardHeight));
+            messageCards.Add((card,cardHeight,entry));
         }
         emptyHistory.gameObject.SetActive(messageCards.Count==0);
         float extent=0f;
@@ -220,8 +307,16 @@ public sealed partial class MoonRushConstruction
         content.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical,height);
         messageScroll.StopMovement();
         float scrollRange=height-viewport.height;
-        float offset=scrollToTop || oldOffset<1f?0f:oldOffset+height-oldHeight;
-        messageScroll.verticalNormalizedPosition=scrollRange>0f?1f-Mathf.Clamp01(offset/scrollRange):1f;
+        float scrollOffset=scrollToTop || oldOffset<1f?0f:oldOffset+height-oldHeight;
+        messageScroll.verticalNormalizedPosition=scrollRange>0f?1f-Mathf.Clamp01(scrollOffset/scrollRange):1f;
+    }
+
+    void JournalIcon(RectTransform card,string resource,float x,float y,float size,Color tint)
+    {
+        var rect=Rect("Journal icon",card,TopLeft,TopLeft,new Vector2(x,-y),new Vector2(size,size));
+        var icon=Picture(rect,Resources.Load<Texture2D>("Dashboard/"+resource));
+        icon.color=tint;
+        icon.raycastTarget=false;
     }
 
     void ReportLunarImpact(LunarDelivery.CrashReport report)

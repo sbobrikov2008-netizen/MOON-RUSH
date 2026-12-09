@@ -138,7 +138,7 @@ public sealed partial class MoonRushConstruction
         string advice=deficit<=.001?"Потребность обеспечена.":ResourceAdvice(resource,deficit);
         shortageTitle.text=resourceNames[resource];
         double days=DaysForResource(resource);
-        shortageLifetime.text=double.IsPositiveInfinity(days)?"Самообеспечение":days<=0d?"Запас исчерпан":$"{days:0.#} сут.";
+        shortageLifetime.text=SupplyDuration(days);
         shortageText.text=$"Запас: {TotalReserve(resource):0.##} {unit}\n"+
             $"Производство: {dailyOutput[resource]:0.##} {unit}/сут.\nПотребление: {dailyDemand[resource]:0.##} {unit}/сут.\n"+
             $"Дефицит: {deficit:0.##} {unit}/сут.\n{advice}";
@@ -161,8 +161,6 @@ public sealed partial class MoonRushConstruction
 
     static float Coverage(double supplied,double needed) =>
         needed>0d?(float)Math.Max(0d,Math.Min(1d,supplied/needed)):0f;
-
-    static double ReserveLifetime(double stock,double deficit)=>deficit>0d?Math.Max(0d,stock)/deficit:0d;
 
     void RefreshLunarReadouts()
     {
@@ -482,18 +480,10 @@ public sealed partial class MoonRushConstruction
             {
                 double rate=population>0?(dailyDemand[i]-dailyOutput[i])/population:0d;
                 double cap=DailyRation(i)+Math.Max(0d,rate)*requestedDays;
-                if(operations!=null && population>0)
-                {
-                    double needed=0d;
-                    foreach(var member in personnel.Members)
-                        if(member.Arrival>=0 && !member.Lost) needed+=Math.Max(0d,cap-member.Supplies[i]);
-                    reserves[i]+=operations.DrawLandedSupply(i,Math.Max(0d,needed-reserves[i]));
-                }
                 AllocateSupplies(i,cap);
                 if(rate<=1e-8) continue;
                 foreach(var member in supplyRecipients)
                 {
-                    if(i==2 && operations!=null && operations.HasSuitOxygen(member)) continue;
                     double available=member.Supplies[i]/rate;
                     double elapsedWithoutSupply=available>0d?0d:member.DaysWithoutSupply[i];
                     days=Math.Min(days,available+Math.Max(0d,SurvivalDays(i)-elapsedWithoutSupply));
@@ -527,8 +517,7 @@ public sealed partial class MoonRushConstruction
                     double available=previous/rate;
                     member.Supplies[i]=Math.Max(0d,previous-rate*days);
                     if(member.Lost || casualties?.ContainsKey(member)==true || available>days+1e-8 ||
-                        i==2 && (operations!=null && operations.HasSuitOxygen(member) ||
-                            previous>0d && available+1e-8>=days)) continue;
+                        i==2 && previous>0d && available+1e-8>=days) continue;
                     member.DaysWithoutSupply[i]+=Math.Max(0d,days-available);
                     if(member.DaysWithoutSupply[i]+1e-8<SurvivalDays(i)) continue;
                     casualties??=new Dictionary<ColonyPersonnel.Member,string>();
@@ -547,30 +536,27 @@ public sealed partial class MoonRushConstruction
         var replenished=new List<string>();
         for(int i=0;i<3;i++)
         {
-            double deficit=dailyDemand[i]-dailyOutput[i];
-            reserveDays[i]=deficit>.001?TotalReserve(i)/deficit:double.PositiveInfinity;
+            reserveDays[i]=ForecastSupplyDays(i,population);
             int next=ReserveAlertLevel(reserveDays[i],reserveAlertLevels[i]);
             if(next>reserveAlertLevels[i]) escalation=Math.Max(escalation,next);
-            if(next==0 && reserveAlertLevels[i]>0) replenished.Add(resourceNames[i]);
+            if(population>0 && next==0 && reserveAlertLevels[i]>0) replenished.Add(resourceNames[i]);
             reserveAlertLevels[i]=next;
         }
         if(replenished.Count>0)
             Notify(NoticeKind.Positive,"Служба снабжения\nЗапасы пополнены: "+string.Join(", ",replenished));
         if(escalation>0)
         {
-            var alert=new System.Text.StringBuilder("Служба снабжения\n");
-            alert.Append(escalation==2?"Критически низкие запасы.":"Запасы подходят к концу.");
+            var alert=new System.Text.StringBuilder();
             for(int i=0;i<reserveAlertLevels.Length;i++)
                 if(reserveAlertLevels[i]>0)
-                {
-                    double remaining=reserveDays[i];
-                    string duration=remaining<=0?"запас исчерпан":
-                        remaining<1d/24d?$"{Math.Ceiling(remaining*1440):0} мин":
-                        remaining<1?$"{remaining*24:0.#} ч":$"{remaining:0.#} сут.";
-                    alert.Append($"\n• {resourceNames[i]} — {duration}");
-                }
-            if(escalation==2) ReportImportantEvent(NoticeKind.Emergency,alert.ToString());
-            else Notify(NoticeKind.Warning,alert.ToString());
+                    alert.Append($"\n• {resourceNames[i]} — {SupplyDuration(reserveDays[i])}");
+            alert.Append("\n\nНеобходимо восстановить производство или организовать доставку ресурсов с Земли.");
+            if(escalation==2)
+            {
+                ArchiveNotice(NoticeKind.Emergency,"Служба снабжения\n"+alert.ToString().TrimStart(),title:"Критически низкие запасы");
+                Notify(NoticeKind.Emergency,"Служба снабжения\nКритически низкие запасы."+alert);
+            }
+            else Notify(NoticeKind.Warning,"Служба снабжения\nЗапасы подходят к концу."+alert);
         }
         RefreshLunarReadouts();
         RefreshColonyDashboard();
@@ -726,9 +712,39 @@ public sealed partial class MoonRushConstruction
     }
 
     readonly int[] sortedResources={0,1,2};
-    double DaysForResource(int resource) =>
-        dailyDemand[resource]<=0d || dailyOutput[resource]>=dailyDemand[resource]?
-            double.PositiveInfinity:ReserveLifetime(TotalReserve(resource),dailyDemand[resource]-dailyOutput[resource]);
+    double DaysForResource(int resource) => reserveDays[resource];
+
+    readonly List<double> forecastBalances=new List<double>();
+
+    double ForecastSupplyDays(int resource,int population)
+    {
+        double deficit=dailyDemand[resource]-dailyOutput[resource];
+        if(population==0 || deficit<=1e-8) return double.PositiveInfinity;
+        forecastBalances.Clear();
+        foreach(var member in personnel.Members)
+            if(member.Arrival>=0 && !member.Lost) forecastBalances.Add(member.Supplies[resource]);
+        return FirstShortageDays(forecastBalances,reserves[resource],deficit/population);
+    }
+
+    // Shared stock can cover any worker, but another worker's personal reserve cannot.
+    internal static double FirstShortageDays(List<double> balances,double stock,double dailyRate)
+    {
+        if(balances.Count==0 || dailyRate<=0d) return double.PositiveInfinity;
+        balances.Sort();
+        double level=balances[0];
+        for(int count=1;count<balances.Count;count++)
+        {
+            double cost=(balances[count]-level)*count;
+            if(stock<=cost) return (level+stock/count)/dailyRate;
+            stock-=cost;
+            level=balances[count];
+        }
+        return (level+stock/balances.Count)/dailyRate;
+    }
+
+    static string SupplyDuration(double days) => double.IsPositiveInfinity(days)?"Самообеспечение":
+        days<=0d?"запас исчерпан":days<1d/24d?"меньше часа":
+        days<1d?$"{Math.Floor(days*24):0} ч":$"{Math.Floor(days*10)/10:0.#} сут.";
 
     void UpdateAutonomy()
     {
@@ -740,7 +756,7 @@ public sealed partial class MoonRushConstruction
         int first=sortedResources[0];
         double minimum=DaysForResource(first);
         bool hasDemand=dailyDemand[0]>0d || dailyDemand[1]>0d || dailyDemand[2]>0d;
-        autonomyValue.text=!hasDemand?"Нет потребления":double.IsPositiveInfinity(minimum)?"∞ · Самообеспечение":$"{minimum:0.#} сут.";
+        autonomyValue.text=!hasDemand?"Нет потребления":double.IsPositiveInfinity(minimum)?"∞ · Самообеспечение":SupplyDuration(minimum);
         autonomyValue.color=minimum<=.001d?StatsRed:StatsMint;
         autonomyDetail.text=(double.IsPositiveInfinity(minimum)?"":$"Первым закончится: {resourceNames[first].ToLowerInvariant()}. ")+
             "При текущем производстве и потреблении.";
