@@ -98,7 +98,7 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
     Quaternion placementFacing, defaultPlacementFacing, lastFootingFacing;
     DockingInsertion plannedInsertion;
     PressureCorridor sampledCorridor;
-    float nextPowerCheck;
+
 
     public int TotalHousingCapacity
     {
@@ -134,6 +134,7 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
             return;
         }
         tint = new Material(previewMaterial);
+        InitializePerformance();
         CreateInterface();
     }
 
@@ -142,6 +143,7 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
         if (raycaster == null || !countryChosen) return;
         TickOperations();
         UpdateGridAndLights();
+        TickFixedSimulation();
         TickHud();
         TickTravel();
         UpdateLunarNavigationScale();
@@ -152,12 +154,6 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
         {
             SetCatalogOpen(false);
             return;
-        }
-        if (Time.unscaledTime >= nextPowerCheck)
-        {
-            nextPowerCheck = Time.unscaledTime + .4f;
-            UpdateIndustry();
-            RefreshInspectionPower();
         }
         if(travelScreen!=0) return;
         if(colonyPanel!=null && colonyPanel.gameObject.activeSelf)
@@ -510,10 +506,11 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
         {
             Vector3 screen = mapCamera.WorldToScreenPoint(entry.Key.position + Vector3.up * .48f);
             bool visible = screen.z > 0f && mapCamera.pixelRect.Contains(screen);
-            entry.Value.marker.gameObject.SetActive(visible);
+            if(entry.Value.marker.gameObject.activeSelf!=visible) entry.Value.marker.gameObject.SetActive(visible);
             if (!visible) continue;
             RectTransformUtility.ScreenPointToLocalPointInRectangle(canvasRect, screen, null, out Vector2 position);
-            entry.Value.marker.rectTransform.anchoredPosition = position;
+            if(entry.Value.marker.rectTransform.anchoredPosition!=position)
+                entry.Value.marker.rectTransform.anchoredPosition=position;
             bool firstPort = entry.Key == corridorFirst.Port;
             entry.Value.marker.color = firstPort ? new Color(.99f, .70f, .30f) : Accent;
             float distance = (pointer - (Vector2)screen).sqrMagnitude;
@@ -922,7 +919,13 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
 
     }
 
-    void RefreshPower() => gridDirty = true;
+    readonly ColonyPowerNetwork.Topology powerTopology=new();
+
+    void RefreshPower()
+    {
+        powerTopology.Dirty=true;
+        gridDirty=true;
+    }
 
     const string MissingCommandText="Здание не работает: отсутствует командный пункт";
     const string MissingCommandWarning="<color=#FF7070>"+MissingCommandText+"</color>";
@@ -950,7 +953,7 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
                     break;
                 }
         var balance=ColonyPowerNetwork.Recalculate(command,placed,networkEdges,powerCables,
-            LiveSolarPeers(),CachedSunlight,disabledSolar);
+            LiveSolarPeers(),CachedSunlight,disabledSolar,powerTopology);
         UpdatePowerSnapshot(balance);
         SyncGridWarnings(balance);
         industry.SyncPower();
@@ -999,7 +1002,7 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
     {
         if (inspectedBuilding == null || inspectedBuilding.Kind != BuildingKind.SolarStation) return;
         if (!disabledSolar.Remove(inspectedBuilding)) disabledSolar.Add(inspectedBuilding);
-        RefreshPower();
+        gridDirty=true;
     }
 
     BuildingInstance LandingPad()
@@ -1445,6 +1448,7 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
         globalDayReadout=Centered(dayBadge,"Сутки 1",17,Light);
         foreach(var notice in noticeRows) notice.Rect.SetAsLastSibling();
         CreateMessageHistory(canvas.transform);
+        CreatePerformanceControls(canvas.transform);
         CreateCountrySelection(canvas.transform);
     }
 
@@ -1759,6 +1763,7 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
             thumbnail.Release();
             Destroy(thumbnail);
         }
+        DisposePerformance();
         ReleaseUiFont();
     }
 

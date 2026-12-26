@@ -16,17 +16,28 @@ public sealed partial class MoonRushConstruction
     RawImage subjectPhoto;
     TMPro.TextMeshProUGUI subjectNumber,subjectName,subjectState,subjectPulse,subjectDetails;
     UnityEngine.UI.Button subjectLocate;
-    const float EcgWidth=353f, EcgSpeed=6.5f, EcgPeriod=3.5f, EcgCycleWidth=EcgSpeed*EcgPeriod;
+    const float EcgWidth=353f, EcgSpeed=6.5f;
+    const int EcgCapacity=24;
     static readonly Vector2[] EcgCycle={
         new Vector2(0f,0f),new Vector2(.08f,0f),new Vector2(.15f,2.5f),new Vector2(.20f,0f),
         new Vector2(.24f,-3f),new Vector2(.29f,13f),new Vector2(.36f,-5f),new Vector2(.42f,0f),
         new Vector2(.51f,3.5f),new Vector2(.62f,0f),new Vector2(1f,0f)
     };
+    sealed class EcgBeat
+    {
+        internal readonly Image[] Lines=new Image[EcgCycle.Length-1];
+        internal double Start;
+        internal float Width;
+    }
+    readonly EcgBeat[] ecgBeats=new EcgBeat[EcgCapacity];
     RectTransform ecgStrip;
-    Image ecgFlatline;
+    int ecgHead,ecgCount,ecgWorker,ecgSequence;
+    double ecgEnd,ecgOrigin;
     ColonyPersonnel.Member profileMember;
     ExpeditionSelection profileRover;
-    float profileRate,nextProfileUpdate;
+    float profileRate,targetProfileRate,nextProfileUpdate;
+    int shownPulse=-1,shownPulseState=-1;
+    bool profileCritical;
     double profileEcgStart;
 
     void CreateSubjectProfile(Transform canvas)
@@ -55,11 +66,15 @@ public sealed partial class MoonRushConstruction
             Fill(Rect("Горизонталь",grid,Vector2.zero,Vector2.zero,new Vector2(0,i*14),new Vector2(353,1)),StatsTrack).raycastTarget=false;
         grid.gameObject.AddComponent<RectMask2D>();
         ecgStrip=Stretch("Лента ЭКГ",grid,0f,0f,0f,0f);
-        int cycles=Mathf.CeilToInt(EcgWidth/EcgCycleWidth)+1;
-        for(int cycle=0;cycle<cycles;cycle++)
-            for(int point=1;point<EcgCycle.Length;point++)
-                TravelLine(ecgStrip,EcgPoint(cycle,point-1),EcgPoint(cycle,point),1.35f,StatsMint);
-        ecgFlatline=TravelLine(grid,new Vector2(0f,28f),new Vector2(EcgWidth,28f),1.35f,Color.gray);
+        for(int i=0;i<ecgBeats.Length;i++)
+        {
+            var beat=ecgBeats[i]=new EcgBeat();
+            for(int j=0;j<beat.Lines.Length;j++)
+            {
+                beat.Lines[j]=TravelLine(ecgStrip,Vector2.zero,Vector2.zero,1.35f,StatsMint);
+                beat.Lines[j].enabled=false;
+            }
+        }
         subjectDetails=StatLabel(content,"",0,301,378,250,16,Light);
         subjectDetails.alignment=TMPro.TextAlignmentOptions.TopLeft;
         WrapText(subjectDetails);
@@ -109,7 +124,13 @@ public sealed partial class MoonRushConstruction
         subjectScroll.verticalNormalizedPosition=1f;
         nextProfileUpdate=0f;
         profileRate=0f;
+        shownPulse=shownPulseState=-1;
         profileEcgStart=Time.unscaledTimeAsDouble;
+        ClearEcgBeats();
+        ecgSequence=0;
+        ecgOrigin=0d;
+        ecgEnd=0d;
+        ecgWorker=member!=null?System.Array.IndexOf(personnel.Members,member)+1:0;
         UpdateSubjectProfile();
         if(follow) FollowProfileSubject();
     }
@@ -156,6 +177,7 @@ public sealed partial class MoonRushConstruction
                 subjectName.text=member.Name;
                 subjectState.text=$"{member.Age} лет · США\n{member.Role}\n{(lost?"Погиб":member.Assignment==null?"Свободный работник":"Работает")}";
                 string activity=lost?"Погиб":operations?.WorkerActivity(member)??"Ожидает высадки";
+                UpdatePulseTarget(member,activity);
                 string residence=member.Arrival>=0?
                     $"На Луне: {System.Math.Max(0,colonyDay-member.Arrival):0.#} сут.\nДо конца миссии: {System.Math.Max(0,colonyBalance.expeditionDays-(colonyDay-member.Arrival)):0.#} сут.":"";
                 string death=lost?$"\nДата: {member.DeathDate}\nПричина: {member.DeathCause}":"";
@@ -181,41 +203,108 @@ public sealed partial class MoonRushConstruction
             subjectScroll.content.sizeDelta=new Vector2(0,-rect.anchoredPosition.y+height);
         }
         if(!person) return;
-        string state=operations?.WorkerActivity(profileMember)??"Ожидает";
-        bool critical=false;
-        if(!lost && profileMember.Arrival>=0 && staffingTotal>0)
+        if(!lost && profileRate<=0f) profileRate=targetProfileRate;
+        profileRate=lost?0f:Mathf.MoveTowards(profileRate,targetProfileRate,Time.unscaledDeltaTime*3f);
+        int rate=Mathf.RoundToInt(profileRate);
+        int condition=lost?2:profileCritical?1:0;
+        if(rate!=shownPulse || condition!=shownPulseState)
+        {
+            shownPulse=rate;
+            shownPulseState=condition;
+            subjectPulse.color=lost?Color.gray:profileCritical?StatsRed:StatsMint;
+            subjectPulse.text=$"{rate} уд/мин · {(lost?"Погиб":profileCritical?"Критическое состояние":"Стабильно")}";
+        }
+        ScrollEcg((Time.unscaledTimeAsDouble-profileEcgStart)*EcgSpeed,lost);
+    }
+
+    void UpdatePulseTarget(ColonyPersonnel.Member member,string activity)
+    {
+        profileCritical=false;
+        if(!member.Lost && member.Arrival>=0 && staffingTotal>0)
             for(int i=0;i<3;i++)
             {
                 double rate=(dailyDemand[i]-dailyOutput[i])/staffingTotal;
-                double survival=TimeToSupplyDeath(profileMember.Supplies[i],profileMember.DaysWithoutSupply[i],
+                double survival=TimeToSupplyDeath(member.Supplies[i],member.DaysWithoutSupply[i],
                     forecastSupplyLevels[i],rate,SurvivalDays(i));
-                critical|=survival<3d;
+                profileCritical|=survival<3d;
             }
 
-        bool resting=state.StartsWith("Отдых");
-        bool physical=state.StartsWith("Идёт") || state.StartsWith("Направ") || state.StartsWith("Несёт") ||
-            state.StartsWith("Собирает") || state.StartsWith("Обслуживает") ||
-            WorkerLocation(profileMember)=="На поверхности Луны" && !state.StartsWith("Ожидает");
-        float targetRate=resting?56f:physical?92f:72f;
-        if(critical) targetRate+=12f;
-        if(!lost && profileRate<=0f) profileRate=targetRate;
-        profileRate=lost?0f:Mathf.MoveTowards(profileRate,targetRate,Time.unscaledDeltaTime*3f);
-        subjectPulse.color=lost?Color.gray:critical?StatsRed:StatsMint;
-        string pulse=$"{Mathf.RoundToInt(profileRate)} уд/мин · {(lost?"Погиб":critical?"Критическое состояние":"Стабильно")}";
-        if(subjectPulse.text!=pulse) subjectPulse.text=pulse;
-        ecgStrip.gameObject.SetActive(!lost);
-        ecgFlatline.gameObject.SetActive(lost);
-        if(!lost)
-            ecgStrip.anchoredPosition=new Vector2(-EcgOffset(Time.unscaledTimeAsDouble-profileEcgStart),0f);
+        bool resting=activity.StartsWith("Отдых");
+        bool physical=activity.StartsWith("Идёт") || activity.StartsWith("Направ") || activity.StartsWith("Несёт") ||
+            activity.StartsWith("Собирает") || activity.StartsWith("Обслуживает") ||
+            WorkerLocation(member)=="На поверхности Луны" && !activity.StartsWith("Ожидает");
+        targetProfileRate=(resting?56f:physical?92f:72f)+(profileCritical?12f:0f);
     }
 
-    static Vector2 EcgPoint(int cycle,int point)
+    void ScrollEcg(double offset,bool flat)
     {
-        Vector2 vertex=EcgCycle[point];
-        return new Vector2((cycle+vertex.x)*EcgCycleWidth,28f+vertex.y);
+        if(offset>ecgEnd)
+        {
+            ClearEcgBeats();
+            ecgEnd=offset;
+        }
+        while(ecgCount>0)
+        {
+            var first=ecgBeats[ecgHead];
+            if(first.Start+first.Width>offset) break;
+            foreach(var line in first.Lines) line.enabled=false;
+            ecgHead=(ecgHead+1)%ecgBeats.Length;
+            ecgCount--;
+        }
+        if(offset-ecgOrigin>1024d)
+        {
+            float shift=(float)(ecgOrigin-offset);
+            for(int i=0;i<ecgCount;i++)
+                foreach(var line in ecgBeats[(ecgHead+i)%ecgBeats.Length].Lines)
+                    line.rectTransform.anchoredPosition+=new Vector2(shift,0f);
+            ecgOrigin=offset;
+        }
+        while(ecgEnd<offset+EcgWidth && ecgCount<ecgBeats.Length)
+        {
+            var beat=ecgBeats[(ecgHead+ecgCount)%ecgBeats.Length];
+            beat.Start=ecgEnd;
+            var (interval,height,shape)=EcgVariation(ecgWorker,ecgSequence++);
+            beat.Width=EcgSpeed*interval;
+            float left=(float)(beat.Start-ecgOrigin);
+            bool terminal=flat;
+            // Keep the already visible trace intact. Only the incoming samples become flat.
+            for(int i=0;i<beat.Lines.Length;i++)
+            {
+                Vector2 start=BeatPoint(EcgCycle[i]),end=BeatPoint(EcgCycle[i+1]);
+                var delta=end-start;
+                var line=beat.Lines[i];
+                line.enabled=true;
+                line.color=terminal?Color.gray:StatsMint;
+                line.rectTransform.anchoredPosition=(start+end)*.5f;
+                line.rectTransform.localRotation=Quaternion.Euler(0,0,Mathf.Atan2(delta.y,delta.x)*Mathf.Rad2Deg);
+                line.rectTransform.sizeDelta=new Vector2(delta.magnitude+.15f,1.35f);
+            }
+            ecgEnd+=beat.Width;
+            ecgCount++;
+
+            Vector2 BeatPoint(Vector2 vertex)
+            {
+                float phase=vertex.x==1f?1f:vertex.x*shape;
+                return new Vector2(left+phase*beat.Width,28f+(terminal?0f:vertex.y*height));
+            }
+        }
+        ecgStrip.anchoredPosition=new Vector2((float)(ecgOrigin-offset),0f);
     }
 
-    internal static float EcgOffset(double seconds) => (float)((seconds%EcgPeriod)*EcgSpeed);
+    void ClearEcgBeats()
+    {
+        for(int i=0;i<ecgCount;i++)
+            foreach(var line in ecgBeats[(ecgHead+i)%ecgBeats.Length].Lines) line.enabled=false;
+        ecgHead=ecgCount=0;
+    }
+
+    internal static (float interval,float height,float shape) EcgVariation(int worker,int beat)
+    {
+        float rhythm=worker*1.713f;
+        return (3.5f+.18f*Mathf.Sin(rhythm)+.19f*Mathf.Sin(beat*.83f+rhythm),
+            1f+.10f*Mathf.Sin(rhythm*.77f)+.10f*Mathf.Sin(beat*1.13f+rhythm),
+            1f+.08f*Mathf.Sin(beat*.69f+rhythm));
+    }
 
     void InspectExpedition(ExpeditionSelection selection)
     {

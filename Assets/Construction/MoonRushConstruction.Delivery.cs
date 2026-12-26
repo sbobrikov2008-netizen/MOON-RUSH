@@ -43,6 +43,8 @@ public sealed partial class MoonRushConstruction
     int lunarCullingMask;
     CameraClearFlags lunarClearFlags;
     Color lunarBackground;
+    UnityEngine.Rendering.Universal.UniversalAdditionalCameraData lunarCameraData;
+    bool lunarPostProcessing;
     MoonRushCamera travelControls;
     LunarColonyOperations.DeliveredCargo inspectedCargo;
 
@@ -672,6 +674,12 @@ public sealed partial class MoonRushConstruction
             lunarBackground=mapCamera.backgroundColor;
             // Keep the URP base camera presenting Display 1. The overlay owns the visible scene.
             mapCamera.cullingMask=0;
+            if(mapCamera.TryGetComponent(out lunarCameraData))
+            {
+                lunarPostProcessing=lunarCameraData.renderPostProcessing;
+                lunarCameraData.renderPostProcessing=false;
+            }
+            SuspendLunarLighting();
             mapCamera.clearFlags=CameraClearFlags.SolidColor;
             mapCamera.backgroundColor=new Color32(3,7,15,255);
             if(travelControls!=null) { travelControlsEnabled=travelControls.enabled; travelControls.enabled=false; }
@@ -682,6 +690,7 @@ public sealed partial class MoonRushConstruction
             mapCamera.cullingMask=lunarCullingMask;
             mapCamera.clearFlags=lunarClearFlags;
             mapCamera.backgroundColor=lunarBackground;
+            if(lunarCameraData!=null) lunarCameraData.renderPostProcessing=lunarPostProcessing;
             if(travelControls!=null) travelControls.enabled=travelControlsEnabled;
         }
         CloseCatalogInfo();

@@ -9,6 +9,7 @@ internal sealed class IndustrialPipeVisual : MonoBehaviour
     ConveyorTransit transit;
     float lastCargoTick;
     Transform geometry;
+    MeshRenderer housingRenderer;
     Vector3[] previous;
     float[] distances;
     Transform[] rocks, flights;
@@ -74,16 +75,21 @@ internal sealed class IndustrialPipeVisual : MonoBehaviour
     {
         if(!conveyor || transit==null) return;
         lastCargoTick=Time.time;
-        if(running!=transit.Moving)
+        bool changed=running!=transit.Moving;
+        if(changed)
         {
             running=transit.Moving;
             enabled=running;
-            if(geometry!=null) geometry.GetComponent<MeshRenderer>().sharedMaterials=running?activeMaterials:materials;
+            if(housingRenderer!=null) housingRenderer.sharedMaterials=running?activeMaterials:materials;
         }
-        PlaceCargo();
+        // The simulation already advanced the cargo. Only pose its meshes when the conveyor can be seen.
+        if(changed || housingRenderer!=null && housingRenderer.isVisible) PlaceCargo();
     }
 
-    void Update() => PlaceCargo();
+    void Update()
+    {
+        if(housingRenderer!=null && housingRenderer.isVisible) PlaceCargo();
+    }
 
     void PlaceCargo()
     {
@@ -221,7 +227,8 @@ internal sealed class IndustrialPipeVisual : MonoBehaviour
         }
         mesh=shape.Build("Batched industrial route");
         geometry.GetComponent<MeshFilter>().sharedMesh=mesh;
-        geometry.GetComponent<MeshRenderer>().sharedMaterials=running?activeMaterials:materials;
+        housingRenderer=geometry.GetComponent<MeshRenderer>();
+        housingRenderer.sharedMaterials=running?activeMaterials:materials;
         if(conveyor) PlaceCargo();
 
         Vector3 Right(int i) => Vector3.Cross(Vector3.up,

@@ -109,7 +109,9 @@ internal sealed partial class LunarColonyOperations
 
     internal System.Func<double> CurrentColonyDay;
 
-    void TickArrivalDuties()
+    int crewMovementCursor;
+
+    void TickArrivalDuties(bool advanceCursor)
     {
         for(int i=arrivedCrew.Count-1;i>=0;i--)
         {
@@ -132,8 +134,12 @@ internal sealed partial class LunarColonyOperations
             arrivedCrew.RemoveAt(i);
         }
         if(StaffingEnabled) ScheduleCrew(Time.time);
-        foreach(var agent in arrivedCrew)
+        int count=arrivedCrew.Count;
+        if(count==0) return;
+        crewMovementCursor=(crewMovementCursor+(advanceCursor?1:0))%count;
+        for(int visited=0;visited<count;visited++)
         {
+            var agent=arrivedCrew[(crewMovementCursor+visited)%count];
             if(agent.Disembarking || agent.Passenger?.Person?.Lost==true) continue;
             var duty=agent.Arrival;
             if(duty==null) continue;

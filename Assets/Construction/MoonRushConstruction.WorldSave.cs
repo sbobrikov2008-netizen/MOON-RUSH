@@ -132,6 +132,8 @@ public sealed partial class MoonRushConstruction
 
     void OnApplicationPause(bool paused)
     {
+        performancePaused=paused;
+        ApplyFrameLimit();
         if(paused) SaveWorld();
     }
 

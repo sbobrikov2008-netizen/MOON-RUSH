@@ -38,13 +38,15 @@ public sealed class LunarBaseModule : MonoBehaviour
     sealed class ModuleAssets
     {
         internal Mesh ShellMesh, GlassMesh;
-        internal Material[] Palette;
+        internal Material[] Palette, LitPalette, DarkPalette;
         internal int Users;
         internal readonly List<(Vector3 position,Color color,float range,float intensity)> Lamps =
             new List<(Vector3,Color,float,float)>();
     }
     readonly List<Light> interiorLights = new List<Light>();
-    Color windowColor, beaconColor, windowEmission, beaconEmission, liningEmission;
+    MeshRenderer shellRenderer;
+    readonly List<MeshRenderer> machineryRenderers=new();
+    int interiorLightLimit=int.MaxValue;
     bool powered = true, processing;
     Transform processRotor;
     Transform[] fuelGauges, observatoryShutters;
@@ -118,32 +120,37 @@ public sealed class LunarBaseModule : MonoBehaviour
             Surface("Interior wall and floor lining", habitat ? new Color(.68f, .55f, .45f) : greenhouse ? new Color(.31f, .54f, .16f) : new Color(.49f, .57f, .63f), .09f, .48f),
             Surface(solar ? "Photovoltaic cells" : greenhouse ? "Crop leaves" : "Padded seats and bedding", solar ? new Color(.038f, .09f, .21f) : greenhouse ? new Color(.18f, .43f, .12f) : habitat ? new Color(.28f, .40f, .42f) : new Color(.14f, .27f, .34f), solar ? .29f : .02f, solar ? .52f : .29f)
         };
-        materials=(Material[])assets.Palette.Clone();
-        materials[Window]=new Material(materials[Window]);
-        materials[Beacon]=new Material(materials[Beacon]);
-        materials[Interior]=new Material(materials[Interior]);
-        materials[Window].EnableKeyword("_EMISSION");
-        materials[Window].SetColor("_EmissionColor",
-            habitat ? new Color(.83f, .37f, .09f) * 1.14f : new Color(.09f, .49f, .77f) * 1.28f);
-        materials[Beacon].EnableKeyword("_EMISSION");
-        materials[Beacon].SetColor("_EmissionColor", mining ? new Color(.63f, .20f, .027f) : utility ? new Color(.07f, .32f, .63f) : new Color(.05f, .83f, .69f) * 1.6f);
+        if(assets.LitPalette==null)
+        {
+            assets.LitPalette=(Material[])assets.Palette.Clone();
+            assets.DarkPalette=(Material[])assets.Palette.Clone();
+            foreach(int index in PowerLitSurfaces)
+            {
+                assets.LitPalette[index]=new Material(assets.Palette[index]);
+                assets.DarkPalette[index]=new Material(assets.Palette[index]);
+                assets.LitPalette[index].EnableKeyword("_EMISSION");
+                assets.DarkPalette[index].DisableKeyword("_EMISSION");
+                assets.DarkPalette[index].SetColor("_EmissionColor",Color.black);
+            }
+            assets.LitPalette[Window].SetColor("_EmissionColor",
+                habitat?new Color(.83f,.37f,.09f)*1.14f:new Color(.09f,.49f,.77f)*1.28f);
+            assets.LitPalette[Beacon].SetColor("_EmissionColor",mining?new Color(.63f,.20f,.027f):
+                utility?new Color(.07f,.32f,.63f):new Color(.05f,.83f,.69f)*1.6f);
+            assets.LitPalette[Interior].SetColor("_EmissionColor",
+                habitat?new Color(.15f,.095f,.055f):new Color(.077f,.125f,.16f));
+            assets.DarkPalette[Window].SetColor("_BaseColor",assets.Palette[Window].GetColor("_BaseColor")*.23f);
+            assets.DarkPalette[Beacon].SetColor("_BaseColor",assets.Palette[Beacon].GetColor("_BaseColor")*.28f);
+        }
+        materials=assets.LitPalette;
         GetComponent<MeshFilter>().sharedMesh = mesh;
-        GetComponent<MeshRenderer>().sharedMaterials = materials;
+        shellRenderer=GetComponent<MeshRenderer>();
+        shellRenderer.sharedMaterials=materials;
         if (kind == BuildingKind.DockingNode || kind == BuildingKind.CargoHangar || kind == BuildingKind.AirlockCapsule || kind == BuildingKind.ScienceLab ||
             kind == BuildingKind.Refinery || kind == BuildingKind.FuelWorks || kind==BuildingKind.FuelStorage)
         {
             GetComponent<BoxCollider>().enabled = false;
             gameObject.AddComponent<MeshCollider>().sharedMesh = mesh;
         }
-        materials[Interior].EnableKeyword("_EMISSION");
-        materials[Interior].SetColor("_EmissionColor",
-            habitat ? new Color(.15f, .095f, .055f) : new Color(.077f, .125f, .16f));
-
-        windowColor = materials[Window].GetColor("_BaseColor");
-        beaconColor = materials[Beacon].GetColor("_BaseColor");
-        windowEmission = materials[Window].GetColor("_EmissionColor");
-        beaconEmission = materials[Beacon].GetColor("_EmissionColor");
-        liningEmission = materials[Interior].GetColor("_EmissionColor");
         if (solar) AddSolarShadowPanels();
         if (kind==BuildingKind.ScienceLab) BuildObservatoryShutters();
         if (kind==BuildingKind.FuelWorks)
@@ -177,6 +184,7 @@ public sealed class LunarBaseModule : MonoBehaviour
                 }
             });
         }
+        ConfigureMachineryLod();
         enabled=CanAnimate();
         if (glassVertices.Count == 0 && assets.GlassMesh==null)
         {
@@ -212,17 +220,27 @@ public sealed class LunarBaseModule : MonoBehaviour
     {
         powered = enabled;
         this.enabled = CanAnimate();
-        foreach (Light light in interiorLights) light.enabled = enabled;
-        foreach (int index in PowerLitSurfaces)
+        Material[] palette=enabled?assets.LitPalette:assets.DarkPalette;
+        if(shellRenderer!=null) shellRenderer.sharedMaterials=palette;
+        foreach(var renderer in machineryRenderers) renderer.sharedMaterials=palette;
+        ApplyInteriorLighting();
+    }
+
+    internal bool HasInteriorLighting => interiorLights.Count>0;
+
+    internal int SetInteriorLighting(int limit)
+    {
+        if(interiorLightLimit!=limit)
         {
-            if (enabled) materials[index].EnableKeyword("_EMISSION");
-            else materials[index].DisableKeyword("_EMISSION");
+            interiorLightLimit=limit;
+            ApplyInteriorLighting();
         }
-        materials[Window].SetColor("_BaseColor", enabled ? windowColor : windowColor * .23f);
-        materials[Beacon].SetColor("_BaseColor", enabled ? beaconColor : beaconColor * .28f);
-        materials[Window].SetColor("_EmissionColor", enabled ? windowEmission : Color.black);
-        materials[Beacon].SetColor("_EmissionColor", enabled ? beaconEmission : Color.black);
-        materials[Interior].SetColor("_EmissionColor", enabled ? liningEmission : Color.black);
+        return powered?Mathf.Min(limit,interiorLights.Count):0;
+    }
+
+    void ApplyInteriorLighting()
+    {
+        for(int i=0;i<interiorLights.Count;i++) interiorLights[i].enabled=powered && i<interiorLightLimit;
     }
 
     void BuildCommand()
@@ -1632,8 +1650,30 @@ public sealed class LunarBaseModule : MonoBehaviour
         part.transform.SetParent(transform, false);
         part.transform.localPosition = pivot;
         part.GetComponent<MeshFilter>().sharedMesh = partMesh;
-        part.GetComponent<MeshRenderer>().sharedMaterials = materials;
+        var renderer=part.GetComponent<MeshRenderer>();
+        renderer.sharedMaterials=materials;
+        renderer.shadowCastingMode=ShadowCastingMode.Off;
+        machineryRenderers.Add(renderer);
         return part.transform;
+    }
+
+    void ConfigureMachineryLod()
+    {
+        var details=new List<Renderer>();
+        Add(processRotor);
+        Add(waterBit);
+        foreach(var rotor in coolingRotors) Add(rotor);
+        foreach(var load in feedLoads) Add(load);
+        if(details.Count==0) return;
+        var lod=gameObject.AddComponent<LODGroup>();
+        lod.SetLODs(new[]{new LOD(.045f,details.ToArray())});
+        lod.localReferencePoint=mesh.bounds.center;
+        lod.size=mesh.bounds.size.magnitude;
+
+        void Add(Transform item)
+        {
+            if(item!=null && item.TryGetComponent(out Renderer renderer)) details.Add(renderer);
+        }
     }
 
     bool CanAnimate() => powered && ((observatoryShutters!=null && shutterPosition!=ObservationTarget) ||
@@ -1665,10 +1705,11 @@ public sealed class LunarBaseModule : MonoBehaviour
             return;
         }
         operatingTime += Time.deltaTime;
+        if(drillRod!=null) drillAngle=Mathf.Repeat(drillAngle+Time.deltaTime*97f,360f);
+        if(shellRenderer!=null && !shellRenderer.isVisible) return;
         if(processRotor!=null) processRotor.localRotation=Quaternion.Euler(0,0,operatingTime*119f);
         if (drillRod != null)
         {
-            drillAngle=Mathf.Repeat(drillAngle+Time.deltaTime*97f,360f);
             drillRod.localRotation=Quaternion.Euler(0f,drillAngle,0f);
             for(int i=0;i<feedLoads.Length;i++)
             {
@@ -2084,16 +2125,16 @@ public sealed class LunarBaseModule : MonoBehaviour
     void OnDestroy()
     {
         foreach (Mesh part in machineryMeshes) Destroy(part);
-        if (materials != null)
-        {
-            Destroy(materials[Window]);
-            Destroy(materials[Beacon]);
-            Destroy(materials[Interior]);
-        }
         if (assets==null || --assets.Users>0) return;
         common.Remove((kind,urpLitTemplate));
         Destroy(assets.GlassMesh);
         Destroy(assets.ShellMesh);
+        if(assets.LitPalette!=null)
+            foreach(int index in PowerLitSurfaces)
+            {
+                Destroy(assets.LitPalette[index]);
+                Destroy(assets.DarkPalette[index]);
+            }
         if(assets.Palette!=null)
             foreach(Material material in assets.Palette) Destroy(material);
     }

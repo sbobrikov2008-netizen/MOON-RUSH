@@ -72,7 +72,7 @@ internal sealed class ColonyIndustry
             if(value==null || value.building<0 || value.building>=buildings.Count) continue;
             var site=buildings[value.building];
             if(site==null) continue;
-            stores[site]=new Store{Observed=value.observed,Ore=value.ore,Water=value.water,
+            stores[site]=new Store{Observed=site.ProducedUnits,Ore=value.ore,Water=value.water,
                 Refined=value.refined,Fuel=value.fuel};
         }
         foreach(var sample in save.samples??Array.Empty<SampleSave>()) samples.Enqueue(Unpack(sample));
@@ -167,6 +167,7 @@ internal sealed class ColonyIndustry
         foreach (BuildingInstance building in buildings)
         {
             if (building == null || !building.isActiveAndEnabled) continue;
+            building.AdvanceProduction(seconds);
             switch (building.Kind)
             {
                 case BuildingKind.ResearchModule:

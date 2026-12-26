@@ -354,9 +354,11 @@ public sealed partial class MoonRushConstruction
     static void SetMeter(Image fill,float fraction,float start=0f)
     {
         var rect=fill.rectTransform;
-        rect.anchorMin=new Vector2(start,0f);
-        rect.anchorMax=new Vector2(start+fraction,1f);
-        fill.gameObject.SetActive(fraction>0f);
+        var min=new Vector2(start,0f);
+        var max=new Vector2(start+fraction,1f);
+        if(rect.anchorMin!=min) rect.anchorMin=min;
+        if(rect.anchorMax!=max) rect.anchorMax=max;
+        if(fill.gameObject.activeSelf!=(fraction>0f)) fill.gameObject.SetActive(fraction>0f);
     }
 
     void CreateCountrySelection(Transform canvas)
@@ -623,12 +625,15 @@ public sealed partial class MoonRushConstruction
         return detail+$"\nВыпуск {actual:F1} из {output.Item1:F1} {output.Item2}";
     }
 
+    readonly System.Text.StringBuilder dashboardProblems=new(), dashboardStopped=new();
+
     void RefreshColonyDashboard()
     {
         if(colonyPanel==null || !colonyPanel.gameObject.activeSelf) return;
         bool started=placed.Count>0 || staffingTotal>0;
-        var problems=new System.Text.StringBuilder();
-        var stopped=new System.Text.StringBuilder();
+        var problems=dashboardProblems.Clear();
+        var stopped=dashboardStopped.Clear();
+        bool hasCommand=CommandPost()!=null;
         int problemCount=0, working=0, offline=0;
         double powerBalance=colonyPowerGeneration-colonyPowerDemand;
         if(powerBalance<-.001)
@@ -646,7 +651,7 @@ public sealed partial class MoonRushConstruction
         foreach(var site in placed)
         {
             if(site==null || !site.isActiveAndEnabled || site.Kind==BuildingKind.UnitedStatesFlag) continue;
-            string reason=StructureBlock(site);
+            string reason=StructureBlock(site,hasCommand);
             if(site.EffectiveWork>0f && string.IsNullOrEmpty(reason)) { working++; continue; }
             offline++;
             if(string.IsNullOrEmpty(reason))
@@ -717,8 +722,9 @@ public sealed partial class MoonRushConstruction
     void SetNotes(int tab,string text)
     {
         var notes=statsNotes[tab];
-        notes.gameObject.SetActive(text.Length>0);
-        if(text.Length==0) return;
+        bool show=text.Length>0;
+        if(notes.gameObject.activeSelf!=show) notes.gameObject.SetActive(show);
+        if(!show || notes.text==text) return;
         notes.text=text;
         float width=notes.rectTransform.sizeDelta.x;
         float height=notes.GetPreferredValues(text,width,float.PositiveInfinity).y;
@@ -918,10 +924,12 @@ public sealed partial class MoonRushConstruction
     readonly HashSet<string> currentProblems=new HashSet<string>();
     readonly HashSet<string> previousProblems=new HashSet<string>();
 
-    string StructureBlock(BuildingInstance site)
+    string StructureBlock(BuildingInstance site) => StructureBlock(site,CommandPost()!=null);
+
+    string StructureBlock(BuildingInstance site,bool hasCommand)
     {
         if(!ColonyPowerNetwork.NeedsCommand(site.Kind)) return null;
-        if(BuildingMissingCommand(site)) return "Необходим командный пункт";
+        if(!hasCommand) return "Необходим командный пункт";
         if(site.CommandUnavailable) return "Командный пункт не работает";
         if(site.MissingLaboratory) return "Необходима работающая научная лаборатория";
         if(!site.HasPower) return site.PowerStatus==BuildingPowerStatus.Disconnected?
@@ -979,14 +987,21 @@ public sealed partial class MoonRushConstruction
             if(site.Kind==BuildingKind.AirlockCapsule)
             {
                 hasAirlock=true;
-                if(!connectedAirlock) connectedAirlock=PressureNetwork.BuildingsReachableFrom(site,networkEdges).Count>1;
+                if(!connectedAirlock)
+                    foreach(var corridor in corridors)
+                        if(corridor!=null && (corridor.First==site || corridor.Second==site) &&
+                            corridor.First!=corridor.Second && PressureNetwork.IsConnected(corridor))
+                        {
+                            connectedAirlock=true;
+                            break;
+                        }
             }
             if(site.Kind==BuildingKind.Habitat) habitat=true;
             if(site.Kind==BuildingKind.CargoHangar && site.HasPower) hangar=true;
             if(site!=command && site.Kind!=BuildingKind.SolarStation && ColonyPowerNetwork.NeedsCommand(site.Kind) &&
                 site.HasPower && site.Definition.powerDemandKw>0f) poweredColony=true;
             if(command==null || !site.HasPower) continue;
-            string block=StructureBlock(site);
+            string block=StructureBlock(site,true);
             if(!string.IsNullOrEmpty(block)) currentProblems.Add(site.Definition.title+" не работает. "+block+".");
         }
         foreach(string problem in currentProblems)

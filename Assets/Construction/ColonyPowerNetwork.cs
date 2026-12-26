@@ -20,10 +20,20 @@ internal static class ColonyPowerNetwork
     internal static bool NeedsCommand(BuildingKind kind) =>
         kind is not (BuildingKind.LandingPad or BuildingKind.AirlockCapsule or BuildingKind.UnitedStatesFlag);
 
+    internal sealed class Topology
+    {
+        internal BuildingInstance Command;
+        internal bool Dirty=true;
+        internal readonly HashSet<BuildingInstance> Connected=new();
+        internal readonly List<BuildingInstance> Consumers=new();
+        internal HashSet<BuildingInstance> Pressurized=new();
+        internal readonly Dictionary<PressureCorridor,float> CorridorMeters=new();
+    }
+
     public static Balance Recalculate(BuildingInstance command, IReadOnlyList<BuildingInstance> buildings,
         IReadOnlyList<PressureNetwork.Edge> edges, IReadOnlyDictionary<BuildingInstance, SolarPowerCable> sources,
         IEnumerable<(BuildingInstance a, BuildingInstance b)> peers = null,
-        Func<BuildingInstance, float> sunlight = null, ISet<BuildingInstance> disabled = null)
+        Func<BuildingInstance, float> sunlight = null, ISet<BuildingInstance> disabled = null, Topology topology = null)
     {
         if(command==null || !command.isActiveAndEnabled)
         {
@@ -34,40 +44,15 @@ internal static class ColonyPowerNetwork
             return new Balance(0f,0f,0f);
         }
 
-        var electric = new Dictionary<BuildingInstance, List<BuildingInstance>>();
-        foreach (var source in sources)
-        {
-            SolarPowerCable cable = source.Value;
-            if (cable != null && cable.IsTransmitting) Link(source.Key, cable.Command);
-        }
-        if (peers != null)
-            foreach (var peer in peers) Link(peer.a, peer.b);
+        topology??=new Topology();
+        if(topology.Dirty || topology.Command!=command)
+            RebuildTopology(topology,command,edges,sources,peers);
 
-        var connected = new HashSet<BuildingInstance>();
-        var queue = new Queue<BuildingInstance>();
-        if (command != null && command.isActiveAndEnabled)
-        {
-            connected.Add(command);
-            queue.Enqueue(command);
-        }
-        while (queue.Count != 0)
-        {
-            BuildingInstance node = queue.Dequeue();
-            if (!electric.TryGetValue(node, out var neighbors)) continue;
-            foreach (BuildingInstance neighbor in neighbors)
-                if (connected.Add(neighbor)) queue.Enqueue(neighbor);
-        }
-
-        var pressure = PressureNetwork.BuildingsReachableFrom(command, edges);
+        var connected=topology.Connected;
+        var pressure=topology.Pressurized;
         float supply = 0f, demand = 0f, served = 0f;
-        var consumers = new List<BuildingInstance>();
-        var corridorMeters = new Dictionary<PressureCorridor, float>();
-        foreach (var edge in edges)
-        {
-            if(edge.Corridor==null) continue;
-            corridorMeters.TryGetValue(edge.Corridor, out float length);
-            corridorMeters[edge.Corridor] = length + UnityEngine.Vector3.Distance(edge.From, edge.To);
-        }
+        var consumers=topology.Consumers;
+        consumers.Clear();
         foreach (BuildingInstance building in buildings)
         {
             if (building == null || !building.isActiveAndEnabled) continue;
@@ -125,10 +110,44 @@ internal static class ColonyPowerNetwork
         float Load(BuildingInstance building)
         {
             float load = building.Definition.powerDemandKw;
-            if (building.TryGetComponent(out PressureCorridor corridor) && corridorMeters.TryGetValue(corridor, out float meters))
+            if (building.TryGetComponent(out PressureCorridor corridor) && topology.CorridorMeters.TryGetValue(corridor, out float meters))
                 load *= Math.Max(1f, meters / 20f);
             return load;
         }
+
+        static float Clamp01(float value) => Math.Max(0f, Math.Min(1f, value));
+    }
+
+    static void RebuildTopology(Topology topology,BuildingInstance command,IReadOnlyList<PressureNetwork.Edge> edges,
+        IReadOnlyDictionary<BuildingInstance,SolarPowerCable> sources,IEnumerable<(BuildingInstance a,BuildingInstance b)> peers)
+    {
+        var electric=new Dictionary<BuildingInstance,List<BuildingInstance>>();
+        foreach(var source in sources)
+            if(source.Value!=null && source.Value.IsTransmitting) Link(source.Key,source.Value.Command);
+        if(peers!=null) foreach(var peer in peers) Link(peer.a,peer.b);
+
+        var connected=topology.Connected;
+        connected.Clear();
+        var queue=new Queue<BuildingInstance>();
+        connected.Add(command);
+        queue.Enqueue(command);
+        while(queue.Count>0)
+        {
+            var node=queue.Dequeue();
+            if(!electric.TryGetValue(node,out var neighbors)) continue;
+            foreach(var neighbor in neighbors)
+                if(connected.Add(neighbor)) queue.Enqueue(neighbor);
+        }
+        topology.Pressurized=PressureNetwork.BuildingsReachableFrom(command,edges);
+        topology.CorridorMeters.Clear();
+        foreach(var edge in edges)
+        {
+            if(edge.Corridor==null) continue;
+            topology.CorridorMeters.TryGetValue(edge.Corridor,out float length);
+            topology.CorridorMeters[edge.Corridor]=length+UnityEngine.Vector3.Distance(edge.From,edge.To);
+        }
+        topology.Command=command;
+        topology.Dirty=false;
 
         void Link(BuildingInstance a, BuildingInstance b)
         {
@@ -147,6 +166,5 @@ internal static class ColonyPowerNetwork
             neighbors.Add(b);
         }
 
-        static float Clamp01(float value) => Math.Max(0f, Math.Min(1f, value));
     }
 }

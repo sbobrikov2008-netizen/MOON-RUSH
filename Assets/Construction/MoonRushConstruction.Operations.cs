@@ -11,10 +11,12 @@ public sealed partial class MoonRushConstruction
 
     readonly Dictionary<BuildingInstance,float> irradiance = new Dictionary<BuildingInstance,float>();
     readonly List<(float distance, Vector3 location, Quaternion facing)> corridorLights = new List<(float,Vector3,Quaternion)>();
+    readonly List<(float distance,LunarBaseModule module)> nearbyInteriors=new();
     readonly Light[] lampPool = new Light[18];
     bool gridDirty = true, crossingDirty, hangarWiringDirty;
     int solarCursor, solarScanRemaining;
-    float nextSolarScan;
+    float nextSolarScan, solarBalanceDeadline;
+    bool solarBalanceDirty;
     float nextLightUpdate;
     System.Collections.IEnumerator crossingWork, hangarWork;
 
@@ -50,29 +52,48 @@ public sealed partial class MoonRushConstruction
             float value=DirectSunlight(candidate);
             if(irradiance.TryGetValue(candidate,out float previous) && Mathf.Abs(value-previous)<.005f) continue;
             irradiance[candidate]=value;
-            gridDirty=true;
+            if(!solarBalanceDirty) solarBalanceDeadline=Time.unscaledTime+.25f;
+            solarBalanceDirty=true;
         }
-        if (gridDirty)
+        if (gridDirty || solarBalanceDirty && (solarScanRemaining==0 || Time.unscaledTime>=solarBalanceDeadline))
         {
             gridDirty=false;
+            solarBalanceDirty=false;
             ApplyPowerBalance();
             nextLightUpdate=0f;
         }
         if (Time.unscaledTime < nextLightUpdate || mapCamera==null) return;
+        if(travelScreen!=0) return;
         nextLightUpdate=Time.unscaledTime+.3f;
         corridorLights.Clear();
         // Rank lights around the map focus. Emissive fixtures remain visible throughout the base.
         var viewRay=mapCamera.ViewportPointToRay(new Vector3(.5f,.5f,0f));
         Vector3 focus=surface.Raycast(viewRay,out RaycastHit hit,mapCamera.farClipPlane) ?
             hit.point : mapCamera.transform.position;
+        nearbyInteriors.Clear();
+        foreach(var building in placed)
+            if(building!=null && building.TryGetComponent(out LunarBaseModule module) && module.HasInteriorLighting)
+            {
+                float distance=(building.transform.position-focus).sqrMagnitude;
+                if(distance<150f*150f && building.HasPower) nearbyInteriors.Add((distance,module));
+                else module.SetInteriorLighting(0);
+            }
+        nearbyInteriors.Sort((a,b)=>a.distance.CompareTo(b.distance));
+        int lightBudget=PerformanceProfiles[performanceMode].lamps*2;
+        foreach(var interior in nearbyInteriors)
+            lightBudget-=interior.module.SetInteriorLighting(Mathf.Clamp(lightBudget,0,3));
+
         foreach (PressureCorridor corridor in corridors)
-            if (corridor.IsPowered)
+            if (corridor!=null && corridor.IsPowered)
                 foreach (var fixture in corridor.Fixtures)
-                    corridorLights.Add(((fixture.position-focus).sqrMagnitude,fixture.position,fixture.facing));
+                {
+                    float distance=(fixture.position-focus).sqrMagnitude;
+                    if(distance<150f*150f) corridorLights.Add((distance,fixture.position,fixture.facing));
+                }
         corridorLights.Sort((a,b)=>a.distance.CompareTo(b.distance));
         for (int i=0;i<lampPool.Length;i++)
         {
-            if (i>=corridorLights.Count)
+            if (i>=corridorLights.Count || i>=PerformanceProfiles[performanceMode].lamps)
             {
                 if (lampPool[i]!=null) lampPool[i].enabled=false;
                 continue;
@@ -95,6 +116,14 @@ public sealed partial class MoonRushConstruction
             lamp.transform.SetPositionAndRotation(fitting.location,fitting.facing);
             lamp.enabled=true;
         }
+    }
+
+    void SuspendLunarLighting()
+    {
+        foreach(var lamp in lampPool) if(lamp!=null) lamp.enabled=false;
+        foreach(var building in placed)
+            if(building!=null && building.TryGetComponent(out LunarBaseModule module)) module.SetInteriorLighting(0);
+        nextLightUpdate=0f;
     }
 
     Material OperationsMaterial(string name, Color color)

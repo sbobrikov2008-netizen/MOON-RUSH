@@ -70,9 +70,9 @@ public sealed class BuildingInstance : MonoBehaviour
         if (TryGetComponent(out LunarLandingPad pad)) pad.SetPowered(HasPower);
     }
 
-    void Update()
+    internal void AdvanceProduction(float seconds)
     {
         if (status == BuildingStatus.Built && IsProducing)
-            ProducedUnits += definition.productionPerMinute * ProductionMultiplier * EffectiveWork * Time.deltaTime / 60d;
+            ProducedUnits += definition.productionPerMinute * ProductionMultiplier * EffectiveWork * seconds / 60d;
     }
 }

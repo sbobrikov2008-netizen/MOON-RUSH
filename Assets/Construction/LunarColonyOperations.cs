@@ -49,6 +49,12 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
     Agent[] rovers=new Agent[8];
     int deliveredRovers;
     internal const int HangarCapacity=4;
+    readonly Dictionary<BuildingInstance,List<PressureCorridor>> walkLinks=new();
+    readonly Dictionary<BuildingInstance,(BuildingInstance previous,PressureCorridor corridor,bool forward)> walkParents=new();
+    readonly Queue<BuildingInstance> walkQueue=new();
+    readonly Vector3[] apronPoints=new Vector3[14];
+    readonly List<Vector3> stepPoints=new(24);
+    readonly List<Vector3> bestStepPoints=new(24);
     readonly List<PressureCorridor> knownCorridors=new List<PressureCorridor>();
     BuildingInstance home, launchPad, openedAirlock, fieldLanding;
     BuildingDefinition fieldDefinition;
@@ -124,26 +130,30 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
         if (terrain==null) return;
         TickRocket();
         TickCrashEffects();
-        TickArrivalDuties();
         BuildingInstance habitat=Find(BuildingKind.Habitat);
         if (home!=habitat || TopologyChanged())
         {
             home=habitat;
             knownCorridors.Clear();
             knownCorridors.AddRange(corridors);
+            RebuildWalkLinks();
             if(!StaffingEnabled)
                 for(int i=0;i<people.Length;i++) ResetCrew(i);
         }
-        if (home!=null)
-            for(int i=0;i<(StaffingEnabled?0:people.Length);i++) TickCrew(i);
-        BuildingInstance anchor=home!=null?home:Find(BuildingKind.LandingPad);
-        if(anchor==null) anchor=Find(BuildingKind.CommandPost);
-        if(anchor==null) anchor=Find(BuildingKind.AirlockCapsule);
-        if(anchor==null) anchor=Find(BuildingKind.ScienceLab);
-        if(anchor!=null)
-            for(int i=0;i<(StaffingEnabled?0:suited.Length);i++)
-                TickSurface(suited,i,anchor,false);
-        TickDeliveredRovers();
+        // Surface searches share a frame budget. Alternate access between crew and rovers.
+        bool roversFirst=StaffingEnabled && (Time.frameCount&1)==0;
+        if(roversFirst) TickDeliveredRovers(true);
+        TickArrivalDuties(!roversFirst);
+        if (home!=null && !StaffingEnabled)
+            for(int i=0;i<people.Length;i++) TickCrew(i);
+        if(!StaffingEnabled)
+        {
+            BuildingInstance anchor=home??Find(BuildingKind.LandingPad)??Find(BuildingKind.CommandPost)??
+                Find(BuildingKind.AirlockCapsule)??Find(BuildingKind.ScienceLab);
+            if(anchor!=null)
+                for(int i=0;i<suited.Length;i++) TickSurface(suited,i,anchor,false);
+        }
+        if(!roversFirst) TickDeliveredRovers(!StaffingEnabled);
         if(openedAirlock!=null && Time.time>=closeAirlockAt && CrewAirlockAvailable(openedAirlock,null))
         {
             if(openedAirlock.TryGetComponent(out LunarBaseModule module) && module.SurfaceDoorOpen)
@@ -181,15 +191,33 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
     }
 
     float nextHangarAssignment;
-    void TickDeliveredRovers()
+    int roverMovementCursor;
+    readonly List<BuildingInstance> hangarCandidates=new();
+    readonly Dictionary<BuildingInstance,int> hangarOccupancy=new();
+
+    void TickDeliveredRovers(bool advanceCursor)
     {
         if(Time.time>=nextHangarAssignment)
         {
             nextHangarAssignment=Time.time+.5f;
+            hangarCandidates.Clear();
+            hangarOccupancy.Clear();
+            foreach(var building in buildings)
+                if(building!=null && building.Kind==BuildingKind.CargoHangar)
+                {
+                    hangarCandidates.Add(building);
+                    hangarOccupancy[building]=0;
+                }
             for(int i=0;i<deliveredRovers;i++)
             {
                 var rover=rovers[i];
-                if(rover.Hangar!=null && buildings.Contains(rover.Hangar)) continue;
+                if(rover.Hangar!=null && rover.ParkingSlot>=0 && hangarOccupancy.TryGetValue(rover.Hangar,out int used))
+                    hangarOccupancy[rover.Hangar]=used | 1<<rover.ParkingSlot;
+            }
+            for(int i=0;i<deliveredRovers;i++)
+            {
+                var rover=rovers[i];
+                if(rover.Hangar!=null && hangarOccupancy.ContainsKey(rover.Hangar)) continue;
                 if(rover.ParkingSlot>=0)
                 {
                     CancelRoverFreight(rover);
@@ -207,17 +235,14 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
                 rover.HangarUnpowered=false;
                 rover.WaitingHangar=null;
                 float fullDistance=float.PositiveInfinity;
-                foreach(var hangar in buildings)
+                foreach(var hangar in hangarCandidates)
                 {
-                    if(hangar==null || hangar.Kind!=BuildingKind.CargoHangar) continue;
                     if(!hangar.HasPower && !rover.RoverCommissioned)
                     {
                         rover.HangarUnpowered=true;
                         continue;
                     }
-                    int used=0;
-                    for(int j=0;j<deliveredRovers;j++)
-                        if(rovers[j].Hangar==hangar && rovers[j].ParkingSlot>=0) used|=1<<rovers[j].ParkingSlot;
+                    int used=hangarOccupancy[hangar];
                     int slot=0;
                     while(slot<HangarCapacity && (used&(1<<slot))!=0) slot++;
                     if(slot==HangarCapacity)
@@ -241,6 +266,7 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
                 {
                     rover.Hangar=selected;
                     rover.ParkingSlot=selectedSlot;
+                    hangarOccupancy[selected]|=1<<selectedSlot;
                     rover.NeedsFirstDock=!rover.RoverCommissioned;
                     rover.EmergencyReturn=rover.RoverCommissioned;
                     rover.Route.Clear();
@@ -258,6 +284,15 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
             bool available=powered && ActiveRovers<RoverLimit;
             rover.RoverWorking=available;
             if(available) ActiveRovers++;
+        }
+        if(deliveredRovers==0) return;
+        if(advanceCursor) roverMovementCursor=(roverMovementCursor+1)%deliveredRovers;
+        for(int visited=0;visited<deliveredRovers;visited++)
+        {
+            int i=(roverMovementCursor+visited)%deliveredRovers;
+            var rover=rovers[i];
+            bool powered=rover.Hangar!=null && rover.Hangar.HasPower;
+            bool available=rover.RoverWorking;
             if(rover.Hangar!=null && rover.RoverCommissioned && !available && !rover.RoverParked && !rover.EmergencyReturn)
             {
                 CancelRoverFreight(rover);
@@ -400,29 +435,48 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
         return false;
     }
 
+    void RebuildWalkLinks()
+    {
+        walkLinks.Clear();
+        foreach(var corridor in corridors)
+        {
+            if(corridor==null) continue;
+            Add(corridor.First,corridor);
+            Add(corridor.Second,corridor);
+        }
+
+        void Add(BuildingInstance room,PressureCorridor corridor)
+        {
+            if(room==null) return;
+            if(!walkLinks.TryGetValue(room,out var links)) walkLinks.Add(room,links=new List<PressureCorridor>());
+            links.Add(corridor);
+        }
+    }
+
     List<(PressureCorridor corridor,bool forward)> FindWorkRoute(BuildingInstance start,BuildingKind goal,BuildingInstance destination=null)
     {
         var result=new List<(PressureCorridor corridor,bool forward)>();
         if(start==null || start.Kind==goal && (destination==null || start==destination)) return result;
-        var seen=new HashSet<BuildingInstance>{start};
-        var links=new Dictionary<BuildingInstance,(BuildingInstance previous,PressureCorridor corridor,bool forward)>();
-        var queue=new Queue<BuildingInstance>();
-        queue.Enqueue(start);
-        while(queue.Count>0)
+        walkParents.Clear();
+        walkQueue.Clear();
+        walkParents.Add(start,default);
+        walkQueue.Enqueue(start);
+        while(walkQueue.Count>0)
         {
-            BuildingInstance room=queue.Dequeue();
+            BuildingInstance room=walkQueue.Dequeue();
             if(room.Kind==goal && (destination==null || room==destination) && ((goal!=BuildingKind.ScienceLab && goal!=BuildingKind.Greenhouse) || room.HasPower))
             {
                 while(room!=start)
                 {
-                    var link=links[room];
+                    var link=walkParents[room];
                     result.Add((link.corridor,link.forward));
                     room=link.previous;
                 }
                 result.Reverse();
                 return result;
             }
-            foreach(PressureCorridor corridor in corridors)
+            if(!walkLinks.TryGetValue(room,out var neighbors)) continue;
+            foreach(PressureCorridor corridor in neighbors)
             {
                 if(corridor==null || !PressureNetwork.IsConnected(corridor)) continue;
                 bool forward=corridor.First==room;
@@ -430,9 +484,9 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
                 BuildingInstance other=forward?corridor.Second:corridor.First;
                 Transform entrance=forward?corridor.StartPort:corridor.EndPort;
                 Transform exit=forward?corridor.EndPort:corridor.StartPort;
-                if(!Walkable(room,entrance) || !Walkable(other,exit) || !seen.Add(other)) continue;
-                links.Add(other,(room,corridor,forward));
-                queue.Enqueue(other);
+                if(!Walkable(room,entrance) || !Walkable(other,exit) || walkParents.ContainsKey(other)) continue;
+                walkParents.Add(other,(room,corridor,forward));
+                walkQueue.Enqueue(other);
             }
         }
         return result;
@@ -614,6 +668,7 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
         }
         if(agent.LeavingHangar)
         {
+            planFrame=Time.frameCount;
             if(TryClearHangarApron(agent,index)) agent.LeavingHangar=false;
             else agent.Next=Time.time+.55f;
             return;
@@ -1006,7 +1061,7 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
             float offset=attempt==0?0f:((attempt+1)/2)*4f*(attempt%2==0?-1f:1f)*(index%2==0?1f:-1f);
             Vector3 end=Grounded(Local(hangar,offset,0f,RoverRampExit+5f));
             const int steps=14;
-            var path=new Vector3[steps];
+            var path=apronPoints;
             Vector3 previous=start;
             bool clear=true;
             for(int step=0;step<steps;step++)
@@ -1043,8 +1098,9 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
         Vector3 direction=target-start;
         direction.y=0f;
         if(direction.sqrMagnitude<.3f) return false;
-        var points=new List<Vector3>(20);
-        Vector3[] bestIncomplete=null;
+        var points=stepPoints;
+        var bestIncomplete=bestStepPoints;
+        bestIncomplete.Clear();
         float bestRemaining=float.PositiveInfinity;
         Vector3 facing=PressureCorridor.Horizontal(agent.Model.Root.forward);
         float beforeDistance=direction.magnitude;
@@ -1078,9 +1134,10 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
             }
             if(points.Count<3 || remaining>=bestRemaining) continue;
             bestRemaining=remaining;
-            bestIncomplete=points.ToArray();
+            bestIncomplete.Clear();
+            bestIncomplete.AddRange(points);
         }
-        if(bestIncomplete==null) return false;
+        if(bestIncomplete.Count==0) return false;
         foreach(Vector3 point in bestIncomplete) agent.Route.Enqueue(point);
         return true;
     }

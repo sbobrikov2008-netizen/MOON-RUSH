@@ -19,15 +19,11 @@ public sealed partial class MoonRushConstruction
     Material depositMaterial;
     readonly Dictionary<ColonyIndustry.Resource, Material> pipeMaterials =
         new Dictionary<ColonyIndustry.Resource, Material>();
-    float lastIndustryTick;
     bool conveyorMode, waterMode;
     Material conveyorGlass;
 
-    void UpdateIndustry()
+    void UpdateIndustry(float elapsed)
     {
-        float now = Time.time;
-        float elapsed = lastIndustryTick > 0f ? Mathf.Min(now-lastIndustryTick,1f) : 0f;
-        lastIndustryTick = now;
         int before = industry.Surveys;
         int previousStage=industry.LunariteStage;
         industry.RequireLunariteResearch=true;
@@ -67,6 +63,7 @@ public sealed partial class MoonRushConstruction
             Advise("lunarite-research","Откройте карточку исследовательского центра и нажмите «Исследовать». Центр изучит образцы и сможет открыть месторождение лунита.");
         UpdateColonyGuidance();
         RefreshBuildingActions();
+        RefreshInspectionPower();
     }
 
     void Research()
