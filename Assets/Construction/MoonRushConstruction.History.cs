@@ -308,7 +308,7 @@ public sealed partial class MoonRushConstruction
             {
                 var label=MessageLabel("Message",value,left,offset,size,Color.white,style);
                 float width=Mathf.Max(1f,viewport.width-left-12f-label.margin.x-label.margin.z);
-                return Mathf.Ceil(label.GetPreferredValues(value,width,float.PositiveInfinity).y)+3f;
+                return Mathf.Ceil(MeasureLabel(label,value,width).y)+3f;
             }
             card.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical,cardHeight);
             var delete=Rect("Delete message",card,Vector2.one,Vector2.one,new Vector2(-7f,-4f),new Vector2(30f,26f));

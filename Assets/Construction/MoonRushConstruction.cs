@@ -1448,7 +1448,7 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
         globalDayReadout=Centered(dayBadge,"Сутки 1",17,Light);
         foreach(var notice in noticeRows) notice.Rect.SetAsLastSibling();
         CreateMessageHistory(canvas.transform);
-        CreatePerformanceControls(canvas.transform);
+        CreatePerformanceControls(dayBadge);
         CreateCountrySelection(canvas.transform);
     }
 
@@ -1719,8 +1719,7 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
         bool wasActive=rect.gameObject.activeSelf;
         rect.gameObject.SetActive(false);
         var text = rect.gameObject.AddComponent<TextMeshProUGUI>();
-        text.font = uiFont;
-        text.fontSharedMaterial = uiFont.material;
+        AssignLabelFont(text);
         text.text = content;
         text.fontSize = size;
         text.fontStyle = style;
@@ -1729,6 +1728,19 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
         text.raycastTarget = false;
         rect.gameObject.SetActive(wasActive);
         return text;
+    }
+
+    void AssignLabelFont(TextMeshProUGUI label)
+    {
+        TMP_FontAsset asset=PrepareUiFont(uiFont)?uiFont:fallbackFont;
+        label.font=asset;
+        label.fontSharedMaterial=asset.material;
+    }
+
+    Vector2 MeasureLabel(TextMeshProUGUI label,string value,float width)
+    {
+        if(label.font==null || label.font.characterLookupTable==null) AssignLabelFont(label);
+        return label.GetPreferredValues(value,width,float.PositiveInfinity);
     }
 
     void OnDestroy()

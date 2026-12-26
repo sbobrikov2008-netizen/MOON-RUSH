@@ -151,7 +151,7 @@ public sealed partial class MoonRushConstruction
                 row.Message=message;
                 row.Text.text=$"<b>{sender}</b>\n{body.Trim()}";
                 float textWidth=640f-54f-16f-row.Text.margin.x-row.Text.margin.z;
-                float height=row.Text.GetPreferredValues(row.Text.text,textWidth,float.PositiveInfinity).y;
+                float height=MeasureLabel(row.Text,row.Text.text,textWidth).y;
                 row.Rect.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical,Mathf.Max(60f,Mathf.Ceil(height)+28f));
                 row.Started=time;
                 row.Icon.text=kind==NoticeKind.Positive?"+":"!";

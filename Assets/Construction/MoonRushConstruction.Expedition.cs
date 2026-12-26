@@ -198,7 +198,7 @@ public sealed partial class MoonRushConstruction
             }
             var rect=subjectDetails.rectTransform;
             rect.anchoredPosition=new Vector2(0,person?-301:-160);
-            float height=subjectDetails.GetPreferredValues(subjectDetails.text,378,float.PositiveInfinity).y+12;
+            float height=MeasureLabel(subjectDetails,subjectDetails.text,378).y+12;
             rect.sizeDelta=new Vector2(378,height);
             subjectScroll.content.sizeDelta=new Vector2(0,-rect.anchoredPosition.y+height);
         }

@@ -238,7 +238,7 @@ public sealed partial class MoonRushConstruction
             catalogInfoTitle.text=name;
             catalogInfoDetail.text=details();
             var size=catalogInfoDetail.rectTransform;
-            float height=catalogInfoDetail.GetPreferredValues(catalogInfoDetail.text,588,float.PositiveInfinity).y+12;
+            float height=MeasureLabel(catalogInfoDetail,catalogInfoDetail.text,588).y+12;
             size.sizeDelta=new Vector2(588,height);
             catalogInfoScroll.content.sizeDelta=new Vector2(0,234+height);
             ShowThumbnail(catalogInfoPhoto,photo.texture);

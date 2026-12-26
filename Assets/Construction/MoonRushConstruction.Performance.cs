@@ -36,13 +36,35 @@ public sealed partial class MoonRushConstruction
         ApplyPerformance();
     }
 
-    void CreatePerformanceControls(Transform canvas)
+    void CreatePerformanceControls(RectTransform dayBadge)
     {
-        var anchor=Vector2.zero;
-        var panelButton=Rect("Performance settings",canvas,anchor,anchor,new Vector2(24f,24f),new Vector2(176f,38f));
+        const float gap=8f, size=38f;
+        var panelButton=Rect("Производительность",dayBadge,Vector2.one,TopLeft,
+            new Vector2(gap,0f),new Vector2(size,size));
         HudButton(panelButton,()=>performancePanel.gameObject.SetActive(!performancePanel.gameObject.activeSelf));
-        Centered(panelButton,"Производительность",14,Light);
-        performancePanel=Rect("Performance profiles",canvas,anchor,anchor,new Vector2(24f,68f),new Vector2(258f,146f));
+        var icon=Rect("Спидометр",panelButton,Middle,Middle,Vector2.zero,new Vector2(26f,26f));
+        var center=new Vector2(13f,10f);
+        const int arcSegments=16;
+        Vector2 previous=DialPoint(0f);
+        for(int i=1;i<=arcSegments;i++)
+        {
+            Vector2 point=DialPoint((float)i/arcSegments);
+            TravelLine(icon,previous,point,1.4f,UiMint);
+            previous=point;
+        }
+        foreach(float mark in new[]{.12f,.50f,.88f})
+            TravelLine(icon,Vector2.Lerp(center,DialPoint(mark),.72f),DialPoint(mark),1.25f,UiMint);
+        TravelLine(icon,center,Vector2.Lerp(center,DialPoint(.74f),.77f),1.6f,UiMint);
+        TravelLine(icon,new Vector2(6f,5f),new Vector2(20f,5f),1.3f,UiMint);
+
+        Vector2 DialPoint(float t)
+        {
+            float angle=(200f-220f*t)*Mathf.Deg2Rad;
+            return center+new Vector2(Mathf.Cos(angle),Mathf.Sin(angle))*10f;
+        }
+
+        performancePanel=Rect("Performance profiles",panelButton,new Vector2(0f,0f),TopLeft,
+            new Vector2(0f,-gap),new Vector2(258f,146f));
         Round(Fill(performancePanel,HudSurface));
         for(int i=0;i<PerformanceProfiles.Length;i++)
         {

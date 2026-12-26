@@ -727,7 +727,7 @@ public sealed partial class MoonRushConstruction
         if(!show || notes.text==text) return;
         notes.text=text;
         float width=notes.rectTransform.sizeDelta.x;
-        float height=notes.GetPreferredValues(text,width,float.PositiveInfinity).y;
+        float height=MeasureLabel(notes,text,width).y;
         notes.rectTransform.sizeDelta=new Vector2(width,Mathf.Max(28f,Mathf.Ceil(height)+8f));
     }
 
