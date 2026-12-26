@@ -57,7 +57,9 @@ public sealed partial class MoonRushConstruction
     Nation nation=UnitedStates;
     bool countryChosen, flagUnlocked, expeditionComplete;
     readonly int[] reserveAlertLevels=new int[3];
-    readonly double[] reserveDays=new double[3];
+    readonly double[] reserveDays={double.PositiveInfinity,double.PositiveInfinity,double.PositiveInfinity};
+    readonly double[] firstExhaustionDays=new double[3], forecastSupplyLevels=new double[3];
+    readonly ColonyPersonnel.Member[] firstAtRisk=new ColonyPersonnel.Member[3];
     static readonly string[] resourceNames={"Продовольствие","Вода","Кислород"};
 
     RectTransform lunarReadouts;
@@ -80,7 +82,8 @@ public sealed partial class MoonRushConstruction
             HudButton(tile,()=>OpenShortage(row));
             StatIcon(tile,ReadoutIcons[i],10,10,34);
             StatLabel(tile,entries[i],55,5,157,15,12,Muted);
-            lunarValues[i]=StatLabel(tile,"0",55,18,157,25,21,Light,FontStyles.Bold);
+            lunarValues[i]=StatLabel(tile,"0",55,18,172,25,21,Light,FontStyles.Bold);
+            FitHudText(lunarValues[i],12,21);
             var track=Rect("Обеспеченность",tile,TopLeft,TopLeft,new Vector2(55,-46),new Vector2(172,5));
             Fill(track,StatsTrack).raycastTarget=false;
             coverageLines[i]=MeterFill(track,StatsMint);
@@ -112,7 +115,7 @@ public sealed partial class MoonRushConstruction
 
     void OpenShortage(int row)
     {
-        if(LunarShortfall(row)<=.001) return;
+        if(row==3 && LunarShortfall(row)<=.001) return;
         selectedShortage=row;
         CloseInspection();
         shortagePanel.gameObject.SetActive(true);
@@ -129,6 +132,7 @@ public sealed partial class MoonRushConstruction
         {
             shortageTitle.text="Персонал";
             shortageLifetime.text=$"Не хватает: {deficit:0}";
+            shortageLifetime.color=StatsRed;
             shortageText.text=$"Доступно: {staffingTotal}\nТребуется: {staffingNeed}\nНе хватает: {deficit:0}"+
                 (deficit>0?"\nДоставьте работников с Земли.":"\nПотребность обеспечена.");
             return;
@@ -138,10 +142,14 @@ public sealed partial class MoonRushConstruction
         string advice=deficit<=.001?"Потребность обеспечена.":ResourceAdvice(resource,deficit);
         shortageTitle.text=resourceNames[resource];
         double days=DaysForResource(resource);
-        shortageLifetime.text=SupplyDuration(days);
+        shortageLifetime.text=dailyDemand[resource]<=0d?"Нет потребления":"До первой гибели · "+SurvivalDuration(days);
+        shortageLifetime.color=SurvivalColor(days,dailyDemand[resource]>0d);
+        FitHudText(shortageLifetime,13,23);
         shortageText.text=$"Запас: {TotalReserve(resource):0.##} {unit}\n"+
             $"Производство: {dailyOutput[resource]:0.##} {unit}/сут.\nПотребление: {dailyDemand[resource]:0.##} {unit}/сут.\n"+
-            $"Дефицит: {deficit:0.##} {unit}/сут.\n{advice}";
+            $"Дефицит: {deficit:0.##} {unit}/сут.\n"+
+            $"До первого исчерпания запасов: {(dailyDemand[resource]<=0d?"нет потребления":SupplyDuration(firstExhaustionDays[resource]))}\n"+
+            (firstAtRisk[resource] is ColonyPersonnel.Member first?$"Первый в зоне риска: {first.Name}\n":"")+advice;
     }
 
     string ResourceAdvice(int resource,double deficit)
@@ -171,15 +179,19 @@ public sealed partial class MoonRushConstruction
             double stock=i==3?staffingTotal:TotalReserve(resource);
             double need=i==3?staffingNeed:dailyDemand[resource];
             double supplied=i==3?staffingTotal:dailyOutput[resource];
-            bool shortage=LunarShortfall(i)>.001;
-            bool empty=i!=3 && stock<=.001 && need>0d;
-            string text=i==3?$"{staffingTotal}/{staffingNeed}":
-                $"{stock:0.#} {(resource==1?"л":"кг")}{(empty?" · запас пуст":"")}";
+            bool staff=i==3;
+            double remaining=staff?double.PositiveInfinity:DaysForResource(resource);
+            bool shortage=staff?LunarShortfall(i)>.001:need>0d && remaining<=7d;
+            string text=staff?$"{staffingTotal}/{staffingNeed}":
+                $"{stock:0.#} {(resource==1?"л":"кг")}{(need>0d?" · "+SurvivalDuration(remaining):"")}";
             if(lunarValues[i].text!=text) lunarValues[i].text=text;
-            lunarValues[i].color=empty?StatsRed:Light;
-            SetMeter(coverageLines[i],Coverage(supplied,need));
-            coverageLines[i].color=shortage?StatsRed:StatsMint;
-            coverageWarnings[i].gameObject.SetActive(shortage);
+            Color status=staff?(shortage?StatsRed:StatsMint):SurvivalColor(remaining,need>0d);
+            lunarValues[i].color=staff?Light:status;
+            SetMeter(coverageLines[i],staff?Coverage(supplied,need):
+                need<=0d?0f:double.IsPositiveInfinity(remaining)?1f:Mathf.Clamp01((float)(remaining/7d)));
+            coverageLines[i].color=status;
+            coverageWarnings[i].color=status;
+            coverageWarnings[i].gameObject.SetActive(staff && shortage);
         }
         RefreshShortage();
     }
@@ -540,7 +552,7 @@ public sealed partial class MoonRushConstruction
         for(int i=0;i<3;i++)
         {
             reserveDays[i]=ForecastSupplyDays(i,population);
-            int next=ReserveAlertLevel(reserveDays[i],reserveAlertLevels[i]);
+            int next=ReserveAlertLevel(reserveDays[i]);
             if(next>reserveAlertLevels[i]) escalation=Math.Max(escalation,next);
             if(population>0 && next==0 && reserveAlertLevels[i]>0) replenished.Add(resourceNames[i]);
             reserveAlertLevels[i]=next;
@@ -552,7 +564,7 @@ public sealed partial class MoonRushConstruction
             var alert=new System.Text.StringBuilder();
             for(int i=0;i<reserveAlertLevels.Length;i++)
                 if(reserveAlertLevels[i]>0)
-                    alert.Append($"\n• {resourceNames[i]} — {SupplyDuration(reserveDays[i])}");
+                    alert.Append($"\n• {resourceNames[i]} — до первой гибели {SurvivalDuration(reserveDays[i])}");
             alert.Append("\n\nНеобходимо восстановить производство или организовать доставку ресурсов с Земли.");
             if(escalation==2)
             {
@@ -627,9 +639,8 @@ public sealed partial class MoonRushConstruction
         for(int i=0;i<3;i++)
         {
             double deficit=dailyDemand[i]-dailyOutput[i];
-            if(deficit>.001) Problem(resourceNames[i]+" · "+ResourceAdvice(i,deficit));
-            else if(dailyDemand[i]>0d && TotalReserve(i)<=.001)
-                Problem(resourceNames[i]+" · Текущий запас пуст. Накопите резерв или доставьте припасы.");
+            if(dailyDemand[i]>0d && DaysForResource(i)<3d)
+                Problem($"{resourceNames[i]} · До первой гибели {SurvivalDuration(DaysForResource(i))}. {ResourceAdvice(i,deficit)}");
         }
 
         foreach(var site in placed)
@@ -721,29 +732,61 @@ public sealed partial class MoonRushConstruction
 
     double ForecastSupplyDays(int resource,int population)
     {
-        double deficit=dailyDemand[resource]-dailyOutput[resource];
-        if(population==0 || deficit<=1e-8) return double.PositiveInfinity;
+        double rate=population>0?(dailyDemand[resource]-dailyOutput[resource])/population:0d;
+        firstAtRisk[resource]=null;
+        if(rate<=1e-8)
+        {
+            firstExhaustionDays[resource]=double.PositiveInfinity;
+            forecastSupplyLevels[resource]=0d;
+            return double.PositiveInfinity;
+        }
         forecastBalances.Clear();
         foreach(var member in personnel.Members)
             if(member.Arrival>=0 && !member.Lost) forecastBalances.Add(member.Supplies[resource]);
-        return FirstShortageDays(forecastBalances,reserves[resource],deficit/population);
+        double level=ForecastSharedSupplyLevel(forecastBalances,reserves[resource]);
+        forecastSupplyLevels[resource]=level;
+        firstExhaustionDays[resource]=level/rate;
+        double earliestDeath=double.PositiveInfinity;
+        foreach(var member in personnel.Members)
+        {
+            if(member.Arrival<0 || member.Lost) continue;
+            double remaining=TimeToSupplyDeath(member.Supplies[resource],
+                member.DaysWithoutSupply[resource],level,rate,SurvivalDays(resource));
+            if(remaining>=earliestDeath) continue;
+            earliestDeath=remaining;
+            firstAtRisk[resource]=member;
+        }
+        return earliestDeath;
     }
 
-    // Shared stock can cover any worker, but another worker's personal reserve cannot.
-    internal static double FirstShortageDays(List<double> balances,double stock,double dailyRate)
+    // Shared stock raises the lowest personal balances first, like AllocateSupplies.
+    internal static double ForecastSharedSupplyLevel(List<double> balances,double stock)
     {
-        if(balances.Count==0 || dailyRate<=0d) return double.PositiveInfinity;
+        if(balances.Count==0) return 0d;
         balances.Sort();
         double level=balances[0];
         for(int count=1;count<balances.Count;count++)
         {
             double cost=(balances[count]-level)*count;
-            if(stock<=cost) return (level+stock/count)/dailyRate;
+            if(stock<=cost) return level+stock/count;
             stock-=cost;
             level=balances[count];
         }
-        return (level+stock/balances.Count)/dailyRate;
+        return level+stock/balances.Count;
     }
+
+    internal static double TimeToSupplyDeath(double personal,double elapsedWithoutSupply,
+        double sharedLevel,double dailyRate,double grace)
+    {
+        if(dailyRate<=1e-8) return double.PositiveInfinity;
+        double available=Math.Max(personal,sharedLevel);
+        return available/dailyRate+Math.Max(0d,grace-(available>0d?0d:elapsedWithoutSupply));
+    }
+
+    static string SurvivalDuration(double days) => days<=0d?"0 ч":SupplyDuration(days);
+
+    static Color SurvivalColor(double days,bool hasDemand) =>
+        !hasDemand?Light:ReserveAlertLevel(days)==2?StatsRed:ReserveAlertLevel(days)==1?NoticeYellow:StatsMint;
 
     static string SupplyDuration(double days) => double.IsPositiveInfinity(days)?"Самообеспечение":
         days<=0d?"запас исчерпан":days<1d/24d?"меньше часа":
@@ -760,8 +803,8 @@ public sealed partial class MoonRushConstruction
         double minimum=DaysForResource(first);
         bool hasDemand=dailyDemand[0]>0d || dailyDemand[1]>0d || dailyDemand[2]>0d;
         autonomyValue.text=!hasDemand?"Нет потребления":double.IsPositiveInfinity(minimum)?"∞ · Самообеспечение":SupplyDuration(minimum);
-        autonomyValue.color=minimum<=.001d?StatsRed:StatsMint;
-        autonomyDetail.text=(double.IsPositiveInfinity(minimum)?"":$"Первым закончится: {resourceNames[first].ToLowerInvariant()}. ")+
+        autonomyValue.color=SurvivalColor(minimum,hasDemand);
+        autonomyDetail.text=(double.IsPositiveInfinity(minimum)?"":$"До первой гибели · {resourceNames[first].ToLowerInvariant()}. ")+
             "При текущем производстве и потреблении.";
         double maximum=0d;
         for(int i=0;i<3;i++)
@@ -781,11 +824,11 @@ public sealed partial class MoonRushConstruction
             card.Production.text=$"Производство {dailyOutput[resource]:0.##} {unit}/сут.";
             card.Demand.text=$"Потребление {dailyDemand[resource]:0.##} {unit}/сут.";
             card.Balance.text=$"Суточный баланс {Signed(balance)} {unit}";
-            card.Balance.color=balance<0d?StatsRed:balance>0d?StatsMint:Light;
+            card.Balance.color=Light;
             card.Status.text=dailyDemand[resource]<=0d?"Нет потребления":double.IsPositiveInfinity(days)?
-                "Самообеспечение":(days<=.001d?"Запас исчерпан":$"{days:0.#} сут.")+(limiting?"\nЗакончится первым":"");
-            card.Status.color=limiting?StatsRed:Light;
-            card.Produced.color=limiting?StatsRed:StatsMint;
+                "Самообеспечение":SurvivalDuration(days)+(limiting?"\nДо первой гибели":"");
+            card.Status.color=SurvivalColor(days,dailyDemand[resource]>0d);
+            card.Produced.color=card.Status.color;
             SetMeter(card.Produced,dailyDemand[resource]<=0d?0f:double.IsPositiveInfinity(days)?1f:Coverage(days,maximum));
         }
     }
@@ -1041,11 +1084,7 @@ public sealed partial class MoonRushConstruction
         return true;
     }
 
-    internal static int ReserveAlertLevel(double days,int current)
-    {
-        if(days<1 || current==2 && days<1.25) return 2;
-        return days<7 || current>0 && days<7.5?1:0;
-    }
+    internal static int ReserveAlertLevel(double days) => days<3d?2:days<=7d?1:0;
 
     void Advise(string key,string message,JournalCategory category=JournalCategory.Guidance)
     {

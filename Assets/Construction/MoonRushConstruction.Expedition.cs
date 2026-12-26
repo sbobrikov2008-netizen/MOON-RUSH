@@ -16,10 +16,18 @@ public sealed partial class MoonRushConstruction
     RawImage subjectPhoto;
     TMPro.TextMeshProUGUI subjectNumber,subjectName,subjectState,subjectPulse,subjectDetails;
     UnityEngine.UI.Button subjectLocate;
-    readonly Image[] ecg=new Image[56];
+    const float EcgWidth=353f, EcgSpeed=6.5f, EcgPeriod=3.5f, EcgCycleWidth=EcgSpeed*EcgPeriod;
+    static readonly Vector2[] EcgCycle={
+        new Vector2(0f,0f),new Vector2(.08f,0f),new Vector2(.15f,2.5f),new Vector2(.20f,0f),
+        new Vector2(.24f,-3f),new Vector2(.29f,13f),new Vector2(.36f,-5f),new Vector2(.42f,0f),
+        new Vector2(.51f,3.5f),new Vector2(.62f,0f),new Vector2(1f,0f)
+    };
+    RectTransform ecgStrip;
+    Image ecgFlatline;
     ColonyPersonnel.Member profileMember;
     ExpeditionSelection profileRover;
-    float profileRate,profilePhase,nextProfileUpdate;
+    float profileRate,nextProfileUpdate;
+    double profileEcgStart;
 
     void CreateSubjectProfile(Transform canvas)
     {
@@ -45,11 +53,13 @@ public sealed partial class MoonRushConstruction
             Fill(Rect("Вертикаль",grid,Vector2.zero,Vector2.zero,new Vector2(i*29,0),new Vector2(1,56)),StatsTrack).raycastTarget=false;
         for(int i=1;i<4;i++)
             Fill(Rect("Горизонталь",grid,Vector2.zero,Vector2.zero,new Vector2(0,i*14),new Vector2(353,1)),StatsTrack).raycastTarget=false;
-        for(int i=0;i<ecg.Length;i++)
-        {
-            ecg[i]=Fill(Rect("ЭКГ",grid,Vector2.zero,Middle,Vector2.zero,new Vector2(1,2)),StatsMint);
-            ecg[i].raycastTarget=false;
-        }
+        grid.gameObject.AddComponent<RectMask2D>();
+        ecgStrip=Stretch("Лента ЭКГ",grid,0f,0f,0f,0f);
+        int cycles=Mathf.CeilToInt(EcgWidth/EcgCycleWidth)+1;
+        for(int cycle=0;cycle<cycles;cycle++)
+            for(int point=1;point<EcgCycle.Length;point++)
+                TravelLine(ecgStrip,EcgPoint(cycle,point-1),EcgPoint(cycle,point),1.35f,StatsMint);
+        ecgFlatline=TravelLine(grid,new Vector2(0f,28f),new Vector2(EcgWidth,28f),1.35f,Color.gray);
         subjectDetails=StatLabel(content,"",0,301,378,250,16,Light);
         subjectDetails.alignment=TMPro.TextAlignmentOptions.TopLeft;
         WrapText(subjectDetails);
@@ -99,6 +109,7 @@ public sealed partial class MoonRushConstruction
         subjectScroll.verticalNormalizedPosition=1f;
         nextProfileUpdate=0f;
         profileRate=0f;
+        profileEcgStart=Time.unscaledTimeAsDouble;
         UpdateSubjectProfile();
         if(follow) FollowProfileSubject();
     }
@@ -117,7 +128,7 @@ public sealed partial class MoonRushConstruction
         if(member.Lost || member.Arrival<0) return string.Empty;
         var text=new System.Text.StringBuilder("\n\n<b>Личные запасы и обеспеченность базы</b>");
         for(int resource=0;resource<3;resource++)
-            text.Append($"\n{resourceNames[resource]}: {member.Supplies[resource]:0.##} {(resource==1?"л":"кг")} · {SupplyDuration(DaysForResource(resource))}");
+            text.Append($"\n{resourceNames[resource]}: {member.Supplies[resource]:0.##} {(resource==1?"л":"кг")} · {SurvivalDuration(DaysForResource(resource))}");
         return text.ToString();
     }
 
@@ -171,45 +182,40 @@ public sealed partial class MoonRushConstruction
         }
         if(!person) return;
         string state=operations?.WorkerActivity(profileMember)??"Ожидает";
-        float targetRate=lost?0f:state.Contains("Отдых")?57f:state.Contains("Направ") || state.Contains("Идёт")?89f:
-            WorkerLocation(profileMember)=="На поверхности Луны"?105f:72f;
-        if(!lost && profileRate<=0f) profileRate=targetRate;
-        profileRate=lost?0f:Mathf.MoveTowards(profileRate,targetRate,Time.unscaledDeltaTime*8f);
-        bool critical=!lost && (profileMember.DaysWithoutSupply[1]>1d || profileMember.DaysWithoutSupply[0]>4d);
-        profilePhase=Mathf.Repeat(profilePhase+Time.unscaledDeltaTime*profileRate/60f,1f);
-        Color ink=lost?Color.gray:critical?StatsRed:StatsMint;
-        subjectPulse.color=ink;
-        subjectPulse.text=$"{Mathf.RoundToInt(profileRate)} уд/мин · {(lost?"Погиб":critical?"Критическое состояние":"Стабильно")}";
-        Vector2 previous=new Vector2(0,28);
-        for(int i=0;i<=ecg.Length;i++)
-        {
-            float x=i*353f/ecg.Length;
-            float t=Mathf.Repeat(i*2.35f/ecg.Length-profilePhase,1f);
-            float y=28f+(lost?0f:Wave(t));
-            Vector2 point=new Vector2(x,y);
-            if(i>0)
+        bool critical=false;
+        if(!lost && profileMember.Arrival>=0 && staffingTotal>0)
+            for(int i=0;i<3;i++)
             {
-                var segment=ecg[i-1];
-                Vector2 delta=point-previous;
-                segment.color=ink;
-                segment.rectTransform.anchoredPosition=(point+previous)*.5f;
-                segment.rectTransform.sizeDelta=new Vector2(delta.magnitude+.3f,1.8f);
-                segment.rectTransform.localRotation=Quaternion.Euler(0,0,Mathf.Atan2(delta.y,delta.x)*Mathf.Rad2Deg);
+                double rate=(dailyDemand[i]-dailyOutput[i])/staffingTotal;
+                double survival=TimeToSupplyDeath(profileMember.Supplies[i],profileMember.DaysWithoutSupply[i],
+                    forecastSupplyLevels[i],rate,SurvivalDays(i));
+                critical|=survival<3d;
             }
-            previous=point;
-        }
+
+        bool resting=state.StartsWith("Отдых");
+        bool physical=state.StartsWith("Идёт") || state.StartsWith("Направ") || state.StartsWith("Несёт") ||
+            state.StartsWith("Собирает") || state.StartsWith("Обслуживает") ||
+            WorkerLocation(profileMember)=="На поверхности Луны" && !state.StartsWith("Ожидает");
+        float targetRate=resting?56f:physical?92f:72f;
+        if(critical) targetRate+=12f;
+        if(!lost && profileRate<=0f) profileRate=targetRate;
+        profileRate=lost?0f:Mathf.MoveTowards(profileRate,targetRate,Time.unscaledDeltaTime*3f);
+        subjectPulse.color=lost?Color.gray:critical?StatsRed:StatsMint;
+        string pulse=$"{Mathf.RoundToInt(profileRate)} уд/мин · {(lost?"Погиб":critical?"Критическое состояние":"Стабильно")}";
+        if(subjectPulse.text!=pulse) subjectPulse.text=pulse;
+        ecgStrip.gameObject.SetActive(!lost);
+        ecgFlatline.gameObject.SetActive(lost);
+        if(!lost)
+            ecgStrip.anchoredPosition=new Vector2(-EcgOffset(Time.unscaledTimeAsDouble-profileEcgStart),0f);
     }
 
-    static float Wave(float t)
+    static Vector2 EcgPoint(int cycle,int point)
     {
-        if(t<.25f) return 4f*Mathf.Sin(t*Mathf.PI/.25f);
-        if(t<.35f) return Mathf.Lerp(0,-6,(t-.25f)/.10f);
-        if(t<.43f) return Mathf.Lerp(-6,23,(t-.35f)/.08f);
-        if(t<.53f) return Mathf.Lerp(23,-10,(t-.43f)/.10f);
-        if(t<.62f) return Mathf.Lerp(-10,0,(t-.53f)/.09f);
-        if(t<.89f) return 6f*Mathf.Sin((t-.62f)*Mathf.PI/.27f);
-        return 0f;
+        Vector2 vertex=EcgCycle[point];
+        return new Vector2((cycle+vertex.x)*EcgCycleWidth,28f+vertex.y);
     }
+
+    internal static float EcgOffset(double seconds) => (float)((seconds%EcgPeriod)*EcgSpeed);
 
     void InspectExpedition(ExpeditionSelection selection)
     {
