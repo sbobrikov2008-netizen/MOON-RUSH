@@ -134,6 +134,7 @@ public sealed partial class MoonRushConstruction
             }
             string caption=definition.title;
             string description=CatalogText(definition.description);
+            if(kind==BuildingKind.FuelStorage) description+="\n<color=#65DFCE>До 100% экономии на покупке топлива</color>";
             var button=CreateCatalogCard(catalogPages[page],caption,description,definition.thumbnail,
                 ()=>Select(definition),out var status,out var photo);
             selectionButtons.Add(definition,(button,status));
@@ -283,7 +284,7 @@ public sealed partial class MoonRushConstruction
                 yields.Add(("HudResearch",$"{colonyBalance.lunariteDiscoverySeconds:0.#} с / анализ"));
                 break;
             case BuildingKind.FuelStorage:
-                needs.Add(("HudFuel",$"{ColonyIndustry.FuelCapacity:0.#} ед."));
+                needs.Add(("HudFuel",$"{ColonyIndustry.FuelCapacity:0.#} кг"));
                 break;
             case BuildingKind.CargoHangar:
                 needs.Add(("Rover",$"{LunarColonyOperations.HangarCapacity} мест"));
@@ -347,7 +348,7 @@ public sealed partial class MoonRushConstruction
             BuildingKind.Refinery=>$"До {colonyBalance.refineryPerMinute:0.#} ед. концентрата/мин · требуется лунит",
             BuildingKind.FuelWorks=>$"До {colonyBalance.fuelPerMinute:0.#} ед. топлива/мин · требуются вода и концентрат",
             BuildingKind.ScienceLab=>$"Базовый анализ образца: {colonyBalance.lunariteDiscoverySeconds:0.#} с",
-            BuildingKind.FuelStorage=>$"До {ColonyIndustry.FuelCapacity:0.#} ед. топлива",
+            BuildingKind.FuelStorage=>$"До {ColonyIndustry.FuelCapacity:0.#} кг топлива",
             _=>null
         };
         string conditions=kind switch
@@ -357,14 +358,15 @@ public sealed partial class MoonRushConstruction
             BuildingKind.CargoHangar=>$"Подключается кабелем. Обслуживает до {LunarColonyOperations.HangarCapacity} луноходов.",
             BuildingKind.Refinery=>"Перерабатывает единицу сырого лунита в единицу концентрата. Требуется подача сырья.",
             BuildingKind.FuelWorks=>"На единицу топлива расходует по единице концентрата и воды. Требуется подключение подачи обоих ресурсов.",
-            BuildingKind.FuelStorage=>"Получает готовое топливо по промышленному трубопроводу.",
+            BuildingKind.FuelStorage=>"Получает готовое топливо по промышленному трубопроводу.\n<color=#65DFCE>До 100% экономии на покупке топлива</color>",
             BuildingKind.AirlockCapsule=>"Соединяет поверхность Луны с герметичной сетью базы.",
             BuildingKind.PressureCorridor or BuildingKind.DockingNode=>"Соединяет совместимые герметичные шлюзы.",
             _=>ColonyPowerNetwork.NeedsCommand(kind)?"Требуется действующий командный пункт.":""
         };
         return CatalogText(definition.inspectionDescription??definition.description)+"\n\n"+
             (definition.solarCapacityKw>0?"Выработка электроэнергии: до ":"Потребление электроэнергии: ")+energy+
-            $"\nРаботники: {workers}"+(definition.capacity>0?$"\nВместимость: {definition.capacity}":"")+
+            $"\nРаботники: {workers}"+(definition.capacity>0?$"\nВместимость: {definition.capacity}"+(kind==BuildingKind.FuelStorage?" кг":""):"")+
+            $"\nСтоимость: {(kind==BuildingKind.PressureCorridor?Cash(LunarEconomy.CorridorPerMeter)+"/м":Cash(LunarEconomy.Structure(kind)))}"+
             (production!=null?$"\nПроизводство: {production}":"")+"\n"+conditions+"\n"+CatalogText(definition.characteristics);
     }
 

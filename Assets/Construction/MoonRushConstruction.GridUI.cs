@@ -159,7 +159,7 @@ public sealed partial class MoonRushConstruction
                 row.Rect.gameObject.SetActive(true);
             }
         }
-        float offset=19f;
+        float offset=75f;
         foreach(NoticeRow row in noticeRows)
         {
             if(row.Message==null) continue;

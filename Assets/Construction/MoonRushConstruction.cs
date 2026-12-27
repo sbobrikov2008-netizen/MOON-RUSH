@@ -299,7 +299,9 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
             feedback.text=$"Эффективность добычи: {MiningEfficiency(origin):P0} · "+feedback.text;
         if(click && !valid && !string.IsNullOrEmpty(reason))
             Notify(NoticeKind.Warning,"Невозможно построить сооружение. "+reason);
-        if (valid && click && Available(selection))
+        long price=LunarEconomy.Structure(selection.kind);
+        feedback.text+=" · "+Cash(price);
+        if (valid && click && Available(selection) && CanPay(price))
         {
             GameObject instance = Instantiate(selection.prefab, origin, placementFacing, transform);
             if (instance.TryGetComponent(out LunarLandingPad pad))
@@ -316,6 +318,8 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
             state.RequiredWorkers=CrewRequirement(selection.kind);
             state.StaffEfficiency=state.RequiredWorkers>0?0f:1f;
             placed.Add(state);
+            state.PaidCost=price;
+            RecordMoney(selection.title,LunarEconomy.Category.Construction,-price);
             AddPortCaps(state);
             AddIndustrySockets(state);
             ShowDepositsForMining(state);
@@ -417,11 +421,13 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
             return;
         }
 
-        feedback.text = "Левый клик — построить переход · Esc или ПКМ — отмена";
-        if (!click) return;
+        long price=RouteCost(route,LunarEconomy.CorridorPerMeter);
+        feedback.text = $"Левый клик — построить переход за {Cash(price)} · Esc — отмена";
+        if (!click || !CanPay(price)) return;
 
         ClearRoutePreview();
-        InstallCorridor(selection, corridorFirst.Building, target.Building, corridorFirst.Port, target.Port, route);
+        InstallCorridor(selection, corridorFirst.Building, target.Building, corridorFirst.Port, target.Port, route).PaidCost=price;
+        RecordMoney(selection.title,LunarEconomy.Category.Construction,-price);
         PressureNetwork.Rebuild(corridors, terrain, networkEdges);
         EnsureHangarCables();
         RefreshCableCrossings();
@@ -450,7 +456,7 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
         pendingRoute=null;
     }
 
-    void InstallCorridor(BuildingDefinition definition, BuildingInstance first, BuildingInstance second,
+    BuildingInstance InstallCorridor(BuildingDefinition definition, BuildingInstance first, BuildingInstance second,
         Transform start, Transform end, Vector3[] route)
     {
         GameObject instance = Instantiate(definition.prefab, route[0], Quaternion.identity, transform);
@@ -463,6 +469,7 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
         placed.Add(state);
         SetPortOccupied(start, true);
         SetPortOccupied(end, true);
+        return state;
     }
 
     void InsertDockingNode(BuildingInstance node, DockingInsertion plan)
@@ -470,8 +477,11 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
         PressureCorridor original = plan.Original;
         BuildingInstance old = original.GetComponent<BuildingInstance>();
         IReadOnlyList<Transform> ports = node.GetComponent<LunarBaseModule>().ConnectionPorts;
-        InstallCorridor(old.Definition, original.First, node, original.StartPort, ports[2], plan.Before);
-        InstallCorridor(old.Definition, node, original.Second, ports[0], original.EndPort, plan.After);
+        var before=InstallCorridor(old.Definition, original.First, node, original.StartPort, ports[2], plan.Before);
+        var after=InstallCorridor(old.Definition, node, original.Second, ports[0], original.EndPort, plan.After);
+        long firstLength=RouteCost(plan.Before,1000), secondLength=RouteCost(plan.After,1000);
+        before.PaidCost=firstLength+secondLength>0?old.PaidCost*firstLength/(firstLength+secondLength):0;
+        after.PaidCost=old.PaidCost-before.PaidCost;
         corridors.Remove(original);
         placed.Remove(old);
         original.gameObject.SetActive(false);
@@ -594,20 +604,49 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
         if (!removalPending)
         {
             removalPending = true;
+            long paid=inspectedBuilding!=null?inspectedBuilding.PaidCost:inspectedPipe.PaidCost;
+            string name=inspectedBuilding!=null?inspectedBuilding.Definition.title:inspectedPipe.Visual.name;
+            long refund=RefundForRemoval(inspectedBuilding,inspectedPipe);
+            string quote=$"{name} · оплачено {Cash(paid)} · возврат {Cash(refund)}";
+            if(actionsHint!=null) actionsHint.text=quote;
+            Notify(NoticeKind.Information,quote);
             removeBuildingLabel.text = "Подтвердить удаление";
             return;
         }
         var building = inspectedBuilding;
         var pipe = inspectedPipe;
+        long salvage=RefundForRemoval(building,pipe);
+        string title=building!=null?building.Definition.title:pipe.Visual.name;
         CloseInspection();
         if (pipe != null) DeletePipe(pipe);
         if(building!=null) RemoveStructure(building);
+        RecordMoney("Снос · "+title,LunarEconomy.Category.Salvage,salvage);
         UpdateAfterStructureRemoval();
+    }
+
+    long RefundForRemoval(BuildingInstance building,ColonyIndustry.Pipe pipe)
+    {
+        if(building==null) return LunarEconomy.Refund(pipe?.PaidCost??0);
+        long refund=LunarEconomy.Refund(building.PaidCost);
+        foreach(var corridor in corridors)
+            if(corridor!=null && corridor.gameObject!=building.gameObject &&
+                (corridor.First==building || corridor.Second==building) && corridor.TryGetComponent(out BuildingInstance link))
+                refund+=LunarEconomy.Refund(link.PaidCost);
+        foreach(var link in industry.Pipes)
+            if(link.Source==building || link.Target==building) refund+=LunarEconomy.Refund(link.PaidCost);
+        foreach(var cable in powerCables)
+            if(cable.Value!=null && (cable.Key==building || cable.Value.Command==building))
+                refund+=LunarEconomy.Refund(cable.Value.PaidCost);
+        foreach(var cable in solarPeers)
+            if(cable.Value!=null && (cable.Key.a==building || cable.Key.b==building))
+                refund+=LunarEconomy.Refund(cable.Value.PaidCost);
+        return refund;
     }
 
     void DestroyCollisionArea(Vector3 center)
     {
         CloseInspection();
+        DestroyCommercialLaunches(center);
         foreach(var building in new List<BuildingInstance>(placed))
         {
             if(building==null || !placed.Contains(building)) continue;
@@ -656,6 +695,19 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
                 detached.Add(pair.Key);
             }
         foreach (BuildingInstance key in detached) powerCables.Remove(key);
+        var peerKeys=new List<(BuildingInstance a,BuildingInstance b)>();
+        foreach(var peer in solarPeers)
+            if(peer.Key.a==building || peer.Key.b==building)
+            {
+                if(peer.Value!=null)
+                {
+                    peer.Value.gameObject.SetActive(false);
+                    Destroy(peer.Value.gameObject);
+                }
+                peerKeys.Add(peer.Key);
+            }
+        foreach(var key in peerKeys) solarPeers.Remove(key);
+        RefreshCableQuote();
         irradiance.Remove(building);
         disabledSolar.Remove(building);
         placed.Remove(building);
@@ -1070,8 +1122,7 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
                 (powerCables.TryGetValue(hangar,out SolarPowerCable existing) && existing != null)) continue;
             Vector3[] route=SolarPowerCable.PlanHangarFeed(terrain,hangar,command);
             if(route.Length<2) continue;
-            powerCables[hangar]=SolarPowerCable.Install(hangar,command,route);
-            RefreshCableCrossings();
+            QuoteCable(hangar,command,route);
             yield return null;
         }
     }
@@ -1216,6 +1267,7 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
 
     void Select(BuildingDefinition definition)
     {
+        if(definition.kind!=BuildingKind.PressureCorridor && !CanPay(LunarEconomy.Structure(definition.kind))) return;
         if(!RequireConstructionCrew()) return;
         if (!Available(definition))
         {
@@ -1338,6 +1390,8 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
         plannedInsertion = null;
         pipeMode=false;
         pipeStart=null;
+        quotedPipeTarget=null;
+        quotedPipePath=null;
         SetHazardVisible(false);
         foreach (LineRenderer ring in coverageRings)
         {
@@ -1377,7 +1431,11 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
         {
             bool available=Available(entry.Key);
             entry.Value.button.interactable=true;
-            entry.Value.status.text=available?"Доступно":"Установлено";
+            long cost=LunarEconomy.Structure(entry.Key.kind);
+            bool affordable=flightBudget>=cost;
+            entry.Value.status.text=!available?"Установлено":entry.Key.kind==BuildingKind.PressureCorridor?
+                Cash(LunarEconomy.CorridorPerMeter)+"/м":affordable?Cash(cost):Cash(cost)+" · нет средств";
+            entry.Value.status.color=affordable?Light:StatsRed;
         }
     }
 
@@ -1448,6 +1506,8 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
         globalDayReadout=Centered(dayBadge,"Сутки 1",17,Light);
         foreach(var notice in noticeRows) notice.Rect.SetAsLastSibling();
         CreateMessageHistory(canvas.transform);
+        CreateBudget(canvas.transform);
+        CreateReturnControls(canvas.transform);
         CreatePerformanceControls(dayBadge);
         CreateCountrySelection(canvas.transform);
     }

@@ -18,7 +18,7 @@ internal static class ColonyPowerNetwork
     }
 
     internal static bool NeedsCommand(BuildingKind kind) =>
-        kind is not (BuildingKind.LandingPad or BuildingKind.AirlockCapsule or BuildingKind.UnitedStatesFlag);
+        kind is not (BuildingKind.LandingPad or BuildingKind.AirlockCapsule or BuildingKind.UnitedStatesFlag or BuildingKind.FuelStorage);
 
     internal sealed class Topology
     {
@@ -56,7 +56,7 @@ internal static class ColonyPowerNetwork
         foreach (BuildingInstance building in buildings)
         {
             if (building == null || !building.isActiveAndEnabled) continue;
-            if (building.Kind is BuildingKind.LandingPad or BuildingKind.UnitedStatesFlag)
+            if (building.Kind is BuildingKind.LandingPad or BuildingKind.UnitedStatesFlag or BuildingKind.FuelStorage)
             {
                 building.SetPower(BuildingPowerStatus.Powered);
                 continue;

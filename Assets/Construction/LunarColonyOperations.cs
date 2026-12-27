@@ -91,6 +91,15 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
         return launchPad!=null && (launchPad==fieldLanding || launchPad==removedPadAnchor) &&
             Vector3.ProjectOnPlane(launchPad.transform.position-point,Vector3.up).sqrMagnitude<(FieldFootprint+radius)*(FieldFootprint+radius);
     }
+    internal BuildingInstance ReturnLaunchPad(Transform root)
+    {
+        var parked=parkedExpeditions.Find(entry=>entry.root==root);
+        if(parked.root==null || parked.small || parked.pad==null || !parked.pad.HasPower ||
+            !parked.pad.isActiveAndEnabled || !buildings.Contains(parked.pad) ||
+            parked.manifest?.StartsWith("Starship",StringComparison.Ordinal)!=true) return null;
+        return parked.pad;
+    }
+
     internal bool IsParkedExpedition(Transform root)=>parkedExpeditions.Exists(entry=>entry.root==root);
     internal string ParkedExpeditionManifest(Transform root)=>parkedExpeditions.Find(entry=>entry.root==root).manifest;
     internal bool RemoveParkedExpedition(Transform root)
@@ -1471,7 +1480,8 @@ internal sealed partial class LunarColonyOperations : MonoBehaviour
         if(mission.State!=LunarDelivery.Stage.Holding || collisionRocket!=null ||
            delivery!=earthMission && delivery.State!=LunarDelivery.Stage.Planning) return false;
         // Hold above occupied pads; departure or a new pad will unblock the queue.
-        if(!mission.Small && FindFreeLandingPad()==null && OccupiedLandingPad()!=null) return false;
+        if(!mission.Small && FindFreeLandingPad()==null &&
+            (OccupiedLandingPad()!=null || AwaitingCommercialDeparture())) return false;
         delivery=mission;
         return true;
     }

@@ -27,6 +27,16 @@ internal sealed partial class LunarColonyOperations
     Material[] shippingMaterials;
     readonly Material[][] resourceShippingMaterials=new Material[3][];
 
+    internal Func<BuildingInstance,bool> CommercialPadInUse;
+
+    bool AwaitingCommercialDeparture()
+    {
+        if(CommercialPadInUse==null) return false;
+        foreach(var building in buildings)
+            if(building!=null && building.Kind==BuildingKind.LandingPad && CommercialPadInUse(building)) return true;
+        return false;
+    }
+
     internal bool HasFreeLandingPad => FindFreeLandingPad()!=null;
 
     BuildingInstance OccupiedLandingPad()
@@ -50,7 +60,7 @@ internal sealed partial class LunarColonyOperations
     {
         Vector3 center=pad.transform.position;
         const float gearClearance=13f;
-        if(pad==launchPad && rocket.root.gameObject.activeSelf) return false;
+        if(pad==launchPad && rocket.root.gameObject.activeSelf || CommercialPadInUse?.Invoke(pad)==true) return false;
         foreach(var parked in parkedExpeditions)
             if(parked.root!=null && (parked.pad==pad ||
                 Vector3.ProjectOnPlane(parked.root.position-center,Vector3.up).sqrMagnitude<gearClearance*gearClearance)) return false;

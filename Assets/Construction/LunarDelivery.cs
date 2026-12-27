@@ -118,7 +118,9 @@ internal sealed class LunarDelivery
     internal event Action<BuildingKind> ModuleUsed;
     internal int Delivered => delivered.Count;
     internal int MassLimit=48000, SeatLimit=8, ModuleLimit=int.MaxValue;
-    internal bool Small;
+    internal bool Small, Heavy;
+    internal LunarEconomy.Vehicle Vehicle=>Small?LunarEconomy.Vehicle.Falcon9:Heavy?LunarEconomy.Vehicle.FalconHeavy:LunarEconomy.Vehicle.Starship;
+    internal string VehicleName=>LunarEconomy.Vehicles[(int)Vehicle].label;
     internal bool CanBegin=>Mass>0;
     internal int ConstructionRobots=>stock.ConstructionRobots;
     internal float RoverBatteryKwh=12;
@@ -408,7 +410,7 @@ internal sealed class LunarDelivery
         if(State is not (Stage.Unloading or Stage.Transit)) return null;
         var landed=new LunarDelivery
         {
-            State=State, Number=Number, Small=Small, Elapsed=Elapsed, HasTouchedDown=HasTouchedDown, Journey=Journey,
+            State=State, Number=Number, Small=Small, Heavy=Heavy, Elapsed=Elapsed, HasTouchedDown=HasTouchedDown, Journey=Journey,
             stock=stock, RoverBatteryKwh=RoverBatteryKwh, ColonyDay=ColonyDay,
             SupplySecondsPerDay=SupplySecondsPerDay,Ration=Ration,FlightCasualty=FlightCasualty,
             CargoUnloaded=CargoUnloaded, CargoDelivered=CargoDelivered, SuppliesLanded=SuppliesLanded,
@@ -490,7 +492,7 @@ internal sealed class LunarDelivery
         }
         bool IsNewCasualty(Passenger passenger) =>
             passenger.Person?.Lost!=true && (stillAboard==null || stillAboard(passenger));
-        var lossesText=new StringBuilder($"Рейс {Flight} · Сутки {(int)Math.Floor(ColonyDay)+1}\nРакета: «{(Small?"Falcon 9":"Starship")}»\nПогибших членов экипажа: {CrewManifest.FindAll(IsNewCasualty).Count}");
+        var lossesText=new StringBuilder($"Рейс {Flight} · Сутки {(int)Math.Floor(ColonyDay)+1}\nРакета: «{VehicleName}»\nПогибших членов экипажа: {CrewManifest.FindAll(IsNewCasualty).Count}");
         foreach(var passenger in CrewManifest)
             if(IsNewCasualty(passenger)) lossesText.Append($"\n• {passenger.Name} — {passenger.Role}");
         lossesText.Append($"\nУничтожено контейнеров: {destroyed}\nПотерянные здания: {Format(modules)}\nПотерянные ресурсы: {Format(supplies,netResources)}\nПотерянные луноходы: {lostRovers}");
@@ -544,7 +546,7 @@ internal sealed class LunarDelivery
             }
         }
 
-        var text=new StringBuilder($"Рейс {Flight} · {(Small?"Falcon 9":"Starship")}");
+        var text=new StringBuilder($"Рейс {Flight} · {VehicleName}");
         if(CrewManifest.Exists(Arrived)) text.Append("\n\nПрибывшие сотрудники:");
         foreach(var passenger in CrewManifest)
             if(Arrived(passenger)) text.Append($"\n• {passenger.Name} — {passenger.Role}");
@@ -572,7 +574,7 @@ internal sealed class LunarDelivery
     {
         public int number, stage, seats, modules, mass;
         public float elapsed, journey, ground, recovery;
-        public bool small;
+        public bool small, heavy;
         public int[] counts;
         public double[] remaining;
     }
@@ -582,7 +584,7 @@ internal sealed class LunarDelivery
         var save=new FlightSave
         {
             number=Number,stage=(int)State,seats=SeatLimit,modules=ModuleLimit,mass=MassLimit,
-            elapsed=Elapsed,journey=Journey,ground=GroundClock,recovery=GroundRecoveryClock,small=Small,
+            elapsed=Elapsed,journey=Journey,ground=GroundClock,recovery=GroundRecoveryClock,small=Small,heavy=Heavy,
             counts=new int[catalog.Count],remaining=new double[manifest.Count]
         };
         foreach(var item in Items)
@@ -614,7 +616,7 @@ internal sealed class LunarDelivery
                     Robot=item.Robot,Kind=item.Kind,Kilograms=item.Kilograms,ResourceQuantity=item.ResourceQuantity,Image=item.Image});
         }
         for(int i=0;i<flight.Items.Count && i<(save.counts?.Length??0);i++) flight.Items[i].Count=save.counts[i];
-        flight.Number=save.number; flight.Small=save.small; flight.SeatLimit=save.seats;
+        flight.Number=save.number; flight.Small=save.small; flight.Heavy=save.heavy; flight.SeatLimit=save.seats;
         flight.MassLimit=save.mass; flight.ModuleLimit=save.modules; flight.Journey=save.journey;
         flight.State=(Stage)save.stage; flight.Elapsed=save.elapsed; flight.GroundClock=save.ground;
         flight.GroundRecoveryClock=save.recovery;
@@ -665,7 +667,7 @@ internal sealed class LunarDelivery
 
     internal string Manifest()
     {
-        var text=new StringBuilder( $"{(Small?"Falcon 9":"Starship")} · {(Small?"лёгкий":"тяжёлый")} транспортный аппарат\nРейс: {Flight}\nОтправление: Земля\nНазначение: Луна\nПассажиры: {Passengers}\nМасса: {Mass:N0} кг\n\nГруз");
+        var text=new StringBuilder( $"{VehicleName} · {(Small?"лёгкий":"тяжёлый")} транспортный аппарат\nРейс: {Flight}\nОтправление: Земля\nНазначение: Луна\nПассажиры: {Passengers}\nМасса: {Mass:N0} кг\n\nГруз");
         foreach(var item in Items)
             if(item.Count>0) text.Append($"\n{item.Name} × {item.Count}");
         if(CrewManifest.Count>0)

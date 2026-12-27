@@ -36,6 +36,20 @@ public class MoonRushCamera : MonoBehaviour
         followed=subject();
     }
 
+    internal System.Action FollowDeparture(System.Func<Transform> subject)
+    {
+        Vector2 previousPan=panGoal;
+        float previousZoom=zoomGoal;
+        Follow(subject);
+        return ()=>
+        {
+            if(followedSubject!=subject) return;
+            StopFollowing();
+            panGoal=Clamp(previousPan);
+            zoomGoal=previousZoom;
+        };
+    }
+
     internal void StopFollowing(Transform subject)
     {
         if(followed==subject) StopFollowing();

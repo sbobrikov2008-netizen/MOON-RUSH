@@ -20,6 +20,8 @@ public sealed partial class MoonRushConstruction
     readonly Dictionary<ColonyIndustry.Resource, Material> pipeMaterials =
         new Dictionary<ColonyIndustry.Resource, Material>();
     bool conveyorMode, waterMode;
+    BuildingInstance quotedPipeTarget;
+    Vector3[] quotedPipePath;
     Material conveyorGlass;
 
     void UpdateIndustry(float elapsed)
@@ -33,8 +35,11 @@ public sealed partial class MoonRushConstruction
 
         industry.RefineryRate=colonyBalance.refineryPerMinute;
         industry.FuelRate=colonyBalance.fuelPerMinute;
+        double beforeDay=colonyDay;
         TickColony(elapsed);
         industry.Tick(elapsed,placed,CommandPost()?.EffectiveWork>0f);
+        TickGrants(colonyDay-beforeDay);
+        RefreshReturnQuote();
         bool discovered=industry.Surveys>before && industry.LastDeposit is Vector3 sampledSite && RevealDeposit(sampledSite);
         string advancement=industry.LunariteStage!=previousStage?industry.LunariteStage switch
         {
@@ -154,6 +159,8 @@ public sealed partial class MoonRushConstruction
         conveyorMode=conveyor;
         waterMode=water;
         pipeStart=source;
+        quotedPipeTarget=null;
+        quotedPipePath=null;
         feedback.transform.parent.gameObject.SetActive(true);
         feedback.text=conveyor?"Конвейер · Выберите добывающую станцию или перерабатывающий цех":
             water?"Водопровод · Выберите цех производства топлива":"Трубопровод · Выберите цех производства топлива";
@@ -176,7 +183,7 @@ public sealed partial class MoonRushConstruction
         if (pipeStart == null)
         {
             if (hit == null || (conveyorMode ? hit.Kind!=BuildingKind.MaterialsStation && hit.Kind!=BuildingKind.Refinery :
-                hit.Kind!=(waterMode?BuildingKind.WaterStation:BuildingKind.FuelWorks)))
+                (waterMode?hit.Kind!=BuildingKind.WaterStation:hit.Kind is not (BuildingKind.FuelWorks or BuildingKind.FuelStorage))))
             {
                 feedback.text=conveyorMode?"Выберите добывающую станцию или перерабатывающий цех":"Выберите источник трубы";
                 return;
@@ -197,17 +204,30 @@ public sealed partial class MoonRushConstruction
             feedback.text="Промышленный разъём уже занят";
             return;
         }
-        Vector3[] route=IndustrialPipeRoute.Plan(terrain,pipeStart,hit,cargo,placed);
+        Vector3[] route=hit==quotedPipeTarget?quotedPipePath:IndustrialPipeRoute.Plan(terrain,pipeStart,hit,cargo,placed);
         if (route == null)
         {
             feedback.text="Маршрут не проходит между сооружениями";
             return;
         }
+        long price=RouteCost(route,conveyorMode?LunarEconomy.ConveyorPerMeter:LunarEconomy.PipePerMeter);
+        if(hit!=quotedPipeTarget)
+        {
+            quotedPipeTarget=hit;
+            quotedPipePath=route;
+            feedback.text=$"{Cash(price)} · повторите нажатие по получателю для строительства";
+            return;
+        }
+        if(!CanPay(price)) return;
         string title=conveyorMode ? "Герметичный конвейер" : "Промышленная труба";
         var root=new GameObject($"{title} · {pipeStart.Definition.title} → {hit.Definition.title}");
         root.transform.SetParent(transform,false);
         ConfigureLinkVisual(root,cargo);
         industry.Add(pipeStart,hit,cargo,root,route);
+        industry.Pipes[industry.Pipes.Count-1].PaidCost=price;
+        RecordMoney(title,LunarEconomy.Category.Construction,-price);
+        quotedPipeTarget=null;
+        quotedPipePath=null;
         RefreshCableCrossings();
         Cancel();
     }
@@ -244,11 +264,15 @@ public sealed partial class MoonRushConstruction
         if (ColonyIndustry.HasOutput(kind))
         {
             var type = kind == BuildingKind.WaterStation ? ColonyIndustry.Resource.Water : kind == BuildingKind.Refinery ?
-                ColonyIndustry.Resource.Refined : kind==BuildingKind.FuelWorks?ColonyIndustry.Resource.Fuel:ColonyIndustry.Resource.Ore;
+                ColonyIndustry.Resource.Refined : kind is BuildingKind.FuelWorks or BuildingKind.FuelStorage?ColonyIndustry.Resource.Fuel:ColonyIndustry.Resource.Ore;
             Socket(true,type,1f);
         }
         if (kind == BuildingKind.Refinery) Socket(false,ColonyIndustry.Resource.Ore,-1f);
-        if(kind==BuildingKind.FuelStorage) Socket(false,ColonyIndustry.Resource.Fuel,-1f);
+        if(kind==BuildingKind.FuelStorage)
+        {
+            Socket(false,ColonyIndustry.Resource.Fuel,-1f);
+        }
+        if(kind==BuildingKind.LandingPad) Socket(false,ColonyIndustry.Resource.Fuel,-1f);
         if (kind == BuildingKind.FuelWorks)
         {
             Socket(false,ColonyIndustry.Resource.Refined,-1f);
@@ -327,8 +351,7 @@ public sealed partial class MoonRushConstruction
                     station.Definition.footprintRadius,command,placed,powerCables.Values,station,searchLimit: 500);
                 if (direct != null)
                 {
-                    powerCables.Add(station,SolarPowerCable.Install(station,command,direct));
-                    RefreshCableCrossings();
+                    QuoteCable(station,command,direct);
                 }
                 yield return null;
             }
@@ -352,8 +375,7 @@ public sealed partial class MoonRushConstruction
                 }
                 if (route != null)
                 {
-                    solarPeers.Add((station,neighbor),SolarPowerCable.Install(emitter,receiver,route));
-                    RefreshCableCrossings();
+                    QuoteCable(emitter,receiver,route,station,neighbor);
                 }
                 yield return null;
             }

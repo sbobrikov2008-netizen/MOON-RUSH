@@ -154,7 +154,7 @@ public sealed partial class MoonRushConstruction
         if(moonSurface!=null) moonSurface.SetFloat("_Spin",Mathf.Repeat(time*LunarOrbitSpeed/(2f*Mathf.PI),1f));
         bool active=ShowsTransfer(delivery.State) && rendezvousFlight==delivery.Number;
         tracker.gameObject.SetActive(active);
-        routeLayer.gameObject.SetActive(active || orbitalFlights.Count>0);
+        routeLayer.gameObject.SetActive(active || orbitalFlights.Count>0 || commercialFlights.Count>0);
         launchRoute.Root.gameObject.SetActive(active);
         if(active)
         {
@@ -199,6 +199,7 @@ public sealed partial class MoonRushConstruction
         if(active) DrawTransfer(launchRoute,arrivalMoon,delivery.Progress,lineWidth);
         foreach(var flight in orbitalFlights)
             DrawTransfer(flight.Route,flight.Rendezvous,flight.Mission.Progress,lineWidth);
+        DrawCommercialFlights(lineWidth);
         orbitalWorld.anchoredPosition=orbitPan;
     }
     sealed class TransferRoute
@@ -208,13 +209,14 @@ public sealed partial class MoonRushConstruction
         internal Image FlownTip, RemainingTip;
         internal Vector2 Destination;
         internal float Width;
+        internal bool Reverse;
         internal int Completed=-1;
     }
 
     TransferRoute CreateTransferRoute(string name) =>
         new TransferRoute{Root=Stretch(name,routeLayer,0,0,0,0)};
 
-    void DrawTransfer(TransferRoute route,Vector2 destination,float progress,float width)
+    void DrawTransfer(TransferRoute route,Vector2 destination,float progress,float width,bool reverse=false)
     {
         int completed=Mathf.Min(TransferSegments,Mathf.FloorToInt(progress*TransferSegments));
         if(route.Completed<0)
@@ -225,7 +227,7 @@ public sealed partial class MoonRushConstruction
             route.RemainingTip=TravelLine(route.Root,Vector2.zero,Vector2.zero,width,TransferMint);
         }
 
-        bool rebuild=route.Completed<0 || route.Destination!=destination;
+        bool rebuild=route.Completed<0 || route.Destination!=destination || route.Reverse!=reverse;
         bool resize=Mathf.Abs(route.Width-width)>.10f;
         if(!resize) width=route.Width;
         if(rebuild || resize || completed!=route.Completed)
@@ -238,10 +240,11 @@ public sealed partial class MoonRushConstruction
                 bool flown=i<completed;
                 image.enabled=flown || i>completed && IsTransferDash(i);
                 if(rebuild || resize)
-                    PositionTransferLine(image,TransferPoint(i/(float)TransferSegments,destination),
-                        TransferPoint((i+1f)/TransferSegments,destination),width);
+                    PositionTransferLine(image,Point(i/(float)TransferSegments),
+                        Point((i+1f)/TransferSegments),width);
             }
             route.Destination=destination;
+            route.Reverse=reverse;
             route.Width=width;
             route.Completed=completed;
         }
@@ -249,11 +252,12 @@ public sealed partial class MoonRushConstruction
         route.FlownTip.enabled=completed<TransferSegments && progress*TransferSegments>completed;
         route.RemainingTip.enabled=completed<TransferSegments && IsTransferDash(completed);
         if(completed>=TransferSegments) return;
-        Vector2 marker=TransferPoint(progress,destination);
+        Vector2 marker=Point(progress);
         if(route.FlownTip.enabled)
-            PositionTransferLine(route.FlownTip,TransferPoint(completed/(float)TransferSegments,destination),marker,width);
+            PositionTransferLine(route.FlownTip,Point(completed/(float)TransferSegments),marker,width);
         if(route.RemainingTip.enabled)
-            PositionTransferLine(route.RemainingTip,marker,TransferPoint((completed+1f)/TransferSegments,destination),width);
+            PositionTransferLine(route.RemainingTip,marker,Point((completed+1f)/TransferSegments),width);
+        Vector2 Point(float t)=>TransferPoint(reverse?1f-t:t,destination);
     }
 
     static bool IsTransferDash(int segment) => segment%6<3;

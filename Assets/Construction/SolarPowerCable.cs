@@ -16,6 +16,8 @@ public sealed class SolarPowerCable : MonoBehaviour
 
     internal void ToggleBreaker() => breakerOn = !breakerOn;
     IReadOnlyList<Vector3> points;
+    internal IReadOnlyList<Vector3> Path=>points;
+    internal long PaidCost;
     IReadOnlyList<Vector3> renderedPoints;
     Vector3 Terminal => points[points.Count - 1];
 

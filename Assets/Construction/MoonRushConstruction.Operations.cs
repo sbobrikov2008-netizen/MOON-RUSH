@@ -146,6 +146,7 @@ public sealed partial class MoonRushConstruction
             operations.Initialize(terrain, placed, corridors, OperationsMaterial, industry.CollectSample, delivery, industry.CollectSample);
             operations.CrashRecorded=ReportLunarImpact;
             operations.PadCollisionImpact=DestroyCollisionArea;
+            operations.CommercialPadInUse=CommercialPadInUse;
             operations.StaffingEnabled=true;
             operations.CurrentColonyDay=()=>colonyDay;
             operations.CrewLanded=()=>TickColony(0);

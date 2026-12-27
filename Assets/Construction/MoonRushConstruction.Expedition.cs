@@ -318,6 +318,9 @@ public sealed partial class MoonRushConstruction
         SetCatalogOpen(false);
         expeditionSelection=selection;
         inspectionTitle.text=selection.Kind==ExpeditionObject.Wreck?"Обломки ракеты":selection.Kind==ExpeditionObject.Rocket && selection.Index==1?"Falcon 9":ExpeditionDossier.Title(selection);
+        if(selection.Kind==ExpeditionObject.Rocket &&
+            operations.ParkedExpeditionManifest(selection.Root)?.StartsWith("Falcon Heavy",System.StringComparison.Ordinal)==true)
+            inspectionTitle.text="Falcon Heavy";
         inspectionDescription.text=selection.Kind==ExpeditionObject.Wreck?operations.WreckDescription(selection.Root):selection.Kind==ExpeditionObject.Rocket?(operations.ParkedExpeditionManifest(selection.Root)??operations.ActiveRocketManifest()):
             ExpeditionDossier.Description(selection);
         inspectionPower.text="";
@@ -360,7 +363,9 @@ public sealed partial class MoonRushConstruction
         if(expeditionSelection.Kind!=ExpeditionObject.Rocket) return;
         actionsPanel.gameObject.SetActive(rocket);
         if(!rocket) return;
-        primaryAction.gameObject.SetActive(false);
+        bool canReturn=operations.ReturnLaunchPad(expeditionSelection.Root)!=null;
+        primaryAction.gameObject.SetActive(canReturn);
+        if(canReturn) primaryActionText.text="Рейс на Землю";
         mapAction.gameObject.SetActive(false);
         deleteAction.gameObject.SetActive(true);
         actionsHint.text="";

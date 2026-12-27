@@ -1191,7 +1191,11 @@ public sealed class LunarBaseModule : MonoBehaviour
         if(fuelGauges==null) return;
         float height=Mathf.Clamp01((float)(quantity/(kind==BuildingKind.FuelStorage?ColonyIndustry.FuelCapacity:ColonyIndustry.FactoryFuelCapacity)));
         foreach(Transform gauge in fuelGauges)
-            if(gauge!=null) gauge.localScale=new Vector3(1f,Mathf.Max(.002f,height),1f);
+            if(gauge!=null)
+            {
+                if(gauge.gameObject.activeSelf!=(height>0f)) gauge.gameObject.SetActive(height>0f);
+                if(height>0f) gauge.localScale=new Vector3(1f,height,1f);
+            }
     }
 
     void BuildFuelStorage()
@@ -1235,6 +1239,14 @@ public sealed class LunarBaseModule : MonoBehaviour
         Pipe(new Vector3(-18.03f,.86f,6.9f),new Vector3(-15.7f,.86f,6.9f),.47f);
         Pipe(new Vector3(-15.7f,1.13f,6.9f),new Vector3(-15.7f,1.13f,14.44f),.39f);
         Pipe(new Vector3(-15.7f,1.27f,14.44f),new Vector3(-8.3f,1.27f,14.44f),.39f);
+        // A separate outlet manifold links the banks to the landing-pad feed.
+        var outlet=new Vector3(18.03f,.86f,-6.9f);
+        Pipe(outlet,new Vector3(15.7f,.86f,-6.9f),.44f);
+        Pipe(new Vector3(15.7f,1.27f,-6.9f),new Vector3(15.7f,1.27f,14.44f),.34f);
+        Pipe(new Vector3(15.7f,1.27f,14.44f),new Vector3(8.3f,1.27f,14.44f),.34f);
+        Box(Frame,new Vector3(15.68f,.65f,-6.9f),new Vector3(2.42f,.34f,1.55f));
+        Pump(new Vector3(15.68f,1.08f,-6.9f));
+        Box(Trim,new Vector3(17.67f,.86f,-6.9f),new Vector3(.28f,.86f,.86f));
         Equipment(new Vector3(0f,.64f,3.8f),3.76f,4.4f);
         Box(Frame,new Vector3(0f,.54f,-12.46f),new Vector3(3.52f,.14f,5.1f));
         for(int side=-1;side<=1;side+=2)

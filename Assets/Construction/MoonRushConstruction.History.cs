@@ -20,8 +20,8 @@ public sealed partial class MoonRushConstruction
     readonly List<JournalMessage> messageArchive=new List<JournalMessage>();
     int unreadMessages;
     bool importantMessages;
-    readonly Image[] journalTabs=new Image[2];
-    readonly TextMeshProUGUI[] journalTabLabels=new TextMeshProUGUI[2];
+    readonly Image[] journalTabs=new Image[3];
+    readonly TextMeshProUGUI[] journalTabLabels=new TextMeshProUGUI[3];
     bool confirmClearMessages;
     RectTransform messageHistory;
     ScrollRect messageScroll;
@@ -74,15 +74,15 @@ public sealed partial class MoonRushConstruction
         var close=Rect("Close messages",messageHistory,Vector2.one,Vector2.one,new Vector2(-11f,-10f),new Vector2(36f,32f));
         HudButton(close,()=>ShowMessageHistory(false));
         Centered(close,"×",22,Light);
-        float tabWidth=(HistoryWidth-36f)/2f;
+        float tabWidth=(HistoryWidth-44f)/3f;
         for(int i=0;i<journalTabs.Length;i++)
         {
             int tab=i;
             var rect=Rect("Journal tab",messageHistory,TopLeft,TopLeft,
                 new Vector2(14f+i*(tabWidth+8f),-51f),new Vector2(tabWidth,34f));
-            HudButton(rect,()=>SelectJournalTab(tab==1));
+            HudButton(rect,()=>{if(tab==2) ShowFinance(); else SelectJournalTab(tab==1);});
             journalTabs[i]=rect.GetComponent<Image>();
-            journalTabLabels[i]=Centered(rect,i==0?"Все сообщения":"Важные",15,Light);
+            journalTabLabels[i]=Centered(rect,i==0?"Все сообщения":i==1?"Важные":"Финансы",15,Light);
         }
         var viewport=Stretch("Message history viewport",messageHistory,14f,58f,25f,95f);
         Fill(viewport,Color.clear);
@@ -110,6 +110,7 @@ public sealed partial class MoonRushConstruction
         var clear=Rect("Clear messages",messageHistory,new Vector2(1f,0f),new Vector2(1f,0f),new Vector2(-14f,12f),new Vector2(213f,35f));
         HudButton(clear,ClearMessageHistory);
         clearMessagesLabel=Centered(clear,"Очистить историю",14,Light);
+        CreateFinance();
         PositionMessageHistory();
         messageHistory.gameObject.SetActive(false);
     }
@@ -149,7 +150,8 @@ public sealed partial class MoonRushConstruction
     {
         var (sender,body)=NoticeContent(message);
         var entry=new JournalMessage{kind=kind,sender=sender,message=body,title=title,utcTicks=System.DateTime.UtcNow.Ticks,arrivalUtcTicks=arrivalUtcTicks,category=category};
-        bool visible=messageHistory!=null && messageHistory.gameObject.activeSelf && VisibleInJournal(entry);
+        bool visible=messageHistory!=null && messageHistory.gameObject.activeSelf &&
+            (financePage==null || !financePage.gameObject.activeSelf) && VisibleInJournal(entry);
         entry.unread=!visible;
         messageArchive.Add(entry);
         if(visible) RenderMessageHistory();
@@ -172,9 +174,10 @@ public sealed partial class MoonRushConstruction
     void SelectJournalTab(bool important)
     {
         importantMessages=important;
+        if(financePage!=null) financePage.gameObject.SetActive(false);
         for(int i=0;i<journalTabs.Length;i++)
         {
-            bool active=(i==1)==important;
+            bool active=i==(important?1:0);
             journalTabs[i].color=active?UiMint:HudTile;
             journalTabLabels[i].color=active?Panel:Light;
         }

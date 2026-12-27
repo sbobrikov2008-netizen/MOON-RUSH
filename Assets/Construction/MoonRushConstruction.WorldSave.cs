@@ -14,6 +14,8 @@ public sealed partial class MoonRushConstruction
     [Serializable] sealed class SavedWorld
     {
         public double day, expeditionStart;
+        public LunarEconomy.Save economy;
+        public SavedCable[] cables;
         public long savedUtcTicks;
         public long budget;
         public float battery;
@@ -48,6 +50,7 @@ public sealed partial class MoonRushConstruction
     [Serializable] sealed class SavedBuilding
     {
         public BuildingKind kind;
+        public long paid;
         public Vector3 position;
         public Quaternion rotation;
         public float battery;
@@ -57,6 +60,7 @@ public sealed partial class MoonRushConstruction
     {
         public int first, second, start, end;
         public Vector3[] route;
+        public long paid;
     }
 
     [Serializable] sealed class SavedPipe
@@ -64,6 +68,15 @@ public sealed partial class MoonRushConstruction
         public int first, second;
         public ColonyIndustry.Resource cargo;
         public Vector3[] route;
+        public long paid;
+    }
+
+    [Serializable] sealed class SavedCable
+    {
+        public int source,target,first,second;
+        public bool peer;
+        public Vector3[] route;
+        public long paid;
     }
 
     [Serializable] sealed class SavedFlight
@@ -146,9 +159,10 @@ public sealed partial class MoonRushConstruction
         var buildings=new List<BuildingInstance>();
         foreach(var site in placed)
             if(site!=null && site.Kind!=BuildingKind.PressureCorridor) buildings.Add(site);
+        SaveEconomy();
         var save=new SavedWorld
         {
-            day=colonyDay,savedUtcTicks=DateTime.UtcNow.Ticks,expeditionStart=expeditionStarted,budget=flightBudget,flag=flagUnlocked,
+            economy=economy,day=colonyDay,savedUtcTicks=DateTime.UtcNow.Ticks,expeditionStart=expeditionStarted,budget=flightBudget,flag=flagUnlocked,
             expeditionComplete=expeditionComplete,journalCategorized=true,unread=unreadMessages,battery=delivery.BootstrapBattery,
             reserves=(double[])reserves.Clone(),reserveAlerts=(int[])reserveAlertLevels.Clone(),rocketSelected=rocketSelected,
             guidance=new List<string>(sentGuidance).ToArray(),
@@ -158,7 +172,7 @@ public sealed partial class MoonRushConstruction
                 {mission=flight.Mission.CaptureFlight(delivery.Items),rendezvous=flight.Rendezvous}).ToArray(),
             industry=industry.Capture(buildings),
             buildings=buildings.ConvertAll(site=>new SavedBuilding
-                {kind=site.Kind,position=site.transform.position,rotation=site.transform.rotation,battery=site.AssemblyEnergySpent}).ToArray(),
+                {kind=site.Kind,position=site.transform.position,rotation=site.transform.rotation,battery=site.AssemblyEnergySpent,paid=site.PaidCost}).ToArray(),
             workers=Array.ConvertAll(personnel.Members,member=>
             {
                 var worker=new SavedWorker
@@ -190,7 +204,7 @@ public sealed partial class MoonRushConstruction
             if(first<0 || second<0) continue;
             int start=PortIndex(corridor.First,corridor.StartPort),end=PortIndex(corridor.Second,corridor.EndPort);
             if(start<0 || end<0) continue;
-            connections.Add(new SavedCorridor{first=first,second=second,start=start,end=end,route=new List<Vector3>(corridor.Route).ToArray()});
+            connections.Add(new SavedCorridor{first=first,second=second,start=start,end=end,paid=corridor.GetComponent<BuildingInstance>().PaidCost,route=new List<Vector3>(corridor.Route).ToArray()});
         }
         save.corridors=connections.ToArray();
         var pipes=new List<SavedPipe>();
@@ -198,12 +212,28 @@ public sealed partial class MoonRushConstruction
         {
             int first=buildings.IndexOf(pipe.Source),second=buildings.IndexOf(pipe.Target);
             if(first>=0 && second>=0 && pipe.Path!=null)
-                pipes.Add(new SavedPipe{first=first,second=second,cargo=pipe.Cargo,route=pipe.Path});
+                pipes.Add(new SavedPipe{first=first,second=second,cargo=pipe.Cargo,route=pipe.Path,paid=pipe.PaidCost});
         }
         save.pipes=pipes.ToArray();
+        var cables=new List<SavedCable>();
+        foreach(var entry in powerCables) CaptureCable(entry.Key,entry.Value,entry.Key,entry.Value!=null?entry.Value.Command:null,false);
+        foreach(var entry in solarPeers)
+            if(entry.Value!=null)
+                CaptureCable(entry.Value.Command==entry.Key.a?entry.Key.b:entry.Key.a,entry.Value,entry.Key.a,entry.Key.b,true);
+        save.cables=cables.ToArray();
         PlayerPrefs.SetString(WorldKey(worldId),JsonUtility.ToJson(save));
         PlayerPrefs.SetString(LatestWorldKey,worldId);
         PlayerPrefs.Save();
+
+        void CaptureCable(BuildingInstance source,SolarPowerCable cable,BuildingInstance first,BuildingInstance second,bool peer)
+        {
+            if(cable==null || cable.Path==null) return;
+            int a=buildings.IndexOf(source), b=buildings.IndexOf(cable.Command);
+            int keyA=buildings.IndexOf(first), keyB=buildings.IndexOf(second);
+            if(a<0 || b<0 || keyA<0 || keyB<0) return;
+            cables.Add(new SavedCable{source=a,target=b,first=keyA,second=keyB,peer=peer,
+                route=new List<Vector3>(cable.Path).ToArray(),paid=cable.PaidCost});
+        }
     }
 
     static int PortIndex(BuildingInstance building,Transform port)
@@ -278,7 +308,7 @@ public sealed partial class MoonRushConstruction
         expeditionStarted=save.expeditionStart;
         expeditionComplete=save.expeditionComplete;
         flagUnlocked=save.flag;
-        flightBudget=save.budget;
+        RestoreEconomy(save.economy,save.budget);
         if(save.guidance!=null) sentGuidance.UnionWith(save.guidance);
         CopySavedValues(save.reserves,reserves);
         if(save.reserveAlerts!=null) Array.Copy(save.reserveAlerts,reserveAlertLevels,Math.Min(save.reserveAlerts.Length,reserveAlertLevels.Length));
@@ -337,6 +367,7 @@ public sealed partial class MoonRushConstruction
             var site=root.AddComponent<BuildingInstance>();
             site.Initialize(def,BuildingStatus.Built);
             site.AssemblyEnergySpent=building.battery;
+            site.PaidCost=building.paid;
             placed.Add(site);
             restored.Add(site);
             AddPortCaps(site);
@@ -355,7 +386,8 @@ public sealed partial class MoonRushConstruction
                 !catalogBuildings.TryGetValue(BuildingKind.PressureCorridor,out var corridorDefinition)) continue;
             var start=firstPorts[corridor.start];
             var end=secondPorts[corridor.end];
-            if(start!=null && end!=null) InstallCorridor(corridorDefinition,first,second,start,end,corridor.route);
+            if(start!=null && end!=null)
+                InstallCorridor(corridorDefinition,first,second,start,end,corridor.route).PaidCost=corridor.paid;
         }
         foreach(var pipe in save.pipes??Array.Empty<SavedPipe>())
         {
@@ -367,6 +399,20 @@ public sealed partial class MoonRushConstruction
             root.transform.SetParent(transform,false);
             ConfigureLinkVisual(root,pipe.cargo);
             industry.Add(first,second,pipe.cargo,root,pipe.route);
+            industry.Pipes[industry.Pipes.Count-1].PaidCost=pipe.paid;
+        }
+        foreach(var cable in save.cables??Array.Empty<SavedCable>())
+        {
+            if(cable==null || cable.route==null || cable.route.Length<2) continue;
+            var source=SavedBuildingAt(restored,cable.source);
+            var target=SavedBuildingAt(restored,cable.target);
+            var first=SavedBuildingAt(restored,cable.first);
+            var second=SavedBuildingAt(restored,cable.second);
+            if(source==null || target==null || first==null || second==null) continue;
+            var restoredCable=SolarPowerCable.Install(source,target,cable.route);
+            restoredCable.PaidCost=cable.paid;
+            if(cable.peer) solarPeers[(first,second)]=restoredCable;
+            else powerCables[source]=restoredCable;
         }
         industry.Restore(save.industry,restored);
         if(save.industry?.surveyed!=null)

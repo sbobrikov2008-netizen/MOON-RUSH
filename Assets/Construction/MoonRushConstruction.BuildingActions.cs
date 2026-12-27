@@ -27,7 +27,12 @@ public sealed partial class MoonRushConstruction
         layout.childForceExpandWidth=false;
         layout.childForceExpandHeight=false;
         primaryAction=Action("Действие",0,RunBuildingAction,out primaryActionText);
-        mapAction=Action("Показать месторождения",1,ToggleDeposits,out mapActionText);
+        mapAction=Action("Показать месторождения",1,()=>
+        {
+            if(inspectedBuilding!=null && inspectedBuilding.Kind is BuildingKind.CargoHangar or BuildingKind.SolarStation)
+                RequestCableRemoval(inspectedBuilding);
+            else ToggleDeposits();
+        },out mapActionText);
         deleteAction=Action("Удалить",2,()=>
         {
             RemoveInspectedBuilding();
@@ -90,7 +95,11 @@ public sealed partial class MoonRushConstruction
     void RunBuildingAction()
     {
         var site=inspectedBuilding;
-        if(site==null) return;
+        if(site==null)
+        {
+            if(expeditionSelection.Kind==ExpeditionObject.Rocket) OpenReturnControls();
+            return;
+        }
         if(BuildingMissingCommand(site) && site.Kind!=BuildingKind.WaterStation)
         {
             ShowMissingCommandAction();
@@ -156,11 +165,12 @@ public sealed partial class MoonRushConstruction
         bool missingCommand=BuildingMissingCommand(site);
         primaryAction.interactable=true;
         primaryActionText.color=primaryAction.interactable?Light:Muted;
-        mapAction.gameObject.SetActive(lab);
-        mapAction.interactable=lab && deposits.Count>0;
+        bool cableAction=site.Kind is BuildingKind.CargoHangar or BuildingKind.SolarStation;
+        mapAction.gameObject.SetActive(lab || cableAction);
+        mapAction.interactable=cableAction || lab && deposits.Count>0;
         bool mapVisible=depositMap!=null && depositMap.activeSelf;
         mapAction.targetGraphic.color=mapVisible?(Color)new Color32(32,96,105,255):HudTile;
-        mapActionText.text=mapVisible?"Скрыть месторождения":"Показать месторождения";
+        mapActionText.text=cableAction?"Снять кабель":mapVisible?"Скрыть месторождения":"Показать месторождения";
         deleteActionText.text=removalPending?"Подтвердить удаление":"Удалить";
         if(actionFeedback==MissingCommandWarning && CommandPost()!=null) actionFeedback=null;
         actionsHint.text=missingCommand?MissingCommandWarning :
