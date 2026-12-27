@@ -215,6 +215,7 @@ internal sealed class ColonyIndustry
                     bool hasFeed=building.Kind==BuildingKind.Refinery ? process.Ore>.0001 :
                         process.Refined>.0001 && process.Water>.0001 && process.Fuel<FactoryFuelCapacity && tankSpace>0d;
                     process.Block=hasFeed?(connected?null:"Нет подключения для подачи сырья"):building.Kind==BuildingKind.Refinery?"Недостаточно добытого лунита":
+                        tankSpace<=0d?"Нет свободной подключённой цистерны":
                         process.Fuel>=FactoryFuelCapacity?"Хранилище цеха заполнено":"Недостаточно очищенного лунита или воды";
                     if(building.TryGetComponent(out LunarBaseModule hall))
                     {
@@ -387,10 +388,12 @@ internal sealed class ColonyIndustry
                             "Трубопровод подключён · перекачка остановлена";
                         break;
                     }
-                bool outlet=pipes.Exists(link=>link.Source==item && link.Target!=null && link.Target.Kind==BuildingKind.LandingPad);
+                var outlet=pipes.Find(link=>link.Source==item && link.Cargo==Resource.Fuel &&
+                    link.Target!=null && link.Target.Kind==BuildingKind.LandingPad && link.Visual!=null);
+                int launches=outlet==null?0:(int)(ExportStock(Resource.Fuel,outlet.Target)/LunarEconomy.ReturnFuelKg);
                 return $"Топливо: {stock.Fuel:F1} / {FuelCapacity:F0} кг ({stock.Fuel/FuelCapacity:P0})\n{inlet}"+
-                    $"\nПосадочная площадка: {(outlet?"подключена":"не подключена")}"+
-                    $"\nПоступление: {stock.Rate*60d:0.##} кг/мин · полных заправок: {(int)(stock.Fuel/LunarEconomy.ReturnFuelKg)}";
+                    $"\nПосадочная площадка: {(outlet!=null?"подключена":"не подключена")}"+
+                    $"\nПоступление: {stock.Rate*60d:0.##} кг/мин · заправок на подключённой площадке: {launches}";
             case BuildingKind.CargoHangar:
                 return $"Материалы: {stock.Ore+stock.Refined:F1} / {HangarCapacity:F0} ед."+
                     $"\nЛунит: {stock.Ore:F1} · Концентрат: {stock.Refined:F1}";
