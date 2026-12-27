@@ -165,7 +165,7 @@ public sealed partial class MoonRushConstruction
             trackedShip.rectTransform.localRotation=Quaternion.Euler(0,0,TransferHeading(progress,arrivalMoon));
         }
 
-        if(!manifestPanel.gameObject.activeSelf && !messageHistory.gameObject.activeSelf)
+        if(!manifestPanel.gameObject.activeSelf && !JournalBlocksTravelInput())
         {
             if(Input.GetMouseButton(1) || Input.GetMouseButton(2) || Input.GetKey(KeyCode.LeftArrow) ||
                 Input.GetKey(KeyCode.RightArrow) || Input.GetKey(KeyCode.UpArrow) || Input.GetKey(KeyCode.DownArrow))

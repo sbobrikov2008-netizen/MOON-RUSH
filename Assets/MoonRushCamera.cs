@@ -28,7 +28,7 @@ public class MoonRushCamera : MonoBehaviour
 
     System.Func<Transform> followedSubject;
     Transform followed;
-    internal System.Func<bool> PointerOnUi;
+    internal System.Func<bool> PointerOnUi, InputSuspended;
 
     internal void Follow(System.Func<Transform> subject)
     {
@@ -100,6 +100,7 @@ public class MoonRushCamera : MonoBehaviour
 
     void LateUpdate()
     {
+        if(InputSuspended?.Invoke()==true) return;
         float dt = Time.unscaledDeltaTime;
         float blend = 1f - Mathf.Exp(-13f * dt);
         float rawWheel=Input.mouseScrollDelta.y;

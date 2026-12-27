@@ -318,9 +318,6 @@ public sealed partial class MoonRushConstruction
         SetCatalogOpen(false);
         expeditionSelection=selection;
         inspectionTitle.text=selection.Kind==ExpeditionObject.Wreck?"Обломки ракеты":selection.Kind==ExpeditionObject.Rocket && selection.Index==1?"Falcon 9":ExpeditionDossier.Title(selection);
-        if(selection.Kind==ExpeditionObject.Rocket &&
-            operations.ParkedExpeditionManifest(selection.Root)?.StartsWith("Falcon Heavy",System.StringComparison.Ordinal)==true)
-            inspectionTitle.text="Falcon Heavy";
         inspectionDescription.text=selection.Kind==ExpeditionObject.Wreck?operations.WreckDescription(selection.Root):selection.Kind==ExpeditionObject.Rocket?(operations.ParkedExpeditionManifest(selection.Root)??operations.ActiveRocketManifest()):
             ExpeditionDossier.Description(selection);
         inspectionPower.text="";

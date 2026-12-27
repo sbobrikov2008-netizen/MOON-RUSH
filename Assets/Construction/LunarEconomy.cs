@@ -12,10 +12,10 @@ internal static class LunarEconomy
     internal static readonly long[] CargoPrices={50_000,40_000,100_000}; // food, water, oxygen per package
     internal const long RoverPrice=8_000_000;
     internal const int FullSupportDays=10;
-    internal enum Vehicle { Falcon9, Starship, FalconHeavy }
+    internal enum Vehicle { Falcon9, Starship }
     internal enum Category { Construction, Launch, Fuel, Grant, Commerce, Salvage }
     internal static readonly (string label,long preparation,long fuel)[] Vehicles={
-        ("Falcon 9",50_000_000,15_000_000),("Starship",100_000_000,50_000_000),("Falcon Heavy",75_000_000,25_000_000)
+        ("Falcon 9",50_000_000,15_000_000),("Starship",100_000_000,50_000_000)
     };
     internal static readonly (string title,long amount)[] Grants={
         ("Первая высадка",20_000_000),("Запуск командного пункта",10_000_000),

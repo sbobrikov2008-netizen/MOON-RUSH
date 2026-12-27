@@ -540,6 +540,10 @@ internal sealed partial class LunarColonyOperations
         var rocket=models.Rocket(transform,saved.small);
         rocket.root.SetPositionAndRotation(saved.position,saved.rotation);
         rocket.exhaust.gameObject.SetActive(false);
-        parkedExpeditions.Add((rocket.root,saved.manifest,saved.small,MoonRushConstruction.SavedBuildingAt(buildings,saved.pad)));
+        string manifest=saved.manifest;
+        const string retiredVehicle="Falcon Heavy";
+        if(!saved.small && manifest?.StartsWith(retiredVehicle,StringComparison.Ordinal)==true)
+            manifest="Starship"+manifest.Substring(retiredVehicle.Length);
+        parkedExpeditions.Add((rocket.root,manifest,saved.small,MoonRushConstruction.SavedBuildingAt(buildings,saved.pad)));
     }
 }

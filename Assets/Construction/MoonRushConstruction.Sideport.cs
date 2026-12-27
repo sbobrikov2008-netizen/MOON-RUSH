@@ -835,7 +835,7 @@ public sealed partial class MoonRushConstruction
 
     void NavigateTravel(ref Vector2 goal,ref float zoom,float minimum,float maximum,Vector2 extent,bool allow)
     {
-        if(!allow || (messageHistory!=null && messageHistory.gameObject.activeSelf)) return;
+        if(!allow || JournalBlocksTravelInput()) return;
         float wheel=Input.mouseScrollDelta.y;
         if(wheel!=0f) zoom=Mathf.Clamp(zoom*Mathf.Exp(wheel*.11f),minimum,maximum);
         float speed=380f*Time.unscaledDeltaTime;

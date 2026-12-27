@@ -77,6 +77,28 @@ public sealed partial class MoonRushConstruction
         ArchiveNotice(NoticeKind.Positive,$"Центр управления полётами\nПравительство США выделило {Cash(grant.amount)}. Основание — {grant.title.ToLowerInvariant()}.");
     }
 
+    static readonly string[] GovernmentConditions=
+    {
+        "Высадить на Луне хотя бы одного члена экипажа.",
+        "Построить, подключить и запустить командный пункт.",
+        "Полностью покрыть потребность жителей выработкой кислорода.",
+        "Полностью покрыть потребность жителей добычей воды.",
+        "Полностью покрыть потребность жителей производством еды.",
+        "Покрывать все три потребности непрерывно 10 игровых суток.",
+        "Ввести в работу научную лабораторию.",
+        "Довести число живых жителей Луны до 10.",
+        "Запустить добычу лунита и фактическую переработку сырья.",
+        "Произвести первую партию ракетного топлива.",
+        "Довести число живых жителей Луны до 50.",
+        "Довести число живых жителей Луны до 100."
+    };
+    int runningIndustryStages;
+    RectTransform governmentPage;
+    TextMeshProUGUI governmentSummary;
+    readonly TextMeshProUGUI[] governmentStatuses=new TextMeshProUGUI[GovernmentConditions.Length];
+
+    bool ReceivedGrant(int index)=>(economy.grants & (1L<<index))!=0;
+
     void TickGrants(double elapsedDays)
     {
         bool lab=false, mine=false, refinery=false, fuel=false;
@@ -97,8 +119,99 @@ public sealed partial class MoonRushConstruction
         Grant(1,CommandPost()?.EffectiveWork>0f);
         Grant(2,oxygen); Grant(3,water); Grant(4,food);
         Grant(5,economy.supportedDays>=LunarEconomy.FullSupportDays);
+        runningIndustryStages=(mine?1:0)+(refinery?1:0);
         Grant(6,lab); Grant(7,staffingTotal>=10); Grant(8,mine && refinery);
         Grant(9,fuel); Grant(10,staffingTotal>=50); Grant(11,staffingTotal>=100);
+        RefreshGovernment();
+    }
+
+    void CreateGovernment()
+    {
+        governmentPage=Stretch("Госпрограмма",messageHistory,14f,12f,14f,95f);
+        Round(Fill(governmentPage,HudSurface));
+        governmentSummary=StatLabel(governmentPage,"",8,5,522,53,16,StatsMint,FontStyles.Bold);
+        var list=TravelScroll(governmentPage,6,6,6,62,out _);
+        const float rowHeight=94f;
+        for(int i=0;i<governmentStatuses.Length;i++)
+        {
+            var grant=LunarEconomy.Grants[i];
+            var row=Rect("Цель госпрограммы",list,TopLeft,TopLeft,new Vector2(0,-i*(rowHeight+6)),new Vector2(528,rowHeight));
+            Round(Fill(row,HudTile));
+            var title=StatLabel(row,grant.title,10,5,344,23,15,Light,FontStyles.Bold);
+            FitHudText(title,12,15);
+            var amount=StatLabel(row,Cash(grant.amount),358,5,159,23,15,StatsMint);
+            amount.alignment=TextAlignmentOptions.MidlineRight;
+            var condition=StatLabel(row,GovernmentConditions[i],10,31,506,30,13,Light);
+            WrapText(condition);
+            governmentStatuses[i]=StatLabel(row,"",10,62,506,26,13,Light);
+        }
+        list.sizeDelta=new Vector2(0,governmentStatuses.Length*(rowHeight+6));
+        governmentPage.gameObject.SetActive(false);
+    }
+
+    void ShowGovernment()
+    {
+        SelectJournalPage(3);
+        RefreshGovernment();
+    }
+
+    void RefreshGovernment()
+    {
+        if(governmentPage==null || !governmentPage.gameObject.activeInHierarchy) return;
+        long funding=0L;
+        int completed=0;
+        for(int i=0;i<governmentStatuses.Length;i++)
+        {
+            bool received=ReceivedGrant(i);
+            if(received)
+            {
+                completed++;
+                funding+=LunarEconomy.Grants[i].amount;
+            }
+            var status=governmentStatuses[i];
+            string text=received?"✓  Грант получен":GovernmentProgress(i);
+            if(status.text!=text) status.text=text;
+            status.color=received?StatsMint:Muted;
+        }
+        string summary=$"Получено {Cash(funding)}\nВыполнено целей {completed} / {governmentStatuses.Length}";
+        if(governmentSummary.text!=summary) governmentSummary.text=summary;
+    }
+
+    string GovernmentProgress(int index)
+    {
+        string Support(int resource)
+        {
+            if(dailyDemand[resource]<=0d) return "Ожидается прибытие экипажа";
+            double coverage=System.Math.Min(100d,100d*dailyOutput[resource]/dailyDemand[resource]);
+            return $"Покрытие потребности {System.Math.Floor(coverage):0}% / 100%";
+        }
+        return index switch
+        {
+            2=>Support(2),3=>Support(1),4=>Support(0),
+            5=>$"Поддержано непрерывно {System.Math.Min(LunarEconomy.FullSupportDays,economy.supportedDays):0.0} / {LunarEconomy.FullSupportDays} сут.",
+            0=>"Высадок с экипажем 0 / 1",
+            7=>$"Жителей {staffingTotal} / 10",8=>$"Работающих этапов {runningIndustryStages} / 2",
+            10=>$"Жителей {staffingTotal} / 50",11=>$"Жителей {staffingTotal} / 100",
+            _=>"Грант ожидает выполнения условия"
+        };
+    }
+
+    void RecommendGovernmentMilestones()
+    {
+        if(!ReceivedGrant(0)) return;
+        if(!ReceivedGrant(1))
+        {
+            Advise("finance-command",$"Подключите командный пункт к энергосети и обеспечьте его работником. За запуск действующего пункта предусмотрено {Cash(LunarEconomy.Grants[1].amount)}.");
+            return;
+        }
+        if(!ReceivedGrant(5))
+            Advise("finance-support","Обеспечьте потребности базы собственной выработкой. "+
+                $"Гранты за кислород, воду и еду составляют {Cash(LunarEconomy.Grants[2].amount)}, {Cash(LunarEconomy.Grants[3].amount)} и {Cash(LunarEconomy.Grants[4].amount)} соответственно. "+
+                $"Поддерживайте самообеспечение {LunarEconomy.FullSupportDays} суток, чтобы получить ещё {Cash(LunarEconomy.Grants[5].amount)}.");
+        if(ReceivedGrant(5) && !ReceivedGrant(7))
+            Advise("finance-crew",$"Когда жизнеобеспечение стабильно, расширьте жилые модули и доведите население базы до 10 человек. Грант составит {Cash(LunarEconomy.Grants[7].amount)}.");
+        if(ReceivedGrant(2) && ReceivedGrant(3) && ReceivedGrant(4) && !ReceivedGrant(9))
+            Advise("finance-industry",$"Следующий этап — рабочая лаборатория ({Cash(LunarEconomy.Grants[6].amount)}), добыча и переработка лунита ({Cash(LunarEconomy.Grants[8].amount)}), затем первая партия топлива ({Cash(LunarEconomy.Grants[9].amount)}).");
     }
 
     void CreateBudget(Transform canvas)
@@ -177,13 +290,7 @@ public sealed partial class MoonRushConstruction
 
     void ShowFinance()
     {
-        ClearJournalCards();
-        for(int i=0;i<journalTabs.Length;i++)
-        {
-            journalTabs[i].color=i==2?UiMint:HudTile;
-            journalTabLabels[i].color=i==2?Panel:Light;
-        }
-        financePage.gameObject.SetActive(true);
+        SelectJournalPage(2);
         RefreshFinance();
     }
 

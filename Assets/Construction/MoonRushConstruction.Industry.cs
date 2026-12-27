@@ -67,6 +67,7 @@ public sealed partial class MoonRushConstruction
         if(industry.LunariteStage==0 && industry.Samples>0 && industry.ResearchRemaining<=0f && HasResearchLab())
             Advise("lunarite-research","Откройте карточку исследовательского центра и нажмите «Исследовать». Центр изучит образцы и сможет открыть месторождение лунита.");
         UpdateColonyGuidance();
+        RecommendGovernmentMilestones();
         RefreshBuildingActions();
         RefreshInspectionPower();
     }
