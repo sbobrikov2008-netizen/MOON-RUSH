@@ -584,7 +584,7 @@ public sealed partial class MoonRushConstruction
     void ConfirmFlightCancellation()
     {
         if(!cancelFlightPanel.gameObject.activeSelf || !rocketSelected ||
-            !CanPay(Math.Max(0,quotedCancellationFee-economy.launchPreparation)) || !delivery.TryCancel()) return;
+            !CanPay(System.Math.Max(0L,quotedCancellationFee-economy.launchPreparation)) || !delivery.TryCancel()) return;
         RecordMoney("Возврат за отменённую подготовку",LunarEconomy.Category.Salvage,economy.launchPreparation);
         economy.launchPreparation=0;
         RecordMoney("Отмена рейса",LunarEconomy.Category.Launch,-quotedCancellationFee);
