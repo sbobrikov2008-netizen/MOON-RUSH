@@ -360,10 +360,9 @@ public sealed partial class MoonRushConstruction
         var title=price.label;
         TravelLabel(card,title,16,337,352,33,20,Light);
         var photo=Thumbnail(Rect("Vehicle render",card,TopLeft,TopLeft,new Vector2(16,-43),new Vector2(352,166)),
-            shuttle?ShuttleIcon:PortTexture(small?"ExpeditionVehicle":"TransferVehicle"));
-        StartCoroutine(RenderStudio(title,parent=>
+            shuttle?PortTexture("ShuttleStack"):PortTexture(small?"ExpeditionVehicle":"TransferVehicle"));
+        if(!shuttle) StartCoroutine(RenderStudio(title,parent=>
         {
-            if(shuttle) return ShuttleModels.Shuttle(parent,OperationsMaterial).root;
             var previewRocket=new LunarVehicleModels(OperationsMaterial).Rocket(parent,small);
             previewRocket.exhaust.gameObject.SetActive(false);
             return previewRocket.root;

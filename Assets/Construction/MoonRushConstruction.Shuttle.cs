@@ -117,12 +117,18 @@ public sealed partial class MoonRushConstruction
         Vector3 position=RunwayPosition(time);
         Vector3 direction=RunwayPosition(time+.04f)-RunwayPosition(time-.04f);
         direction.y=0f;
-        vehicle.root.SetPositionAndRotation(position,direction.sqrMagnitude>.000001f?
-            Quaternion.LookRotation(direction):flight.RunwayRotation);
+        Quaternion heading=direction.sqrMagnitude>.000001f?
+            Quaternion.LookRotation(direction):flight.RunwayRotation;
+        float noseUp=ShuttleLandingPitch(time,braking);
+        Quaternion flare=Quaternion.Euler(-noseUp,0f,0f);
+        // Rotate about the main wheel contact line so the aft wheels stay on the deck during rollout.
+        Vector3 mainWheels=new Vector3(0f,0f,ShuttleModels.MainGearZ);
+        vehicle.root.SetPositionAndRotation(position+heading*(mainWheels-flare*mainWheels),heading*flare);
+        vehicle.gear.gameObject.SetActive(time>=3f);
         vehicle.gear.localScale=Vector3.one;
         vehicle.gear.localPosition=Vector3.up*Mathf.Lerp(1.35f,0f,Mathf.SmoothStep(0f,1f,
             Mathf.InverseLerp(3f,7f,flight.RunwayTime)));
-        vehicle.exhaust.gameObject.SetActive(flight.RunwayTime<braking);
+        vehicle.exhaust.gameObject.SetActive(time<braking-2.1f);
         if(flight.RunwayTime<ShuttleConfiguration.ApproachSeconds) return false;
 
         var record=new SavedShuttle{id=mission.ShuttleId??mission.Flight,airportId=flight.AirportId};
@@ -152,6 +158,13 @@ public sealed partial class MoonRushConstruction
                 position.y=Mathf.Max(position.y,terrain.transform.position.y+terrain.SampleHeight(position)+.75f);
             return position;
         }
+    }
+
+    internal static float ShuttleLandingPitch(float elapsed,float touchdown)
+    {
+        float flare=Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(touchdown-2.5f,touchdown-.35f,elapsed));
+        float settle=Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(touchdown,touchdown+2.4f,elapsed));
+        return Mathf.Lerp(-3f,7f,flare)*(1f-settle);
     }
 
     void RestoreParkedShuttle(SavedShuttle save)
