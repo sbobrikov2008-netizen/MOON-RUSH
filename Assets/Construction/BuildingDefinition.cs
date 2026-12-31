@@ -19,7 +19,8 @@ public enum BuildingKind
     FuelWorks,
     FuelStorage,
     ResearchModule,
-    UnitedStatesFlag
+    UnitedStatesFlag,
+    LunarAirport
 }
 
 [CreateAssetMenu(menuName = "MOON RUSH/Building")]

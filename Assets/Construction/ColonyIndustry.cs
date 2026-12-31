@@ -430,6 +430,7 @@ internal sealed class ColonyIndustry
         foreach(var entry in stores)
         {
             if(entry.Key==null || !entry.Key.isActiveAndEnabled) continue;
+            if(resource==Resource.Ore) total+=entry.Value.Ore;
             if(resource==Resource.Refined) total+=entry.Value.Refined;
             if(resource==Resource.Fuel && entry.Key.Kind==BuildingKind.FuelStorage &&
                 (pad==null || FeedsPad(entry.Key,pad))) total+=entry.Value.Fuel;
@@ -443,6 +444,7 @@ internal sealed class ColonyIndustry
         {
             if(quantity<=0d) break;
             if(entry.Key==null || !entry.Key.isActiveAndEnabled) continue;
+            if(resource==Resource.Ore) Take(ref entry.Value.Ore,ref quantity);
             if(resource==Resource.Refined) Take(ref entry.Value.Refined,ref quantity);
             if(resource==Resource.Fuel && entry.Key.Kind==BuildingKind.FuelStorage &&
                 (pad==null || FeedsPad(entry.Key,pad))) Take(ref entry.Value.Fuel,ref quantity);

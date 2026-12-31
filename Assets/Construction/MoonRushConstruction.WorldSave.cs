@@ -35,6 +35,7 @@ public sealed partial class MoonRushConstruction
         public SavedRover[] rovers;
         public SavedWreck[] wrecks;
         public SavedRocket[] rockets;
+        public SavedShuttle[] shuttles;
     }
 
     [Serializable] sealed class SavedWorker
@@ -50,6 +51,7 @@ public sealed partial class MoonRushConstruction
     [Serializable] sealed class SavedBuilding
     {
         public BuildingKind kind;
+        public string airportId;
         public long paid;
         public Vector3 position;
         public Quaternion rotation;
@@ -83,6 +85,11 @@ public sealed partial class MoonRushConstruction
     {
         public LunarDelivery.FlightSave mission;
         public Vector2 rendezvous;
+        public bool runwayReserved;
+        public string airportId;
+        public Vector3 runway,impactStart;
+        public Quaternion runwayRotation;
+        public float runwayTime,impactTime;
     }
 
     [Serializable] sealed class SavedMessage
@@ -168,11 +175,13 @@ public sealed partial class MoonRushConstruction
             guidance=new List<string>(sentGuidance).ToArray(),
             modules=Array.ConvertAll(modules,delivery.ModuleStock),
             draft=delivery.CaptureFlight(delivery.Items),
+            shuttles=parkedShuttles.FindAll(shuttle=>shuttle.Airport!=null && placed.Contains(shuttle.Airport)).ConvertAll(shuttle=>shuttle.Save).ToArray(),
             flights=orbitalFlights.ConvertAll(flight=>new SavedFlight
-                {mission=flight.Mission.CaptureFlight(delivery.Items),rendezvous=flight.Rendezvous}).ToArray(),
+                {mission=flight.Mission.CaptureFlight(delivery.Items),rendezvous=flight.Rendezvous,runwayReserved=flight.RunwayReserved,runway=flight.Runway,airportId=flight.AirportId,
+                    runwayRotation=flight.RunwayRotation,runwayTime=flight.RunwayTime,impactStart=flight.ImpactStart,impactTime=flight.ImpactTime}).ToArray(),
             industry=industry.Capture(buildings),
             buildings=buildings.ConvertAll(site=>new SavedBuilding
-                {kind=site.Kind,position=site.transform.position,rotation=site.transform.rotation,battery=site.AssemblyEnergySpent,paid=site.PaidCost}).ToArray(),
+                {kind=site.Kind,airportId=site.AirportId,position=site.transform.position,rotation=site.transform.rotation,battery=site.AssemblyEnergySpent,paid=site.PaidCost}).ToArray(),
             workers=Array.ConvertAll(personnel.Members,member=>
             {
                 var worker=new SavedWorker
@@ -335,7 +344,17 @@ public sealed partial class MoonRushConstruction
         rocketSelected=save.rocketSelected;
         selectedForFlight=delivery.Number;
         foreach(var flight in save.flights??Array.Empty<SavedFlight>())
-            if(flight?.mission!=null) TrackOrbitalFlight(delivery.RestoreFlight(flight.mission,true),flight.rendezvous);
+            if(flight?.mission!=null)
+            {
+                var restoredFlight=TrackOrbitalFlight(delivery.RestoreFlight(flight.mission,true),flight.rendezvous);
+                restoredFlight.RunwayReserved=flight.runwayReserved;
+                restoredFlight.Runway=flight.runway;
+                restoredFlight.AirportId=flight.airportId;
+                restoredFlight.RunwayRotation=flight.runwayReserved?flight.runwayRotation:Quaternion.identity;
+                restoredFlight.RunwayTime=flight.runwayTime;
+                restoredFlight.ImpactStart=flight.impactStart;
+                restoredFlight.ImpactTime=flight.impactTime;
+            }
         for(int i=0;i<(save.messages?.Length??0);i++)
         {
             var message=save.messages[i];
@@ -366,6 +385,7 @@ public sealed partial class MoonRushConstruction
             root.SetActive(true);
             var site=root.AddComponent<BuildingInstance>();
             site.Initialize(def,BuildingStatus.Built);
+            if(site.Kind==BuildingKind.LunarAirport) site.AirportId=building.airportId??Guid.NewGuid().ToString("N");
             site.AssemblyEnergySpent=building.battery;
             site.PaidCost=building.paid;
             placed.Add(site);
@@ -374,6 +394,7 @@ public sealed partial class MoonRushConstruction
             AddIndustrySockets(site);
             ShowDepositsForMining(site);
         }
+        foreach(var shuttle in save.shuttles??Array.Empty<SavedShuttle>()) RestoreParkedShuttle(shuttle);
         foreach(var corridor in save.corridors??Array.Empty<SavedCorridor>())
         {
             if(corridor==null) continue;

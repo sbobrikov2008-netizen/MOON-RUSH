@@ -6,6 +6,39 @@ using NUnit.Framework;
 public sealed class LunarDeliveryTests
 {
     [Test]
+    public void ShuttleRejectsRoversAndOverweightSupplies()
+    {
+        const BindingFlags fields=BindingFlags.Instance|BindingFlags.NonPublic;
+        var assembly=Assembly.Load("Assembly-CSharp");
+        var type=assembly.GetType("LunarDelivery",true);
+        var cargoType=type.GetNestedType("Cargo",BindingFlags.NonPublic);
+        var mission=Activator.CreateInstance(type,true);
+        type.GetField("Shuttle",fields).SetValue(mission,true);
+        type.GetField("MassLimit",fields).SetValue(mission,40_000);
+        var stock=(IList)type.GetField("Items",fields).GetValue(mission);
+        var supply=AddCargo(21_000,1,false);
+        var rover=AddCargo(950,-1,true);
+        var adjust=type.GetMethod("Adjust",fields);
+
+        Assert.That(adjust.Invoke(mission,new[]{rover,(object)1}),Is.False);
+        Assert.That(adjust.Invoke(mission,new[]{supply,(object)1}),Is.True);
+        Assert.That(adjust.Invoke(mission,new[]{supply,(object)1}),Is.False);
+        Assert.That(type.GetProperty("VehicleName",fields).GetValue(mission),Is.EqualTo("Space Shuttle"));
+
+        object AddCargo(int mass,int resource,bool robot)
+        {
+            var item=Activator.CreateInstance(cargoType,true);
+            cargoType.GetField("Kilograms",fields).SetValue(item,mass);
+            cargoType.GetField("Supply",fields).SetValue(item,resource);
+            cargoType.GetField("Robot",fields).SetValue(item,robot);
+            var category=type.GetNestedType("Category",BindingFlags.NonPublic);
+            cargoType.GetField("Kind",fields).SetValue(item,Enum.Parse(category,"Supplies"));
+            stock.Add(item);
+            return item;
+        }
+    }
+
+    [Test]
     public void TouchdownReleasesEarthPlanningWithoutLosingLandedBuildingStock()
     {
         const BindingFlags access=BindingFlags.Instance|BindingFlags.NonPublic;

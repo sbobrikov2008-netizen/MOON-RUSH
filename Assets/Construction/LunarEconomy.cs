@@ -12,10 +12,11 @@ internal static class LunarEconomy
     internal static readonly long[] CargoPrices={50_000,40_000,100_000}; // food, water, oxygen per package
     internal const long RoverPrice=8_000_000;
     internal const int FullSupportDays=10;
-    internal enum Vehicle { Falcon9, Starship }
+    internal enum Vehicle { Falcon9, Starship, Shuttle }
     internal enum Category { Construction, Launch, Fuel, Grant, Commerce, Salvage }
     internal static readonly (string label,long preparation,long fuel)[] Vehicles={
-        ("Falcon 9",50_000_000,15_000_000),("Starship",100_000_000,50_000_000)
+        ("Falcon 9",50_000_000,15_000_000),("Starship",100_000_000,50_000_000),
+        (ShuttleConfiguration.Name,ShuttleConfiguration.FirstLaunch,0)
     };
     internal static readonly (string title,long amount)[] Grants={
         ("Первая высадка",20_000_000),("Запуск командного пункта",10_000_000),
@@ -35,7 +36,7 @@ internal static class LunarEconomy
         BuildingKind.CargoHangar=>15_000_000, BuildingKind.ScienceLab or BuildingKind.ResearchModule=>30_000_000,
         BuildingKind.MaterialsStation=>25_000_000, BuildingKind.Refinery=>35_000_000,
         BuildingKind.FuelWorks=>45_000_000, BuildingKind.FuelStorage=>8_000_000,
-        BuildingKind.DockingNode=>2_000_000, _=>0
+        BuildingKind.LunarAirport=>ShuttleConfiguration.AirportCost, BuildingKind.DockingNode=>2_000_000, _=>0
     };
 
     internal static string Dollars(long amount) =>
@@ -54,7 +55,8 @@ internal static class LunarEconomy
     [Serializable] internal sealed class ReturnFlight
     {
         public string id;
-        public int samples, refined, fuel;
+        public int samples, refined, fuel, ore;
+        public string shuttleId, airportId;
         public long revenue;
         public float elapsed, duration;
         public UnityEngine.Vector2 origin;
@@ -69,5 +71,6 @@ internal static class LunarEconomy
         public int samplesSold, nextReturn;
         public Entry[] entries;
         public ReturnFlight[] flights;
+        public List<string> reusableShuttles=new();
     }
 }

@@ -312,14 +312,16 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
                 TerrainFoundation.Add(instance, instance.GetComponent<MeshRenderer>().sharedMaterials[2])
                     .Fit(terrain, selection.kind);
             instance.name = selection.title;
-            if(selection.kind==BuildingKind.UnitedStatesFlag) instance.SetActive(true);
+            if(selection.kind is BuildingKind.UnitedStatesFlag or BuildingKind.LunarAirport) instance.SetActive(true);
             var state = instance.AddComponent<BuildingInstance>();
             state.Initialize(selection, BuildingStatus.Built);
+            if(selection.kind==BuildingKind.LunarAirport) state.AirportId=System.Guid.NewGuid().ToString("N");
             state.RequiredWorkers=CrewRequirement(selection.kind);
             state.StaffEfficiency=state.RequiredWorkers>0?0f:1f;
             placed.Add(state);
             state.PaidCost=price;
             RecordMoney(selection.title,LunarEconomy.Category.Construction,-price);
+            if(selection.kind==BuildingKind.LunarAirport) ArchiveNotice(NoticeKind.Positive,"Лунный аэропорт построен.");
             AddPortCaps(state);
             AddIndustrySockets(state);
             ShowDepositsForMining(state);
@@ -785,6 +787,7 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
         Ray ray = mapCamera.ScreenPointToRay(pointer);
         bool hasHit = Physics.Raycast(ray, out RaycastHit hit, mapCamera.farClipPlane,
             Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+        if(TryInspectShuttle(ray,hasHit?hit.distance:mapCamera.farClipPlane)) return;
         BuildingInstance building = hasHit ? hit.collider.GetComponentInParent<BuildingInstance>() : null;
         var actor = operations != null
             ? operations.Pick(ray,hasHit?hit.distance:mapCamera.farClipPlane,building)
@@ -1816,6 +1819,11 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
             if(flag.prefab!=null)
                 foreach(var mesh in flag.prefab.GetComponentsInChildren<MeshFilter>(true)) Destroy(mesh.sharedMesh);
             Destroy(flag);
+        }
+        if(catalogBuildings!=null && catalogBuildings.TryGetValue(BuildingKind.LunarAirport,out var airport))
+        {
+            if(airport.prefab!=null) Destroy(airport.prefab.GetComponent<MeshFilter>().sharedMesh);
+            Destroy(airport);
         }
         DisposeSolarSystem();
         DisposeCarrierEffects();

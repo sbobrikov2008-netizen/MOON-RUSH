@@ -111,6 +111,17 @@ public sealed partial class MoonRushConstruction
         flag.prefab=new LunarVehicleModels(OperationsMaterial).GroundFlagTemplate(transform);
         catalogBuildings.Add(flag.kind,flag);
         Add(flag.kind,0);
+        var airport=ScriptableObject.CreateInstance<BuildingDefinition>();
+        airport.kind=BuildingKind.LunarAirport;
+        airport.title="Лунный аэропорт";
+        airport.description=airport.inspectionDescription="Автономный аэропорт с посадочной полосой, терминалом и стоянкой на один шаттл.";
+        airport.footprintRadius=ShuttleConfiguration.AirportRadius;
+        airport.maximumCount=0;
+        airport.maximumSlope=2f;
+        airport.maximumRelief=.8f;
+        airport.prefab=ShuttleModels.Airport(transform,OperationsMaterial);
+        catalogBuildings.Add(airport.kind,airport);
+        Add(airport.kind,0);
         Add(BuildingKind.ScienceLab,1);
         Add(BuildingKind.MaterialsStation,1);
         Add(BuildingKind.Refinery,1);

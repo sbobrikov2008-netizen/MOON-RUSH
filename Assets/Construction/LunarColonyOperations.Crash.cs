@@ -101,10 +101,16 @@ internal sealed partial class LunarColonyOperations
     void StartEmergencyDescent()
     {
         delivery.BeginCrash();
+        impactPoint=EmergencyImpactSite();
+        rocket.root.gameObject.SetActive(true);
+        TickCrashDescent();
+    }
 
+    internal Vector3 EmergencyImpactSite()
+    {
         Vector3 size=terrain.terrainData.size;
         Vector3 origin=terrain.transform.position;
-        impactPoint=Grounded(origin+new Vector3(size.x*.51f,0,size.z*.47f));
+        Vector3 fallback=Grounded(origin+new Vector3(size.x*.51f,0,size.z*.47f));
         // Place the wreck in an open part of the valley without changing the terrain.
         for(int i=0;i<32;i++)
         {
@@ -118,11 +124,9 @@ internal sealed partial class LunarColonyOperations
                 { clear=false; break; }
             }
             if(!clear || !IsOutsideClear(site,Vector3.forward,false,null)) continue;
-            impactPoint=site;
-            break;
+            return site;
         }
-        rocket.root.gameObject.SetActive(true);
-        TickCrashDescent();
+        return fallback;
     }
 
     void TickCrashDescent()
@@ -203,6 +207,12 @@ internal sealed partial class LunarColonyOperations
             piece.gameObject.SetActive(false);
             nextWreck[i]=piece;
         }
+    }
+
+    internal void RecordShuttleImpact(Vector3 point,LunarDelivery.CrashReport report)
+    {
+        impactPoint=point;
+        CreateCrashImpact(report);
     }
 
     void CreateCrashImpact(LunarDelivery.CrashReport report)

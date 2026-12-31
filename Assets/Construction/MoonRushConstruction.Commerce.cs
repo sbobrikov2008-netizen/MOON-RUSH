@@ -8,7 +8,7 @@ public sealed partial class MoonRushConstruction
 {
     const float CommercialAscentSeconds=8f;
     RectTransform returnPanel;
-    TextMeshProUGUI returnSummary,returnStepLabel;
+    TextMeshProUGUI returnSummary,returnStepLabel,returnHeading,lastReturnCargo;
     readonly TextMeshProUGUI[] returnQuantities=new TextMeshProUGUI[4];
     readonly int[] returnAmounts=new int[4];
     readonly string[] returnNames={"Лунные образцы","Переработанное сырьё","Топливо на продажу","Своё топливо для запуска"};
@@ -22,7 +22,7 @@ public sealed partial class MoonRushConstruction
     {
         returnPanel=Rect("Обратный рейс Starship",canvas,Middle,Middle,Vector2.zero,new Vector2(560,415));
         Round(Fill(returnPanel,HudSurface));
-        StatLabel(returnPanel,"Обратный рейс Starship",20,10,480,30,22,Light,FontStyles.Bold);
+        returnHeading=StatLabel(returnPanel,"Обратный рейс Starship",20,10,480,30,22,Light,FontStyles.Bold);
         var close=Rect("Отмена",returnPanel,TopLeft,TopLeft,new Vector2(506,-9),new Vector2(40,34));
         HudButton(close,()=>returnPanel.gameObject.SetActive(false));
         Centered(close,"×",18,Light);
@@ -30,7 +30,8 @@ public sealed partial class MoonRushConstruction
         {
             int index=i;
             int y=53+i*40;
-            StatLabel(returnPanel,returnNames[i],16,y,255,31,15,Light);
+            var caption=StatLabel(returnPanel,returnNames[i],16,y,255,31,15,Light);
+            if(i==3) lastReturnCargo=caption;
             var minus=Rect("Уменьшить",returnPanel,TopLeft,TopLeft,new Vector2(274,-y),new Vector2(34,31));
             var plus=Rect("Увеличить",returnPanel,TopLeft,TopLeft,new Vector2(510,-y),new Vector2(34,31));
             HudButton(minus,()=>ChangeReturnAmount(index,-returnStep));
@@ -52,10 +53,21 @@ public sealed partial class MoonRushConstruction
         returnPanel.gameObject.SetActive(false);
     }
 
-    void OpenReturnControls()
+    ParkedShuttle ReturnShuttle=>parkedShuttles.Find(shuttle=>shuttle.Root==returnRocket && shuttle.Airport!=null);
+    BuildingInstance ReturnSite()=>ReturnShuttle?.Airport??operations?.ReturnLaunchPad(returnRocket);
+    int ReturnCapacity=>ReturnShuttle!=null?ShuttleConfiguration.PayloadKg:colonyBalance.largeMass;
+    long QuotedReturnPrice=>ReturnShuttle!=null?ShuttleConfiguration.ReturnLaunch:LunarEconomy.ReturnCost(returnAmounts[3]);
+    static float CommercialAscent(LunarEconomy.ReturnFlight flight)=>flight.shuttleId!=null?
+        ShuttleConfiguration.DepartureSeconds:CommercialAscentSeconds;
+
+    void OpenReturnControls()=>OpenReturnControls(expeditionSelection.Root);
+
+    void OpenReturnControls(Transform root)
     {
-        returnRocket=expeditionSelection.Root;
-        if(operations?.ReturnLaunchPad(returnRocket)==null) return;
+        returnRocket=root;
+        if(ReturnSite()==null) return;
+        returnHeading.text=ReturnShuttle!=null?"Обратный рейс Space Shuttle":"Обратный рейс Starship";
+        lastReturnCargo.text=ReturnShuttle!=null?"Необработанное сырьё":returnNames[3];
         Array.Clear(returnAmounts,0,returnAmounts.Length);
         returnPanel.gameObject.SetActive(true);
         returnPanel.SetAsLastSibling();
@@ -73,22 +85,23 @@ public sealed partial class MoonRushConstruction
     {
         0=>Math.Min(industry.ExportSamples,ExportSampleAllowance()),
         1=>(int)industry.ExportStock(ColonyIndustry.Resource.Refined),
-        2=>Math.Max(0,(int)industry.ExportStock(ColonyIndustry.Resource.Fuel)-returnAmounts[3]),
+        2=>Math.Max(0,(int)industry.ExportStock(ColonyIndustry.Resource.Fuel)-(ReturnShuttle!=null?0:returnAmounts[3])),
+        _ when ReturnShuttle!=null=>(int)industry.ExportStock(ColonyIndustry.Resource.Ore),
         _=>Math.Max(0,Math.Min(LunarEconomy.ReturnFuelKg,
             Math.Min((int)industry.ExportStock(ColonyIndustry.Resource.Fuel,pad),
                 (int)industry.ExportStock(ColonyIndustry.Resource.Fuel)-returnAmounts[2])))
     };
 
-    int ReturnCargoMass => returnAmounts[0]+returnAmounts[1]+returnAmounts[2];
+    int ReturnCargoMass => returnAmounts[0]+returnAmounts[1]+returnAmounts[2]+(ReturnShuttle!=null?returnAmounts[3]:0);
     long ReturnRevenue => returnAmounts[0]*LunarEconomy.SalePerKg[0]+returnAmounts[1]*LunarEconomy.SalePerKg[1]+
         returnAmounts[2]*LunarEconomy.SalePerKg[2];
 
     void ChangeReturnAmount(int index,int change)
     {
-        var pad=operations?.ReturnLaunchPad(returnRocket);
+        var pad=ReturnSite();
         if(pad==null) return;
         int maximum=AvailableForReturn(index,pad);
-        if(index<3) maximum=Math.Min(maximum,colonyBalance.largeMass-ReturnCargoMass+returnAmounts[index]);
+        if(index<3 || ReturnShuttle!=null) maximum=Math.Min(maximum,ReturnCapacity-ReturnCargoMass+returnAmounts[index]);
         returnAmounts[index]=Mathf.Clamp(returnAmounts[index]+change,0,Math.Max(0,maximum));
         RefreshReturnQuote();
     }
@@ -96,12 +109,16 @@ public sealed partial class MoonRushConstruction
     void RefreshReturnQuote()
     {
         if(returnPanel==null || !returnPanel.gameObject.activeSelf) return;
-        var pad=operations?.ReturnLaunchPad(returnRocket);
+        var pad=ReturnSite();
         if(pad==null || travelScreen!=0) {returnPanel.gameObject.SetActive(false); return;}
         for(int i=0;i<returnAmounts.Length;i++)
             returnQuantities[i].text=$"{returnAmounts[i]:N0} / {AvailableForReturn(i,pad):N0} кг";
-        long price=LunarEconomy.ReturnCost(returnAmounts[3]);
-        returnSummary.text=$"Груз {ReturnCargoMass:N0} / {colonyBalance.largeMass:N0} кг · ожидаемая выручка {Cash(ReturnRevenue)}"+
+        long price=QuotedReturnPrice;
+        returnSummary.text=ReturnShuttle!=null?
+            $"Груз {ReturnCargoMass:N0} / {ReturnCapacity:N0} кг · рейс {Cash(price)}"+
+            $"\nВыручка {Cash(ReturnRevenue)} · итог {Cash(ReturnRevenue-price)}"+
+            "\nНеобработанное сырьё перевозится без начисления выручки.":
+            $"Груз {ReturnCargoMass:N0} / {ReturnCapacity:N0} кг · ожидаемая выручка {Cash(ReturnRevenue)}"+
             $"\nПодготовка {Cash(LunarEconomy.ReturnPreparation)} · покупка топлива {Cash(price-LunarEconomy.ReturnPreparation)}"+
             $"\nИтого {Cash(price)} · остаток {Cash(flightBudget-price)}"+
             $"\nСпрос на образцы {ExportSampleAllowance():N0} кг";
@@ -110,8 +127,8 @@ public sealed partial class MoonRushConstruction
 
     void LaunchReturn()
     {
-        var pad=operations?.ReturnLaunchPad(returnRocket);
-        if(pad==null || ReturnCargoMass>colonyBalance.largeMass) return;
+        var pad=ReturnSite();
+        if(pad==null || ReturnCargoMass>ReturnCapacity) return;
         for(int i=0;i<returnAmounts.Length;i++)
             if(returnAmounts[i]>AvailableForReturn(i,pad))
             {
@@ -119,23 +136,42 @@ public sealed partial class MoonRushConstruction
                 RefreshReturnQuote();
                 return;
             }
-        long price=LunarEconomy.ReturnCost(returnAmounts[3]);
+        long price=QuotedReturnPrice;
         if(!CanPay(price)) return;
+        var shuttle=ReturnShuttle;
+        float ascent=shuttle!=null?ShuttleConfiguration.DepartureSeconds:CommercialAscentSeconds;
         var flight=new LunarEconomy.ReturnFlight
         {
             id=$"ЛЗ-{++economy.nextReturn:000}",samples=returnAmounts[0],refined=returnAmounts[1],fuel=returnAmounts[2],
-            revenue=ReturnRevenue, duration=Mathf.Max(1f,transitSeconds)+CommercialAscentSeconds,
-            origin=MoonPosition(Time.time+CommercialAscentSeconds),launchPosition=returnRocket.position,launchRotation=returnRocket.rotation
+            shuttleId=shuttle?.Save.id,airportId=shuttle?.Save.airportId,ore=shuttle!=null?returnAmounts[3]:0,
+            revenue=ReturnRevenue, duration=Mathf.Max(1f,transitSeconds)+ascent,
+            origin=MoonPosition(Time.time+ascent),launchPosition=shuttle!=null?pad.transform.position:returnRocket.position,
+            launchRotation=shuttle!=null?pad.transform.rotation:returnRocket.rotation
         };
-        if(!operations.RemoveParkedExpedition(returnRocket)) return;
+        if(shuttle!=null)
+        {
+            var exhaust=shuttle.Root.Find("Shuttle engine plumes");
+            returnVehicles.Add(flight.id,(shuttle.Root,exhaust));
+            parkedShuttles.Remove(shuttle);
+
+        }
+        else if(!operations.RemoveParkedExpedition(returnRocket)) return;
         industry.WithdrawSamples(flight.samples);
         industry.WithdrawExport(ColonyIndustry.Resource.Refined,flight.refined);
-        industry.WithdrawExport(ColonyIndustry.Resource.Fuel,returnAmounts[3],pad);
+        if(shuttle!=null) industry.WithdrawExport(ColonyIndustry.Resource.Ore,flight.ore);
+        else industry.WithdrawExport(ColonyIndustry.Resource.Fuel,returnAmounts[3],pad);
         industry.WithdrawExport(ColonyIndustry.Resource.Fuel,flight.fuel);
         commercialFlights.Add(flight);
+        if(shuttle!=null)
+        {
+            if(flight.samples+flight.refined+flight.fuel+flight.ore>0)
+                ArchiveNotice(NoticeKind.Information,$"Коммерческий груз погружен на Space Shuttle · рейс {flight.id}.");
+            ArchiveNotice(NoticeKind.Information,$"Space Shuttle отправился на Землю · рейс {flight.id}.");
+        }
         followedReturn=flight.id;
-        long savings=returnAmounts[3]*LunarEconomy.ReturnFuelPerKg;
-        RecordMoney("Запуск Starship с Луны · "+flight.id,LunarEconomy.Category.Launch,-price,
+        long savings=(shuttle!=null?0:returnAmounts[3])*LunarEconomy.ReturnFuelPerKg;
+        if(shuttle!=null) RecordMoney("Запуск Space Shuttle с Луны · "+flight.id,LunarEconomy.Category.Launch,-price);
+        else RecordMoney("Запуск Starship с Луны · "+flight.id,LunarEconomy.Category.Launch,-price,
             $"Подготовка {Cash(LunarEconomy.ReturnPreparation)}\nПолный запас топлива {Cash(LunarEconomy.ReturnFuelKg*LunarEconomy.ReturnFuelPerKg)}"+
             $"\nСобственное топливо {returnAmounts[3]:N0} кг · экономия {Cash(savings)}"+
             $"\nПокупка топлива {Cash(price-LunarEconomy.ReturnPreparation)}",savings);
@@ -147,7 +183,7 @@ public sealed partial class MoonRushConstruction
     bool CommercialPadInUse(BuildingInstance pad)
     {
         foreach(var flight in commercialFlights)
-            if(flight.elapsed<CommercialAscentSeconds &&
+            if(flight.shuttleId==null && flight.elapsed<CommercialAscentSeconds &&
                 Vector3.ProjectOnPlane(flight.launchPosition-pad.transform.position,Vector3.up).sqrMagnitude<169f)
                 return true;
         return false;
@@ -158,7 +194,7 @@ public sealed partial class MoonRushConstruction
         for(int i=commercialFlights.Count-1;i>=0;i--)
         {
             var flight=commercialFlights[i];
-            if(flight.elapsed>=CommercialAscentSeconds ||
+            if(flight.elapsed>=CommercialAscent(flight) ||
                 !LandingHazard.Overlaps(impact,landingHazardRadius,flight.launchPosition,0f)) continue;
             if(returnVehicles.TryGetValue(flight.id,out var model) && model.root!=null) Destroy(model.root.gameObject);
             returnVehicles.Remove(flight.id);
@@ -173,13 +209,31 @@ public sealed partial class MoonRushConstruction
         for(int i=commercialFlights.Count-1;i>=0;i--)
         {
             var flight=commercialFlights[i];
+            if(flight.shuttleId!=null && flight.elapsed<CommercialAscent(flight) && ShuttleAirport(flight.airportId)==null)
+            {
+                if(returnVehicles.TryGetValue(flight.id,out var lost) && lost.root!=null) Destroy(lost.root.gameObject);
+                returnVehicles.Remove(flight.id);
+                commercialFlights.RemoveAt(i);
+                RestoreCommercialCamera(flight.id);
+                ArchiveNotice(NoticeKind.Emergency,$"Рейс {flight.id} потерян: аэропорт удалён во время взлёта. Выручка не начислена.");
+                SaveWorld();
+                continue;
+            }
             flight.elapsed+=Time.deltaTime;
-            if(flight.elapsed<CommercialAscentSeconds)
+            if(flight.elapsed<CommercialAscent(flight))
             {
                 if(!returnVehicles.TryGetValue(flight.id,out var model))
                 {
-                    var rocket=new LunarVehicleModels(OperationsMaterial).Rocket(transform,false);
-                    model=(rocket.root,rocket.exhaust);
+                    if(flight.shuttleId!=null)
+                    {
+                        var shuttle=ShuttleModels.Shuttle(transform,OperationsMaterial);
+                        model=(shuttle.root,shuttle.exhaust);
+                    }
+                    else
+                    {
+                        var rocket=new LunarVehicleModels(OperationsMaterial).Rocket(transform,false);
+                        model=(rocket.root,rocket.exhaust);
+                    }
                     returnVehicles.Add(flight.id,model);
                     model.root.SetPositionAndRotation(flight.launchPosition,flight.launchRotation);
                     if(followedReturn==flight.id && travelScreen==0 && travelControls!=null)
@@ -198,8 +252,13 @@ public sealed partial class MoonRushConstruction
                     continue;
                 }
                 float time=flight.elapsed;
-                model.root.SetPositionAndRotation(flight.launchPosition+Vector3.up*(time*time*3f),flight.launchRotation);
-                model.exhaust.gameObject.SetActive(true);
+                if(flight.shuttleId!=null)
+                {
+                    PositionShuttleDeparture(flight,model.root);
+                    model.root.Find("Retractable landing gear").gameObject.SetActive(time<15.5f);
+                }
+                else model.root.SetPositionAndRotation(flight.launchPosition+Vector3.up*(time*time*3f),flight.launchRotation);
+                model.exhaust.gameObject.SetActive(flight.shuttleId==null || time>=5f);
                 continue;
             }
             if(returnVehicles.TryGetValue(flight.id,out var ascent))
@@ -212,8 +271,9 @@ public sealed partial class MoonRushConstruction
             // Remove the arrival before posting the credit so a save cannot retain a paid flight.
             commercialFlights.RemoveAt(i);
             economy.samplesSold+=flight.samples;
+            if(flight.shuttleId!=null) (economy.reusableShuttles??=new List<string>()).Add(flight.shuttleId);
             RecordMoney("Груз прибыл на Землю · "+flight.id,LunarEconomy.Category.Commerce,flight.revenue,
-                $"Образцы {flight.samples:N0} кг · концентрат {flight.refined:N0} кг · топливо {flight.fuel:N0} кг");
+                $"Образцы {flight.samples:N0} кг · концентрат {flight.refined:N0} кг · топливо {flight.fuel:N0} кг"+(flight.shuttleId!=null?$" · сырьё {flight.ore:N0} кг":""));
             ArchiveNotice(NoticeKind.Positive,$"Центр управления полётами\nРейс {flight.id} прибыл на Землю. Выручка {Cash(flight.revenue)}.");
             SaveWorld();
         }
@@ -232,16 +292,17 @@ public sealed partial class MoonRushConstruction
         int markerIndex=0;
         foreach(var flight in commercialFlights)
         {
-            if(flight.elapsed<CommercialAscentSeconds) continue;
+            if(flight.elapsed<CommercialAscent(flight)) continue;
             if(markerIndex==returnMarkers.Count)
             {
                 returnRoutes.Add(CreateTransferRoute("Обратная траектория"));
                 returnMarkers.Add(Picture(Rect("Starship → Земля",orbitalWorld,Vector2.zero,Middle,Vector2.zero,new Vector2(32f,39f)),transportIcon));
                 returnMarkers[markerIndex].raycastTarget=false;
             }
-            float progress=Mathf.Clamp01((flight.elapsed-CommercialAscentSeconds)/(flight.duration-CommercialAscentSeconds));
+            float progress=Mathf.Clamp01((flight.elapsed-CommercialAscent(flight))/(flight.duration-CommercialAscent(flight)));
             var marker=returnMarkers[markerIndex];
             var route=returnRoutes[markerIndex++];
+            marker.texture=flight.shuttleId!=null?ShuttleIcon:transportIcon;
             marker.gameObject.SetActive(true);
             route.Root.gameObject.SetActive(true);
             marker.rectTransform.anchoredPosition=TransferPoint(1f-progress,flight.origin);

@@ -158,7 +158,7 @@ public sealed partial class MoonRushConstruction
         launchRoute.Root.gameObject.SetActive(active);
         if(active)
         {
-            var icon=delivery.Small?expeditionIcon:transportIcon;
+            var icon=delivery.Shuttle?ShuttleIcon:delivery.Small?expeditionIcon:transportIcon;
             if(trackedShip.texture!=icon) ShowThumbnail(trackedShip,icon);
             float progress=delivery.Progress;
             tracker.anchoredPosition=TransferPoint(progress,arrivalMoon);

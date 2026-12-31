@@ -118,8 +118,9 @@ internal sealed class LunarDelivery
     internal event Action<BuildingKind> ModuleUsed;
     internal int Delivered => delivered.Count;
     internal int MassLimit=48000, SeatLimit=8, ModuleLimit=int.MaxValue;
-    internal bool Small;
-    internal LunarEconomy.Vehicle Vehicle=>Small?LunarEconomy.Vehicle.Falcon9:LunarEconomy.Vehicle.Starship;
+    internal bool Small, Shuttle;
+    internal string ShuttleId;
+    internal LunarEconomy.Vehicle Vehicle=>Shuttle?LunarEconomy.Vehicle.Shuttle:Small?LunarEconomy.Vehicle.Falcon9:LunarEconomy.Vehicle.Starship;
     internal string VehicleName=>LunarEconomy.Vehicles[(int)Vehicle].label;
     internal bool CanBegin=>Mass>0;
     internal int ConstructionRobots=>stock.ConstructionRobots;
@@ -141,6 +142,7 @@ internal sealed class LunarDelivery
     }
     internal bool CanAdd(Cargo item)
     {
+        if(Shuttle && (item.Robot || item.Supply<0)) return false;
         if(State!=Stage.Planning || item.Kilograms>MassLimit-Mass) return false;
         if(item.Person!=null && (!item.Person.Available || item.Count>0)) return false;
         if((item.Robot || item.Kind==Category.Crew) && Passengers+Robots*2+(item.Robot?2:1)>SeatLimit) return false;
@@ -410,7 +412,7 @@ internal sealed class LunarDelivery
         if(State is not (Stage.Unloading or Stage.Transit)) return null;
         var landed=new LunarDelivery
         {
-            State=State, Number=Number, Small=Small, Elapsed=Elapsed, HasTouchedDown=HasTouchedDown, Journey=Journey,
+            State=State, Number=Number, Small=Small, Shuttle=Shuttle, ShuttleId=ShuttleId, Elapsed=Elapsed, HasTouchedDown=HasTouchedDown, Journey=Journey,
             stock=stock, RoverBatteryKwh=RoverBatteryKwh, ColonyDay=ColonyDay,
             SupplySecondsPerDay=SupplySecondsPerDay,Ration=Ration,FlightCasualty=FlightCasualty,
             CargoUnloaded=CargoUnloaded, CargoDelivered=CargoDelivered, SuppliesLanded=SuppliesLanded,
@@ -457,6 +459,8 @@ internal sealed class LunarDelivery
         StockChanged?.Invoke();
     }
 
+    internal CrashReport RecordShuttleCrash()=>RecordLosses(false,null,"Нет доступного лунного аэропорта для завершения посадки");
+
     internal void BeginCrash()
     {
         if(!HasTouchedDown && (State==Stage.Holding || State==Stage.Landing))
@@ -493,6 +497,7 @@ internal sealed class LunarDelivery
         bool IsNewCasualty(Passenger passenger) =>
             passenger.Person?.Lost!=true && (stillAboard==null || stillAboard(passenger));
         var lossesText=new StringBuilder($"Рейс {Flight} · Сутки {(int)Math.Floor(ColonyDay)+1}\nРакета: «{VehicleName}»\nПогибших членов экипажа: {CrewManifest.FindAll(IsNewCasualty).Count}");
+        if(cause!=null) lossesText.Append("\nПричина: ").Append(cause);
         foreach(var passenger in CrewManifest)
             if(IsNewCasualty(passenger)) lossesText.Append($"\n• {passenger.Name} — {passenger.Role}");
         lossesText.Append($"\nУничтожено контейнеров: {destroyed}\nПотерянные здания: {Format(modules)}\nПотерянные ресурсы: {Format(supplies,netResources)}\nПотерянные луноходы: {lostRovers}");
@@ -574,7 +579,8 @@ internal sealed class LunarDelivery
     {
         public int number, stage, seats, modules, mass;
         public float elapsed, journey, ground, recovery;
-        public bool small;
+        public bool small, shuttle;
+        public string shuttleId;
         public int[] counts;
         public double[] remaining;
     }
@@ -584,7 +590,7 @@ internal sealed class LunarDelivery
         var save=new FlightSave
         {
             number=Number,stage=(int)State,seats=SeatLimit,modules=ModuleLimit,mass=MassLimit,
-            elapsed=Elapsed,journey=Journey,ground=GroundClock,recovery=GroundRecoveryClock,small=Small,
+            elapsed=Elapsed,journey=Journey,ground=GroundClock,recovery=GroundRecoveryClock,small=Small,shuttle=Shuttle,shuttleId=ShuttleId,
             counts=new int[catalog.Count],remaining=new double[manifest.Count]
         };
         foreach(var item in Items)
@@ -616,7 +622,7 @@ internal sealed class LunarDelivery
                     Robot=item.Robot,Kind=item.Kind,Kilograms=item.Kilograms,ResourceQuantity=item.ResourceQuantity,Image=item.Image});
         }
         for(int i=0;i<flight.Items.Count && i<(save.counts?.Length??0);i++) flight.Items[i].Count=save.counts[i];
-        flight.Number=save.number; flight.Small=save.small; flight.SeatLimit=save.seats;
+        flight.Number=save.number; flight.Small=save.small; flight.Shuttle=save.shuttle; flight.ShuttleId=save.shuttleId; flight.SeatLimit=save.seats;
         flight.MassLimit=save.mass; flight.ModuleLimit=save.modules; flight.Journey=save.journey;
         flight.State=(Stage)save.stage; flight.Elapsed=save.elapsed; flight.GroundClock=save.ground;
         flight.GroundRecoveryClock=save.recovery;

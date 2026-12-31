@@ -40,6 +40,7 @@ public sealed class BuildingInstance : MonoBehaviour
     public bool RecentlyRestored => HasPower && Time.unscaledTime-restoredAt<7f;
 
     public BuildingDefinition Definition => definition;
+    internal string AirportId;
     public BuildingKind Kind => definition.kind;
     public int Capacity => definition.capacity;
     public BuildingStatus Status => status;
@@ -48,7 +49,7 @@ public sealed class BuildingInstance : MonoBehaviour
     {
         definition = building;
         status = state;
-        if (state == BuildingStatus.Built) SetPower(building.kind is BuildingKind.LandingPad or BuildingKind.UnitedStatesFlag ?
+        if (state == BuildingStatus.Built) SetPower(building.kind is BuildingKind.LandingPad or BuildingKind.UnitedStatesFlag or BuildingKind.LunarAirport ?
             BuildingPowerStatus.Powered : BuildingPowerStatus.Disconnected);
     }
 
