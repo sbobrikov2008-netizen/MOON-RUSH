@@ -145,16 +145,15 @@ public sealed partial class MoonRushConstruction
             float roll=Mathf.Clamp01((time-braking)/(ShuttleConfiguration.ApproachSeconds-braking));
             float approach=Mathf.Clamp01(time/braking);
             // Match the touchdown velocity on both sides of the transition.
-            const float touchdownZ=-70f, approachZ=-185f;
+            const float touchdownZ=-ShuttleConfiguration.RunwayLength*.5f+13f, approachZ=touchdownZ-105f;
             float landingSpeed=2f*(ShuttleConfiguration.ParkingZ-touchdownZ)/(ShuttleConfiguration.ApproachSeconds-braking);
             float distance=touchdownZ-approachZ;
             float z=time<braking?approachZ+distance*approach+
                 (landingSpeed*braking-distance)*approach*approach*(approach-1f):
                 Mathf.Lerp(touchdownZ,ShuttleConfiguration.ParkingZ,1f-(1f-roll)*(1f-roll));
-            float x=ShuttleConfiguration.ParkingX*Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(.62f,.96f,roll));
             float height=ShuttleConfiguration.Deck+40f*(1f-approach)*(1f-approach);
-            Vector3 position=flight.Runway+flight.RunwayRotation*new Vector3(x,height,z);
-            if(z<-86f)
+            Vector3 position=flight.Runway+flight.RunwayRotation*new Vector3(0f,height,z);
+            if(z<-ShuttleConfiguration.RunwayLength*.5f)
                 position.y=Mathf.Max(position.y,terrain.transform.position.y+terrain.SampleHeight(position)+.75f);
             return position;
         }
@@ -172,7 +171,7 @@ public sealed partial class MoonRushConstruction
         if(save==null || ShuttleAirport(save.airportId) is not BuildingInstance airport) return;
         var vehicle=ShuttleModels.Shuttle(transform,OperationsMaterial);
         vehicle.root.SetPositionAndRotation(airport.transform.TransformPoint(
-            new Vector3(ShuttleConfiguration.ParkingX,ShuttleConfiguration.Deck,ShuttleConfiguration.ParkingZ)),airport.transform.rotation);
+            new Vector3(0f,ShuttleConfiguration.Deck,ShuttleConfiguration.ParkingZ)),airport.transform.rotation);
         parkedShuttles.Add(new ParkedShuttle{Save=save,Airport=airport,Root=vehicle.root});
     }
 
@@ -205,13 +204,31 @@ public sealed partial class MoonRushConstruction
 
     static void PositionShuttleDeparture(LunarEconomy.ReturnFlight flight,Transform shuttle)
     {
-        float turn=Mathf.SmoothStep(0f,1f,Mathf.Clamp01(flight.elapsed/5f)), sweep=turn*Mathf.PI;
-        float roll=Mathf.Clamp01((flight.elapsed-5f)/(ShuttleConfiguration.DepartureSeconds-5f));
-        float x=(ShuttleConfiguration.ParkingX-12f*Mathf.Sin(sweep*.5f)*Mathf.Sin(sweep*.5f))*(1f-roll);
-        float z=ShuttleConfiguration.ParkingZ+6f*Mathf.Sin(sweep)-260f*roll*roll;
-        float lift=Mathf.Max(0f,roll-.66f);
+        const float turnStart=5f, turnCenter=19f, turnRadius=2.8f;
+        const float rollStart=ShuttleConfiguration.DepartureRollStart;
+        float time=flight.elapsed;
+        float x=0f, z=ShuttleConfiguration.ParkingZ, yaw=0f, lift=0f;
+        if(time<turnStart)
+        {
+            z=Mathf.SmoothStep(ShuttleConfiguration.ParkingZ,turnCenter,time/turnStart);
+        }
+        else if(time<rollStart)
+        {
+            float sweep=Mathf.PI*Mathf.SmoothStep(0f,1f,(time-turnStart)/(rollStart-turnStart));
+            x=turnRadius*(1f-Mathf.Cos(sweep));
+            z=turnCenter-turnRadius*Mathf.Sin(sweep);
+            yaw=-sweep*Mathf.Rad2Deg;
+        }
+        else
+        {
+            float roll=Mathf.Clamp01((time-rollStart)/(ShuttleConfiguration.DepartureSeconds-rollStart));
+            x=2f*turnRadius*(1f-Mathf.SmoothStep(0f,1f,roll));
+            z=turnCenter-134f*roll*roll;
+            yaw=-180f;
+            lift=Mathf.Max(0f,roll-.56f);
+        }
         shuttle.SetPositionAndRotation(flight.launchPosition+flight.launchRotation*
-            new Vector3(x,ShuttleConfiguration.Deck+370f*lift*lift,z),
-            flight.launchRotation*Quaternion.Euler(-22f*lift,-sweep*Mathf.Rad2Deg,0f));
+            new Vector3(x,ShuttleConfiguration.Deck+210f*lift*lift,z),
+            flight.launchRotation*Quaternion.Euler(-22f*lift,yaw,0f));
     }
 }

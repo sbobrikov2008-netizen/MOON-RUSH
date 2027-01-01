@@ -6,6 +6,10 @@ internal static class ShuttleConfiguration
     // Reuse currently uses the first launch tariff until the dedicated tariff is balanced.
     internal const long RepeatLaunch=FirstLaunch;
     internal const int PayloadKg=40_000;
-    internal const float ApproachSeconds=22f, DepartureSeconds=18f;
-    internal const float AirportRadius=95f, RunwayLength=172f, RunwayWidth=46f, ParkingX=13f, ParkingZ=72f, Deck=.50f;
+    internal const float ApproachSeconds=22f, DepartureSeconds=18f, DepartureRollStart=8f;
+    internal const float RunwayLength=92f, RunwayWidth=34f, HangarLength=26f, HangarWidth=22f;
+    internal const float HangarEntrance=RunwayLength*.5f, ParkingZ=HangarEntrance+13f, Deck=.50f;
+    internal const float AirportRadius=75f;
+    internal static readonly UnityEngine.Rect AirportFootprint=new UnityEngine.Rect(
+        -RunwayWidth*.5f,-RunwayLength*.5f,RunwayWidth,RunwayLength+HangarLength);
 }

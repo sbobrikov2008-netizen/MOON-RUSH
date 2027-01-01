@@ -921,8 +921,10 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
     {
         float radius = definition.footprintRadius;
         Rect ramp = Extension(definition);
+        bool airport=definition.kind==BuildingKind.LunarAirport;
         if (!TerrainFoundation.Evaluate(terrain, definition, hit, placementFacing, ramp, out origin, out reason))
             return false;
+        if(airport) ramp=ShuttleConfiguration.AirportFootprint;
 
         if(operations!=null && operations.OccupiesExpeditionSite(origin,radius))
         {
@@ -936,7 +938,7 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
             if (item.TryGetComponent(out PressureCorridor passage))
             {
                 if (passage == replacedCorridor) continue;
-                if (!passage.Occupies(origin, radius + 3.6f) &&
+                if ((airport || !passage.Occupies(origin, radius + 3.6f)) &&
                     !RampCrossesCorridor(ramp, origin, passage)) continue;
             }
             else if (!Overlap(definition, placementFacing, item.Definition, item.transform.rotation, delta)) continue;
@@ -956,7 +958,12 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
                 foreach (Vector3 sample in pipe.Path)
                 {
                     Vector3 delta = sample - origin;
-                    if (delta.x * delta.x + delta.z * delta.z >= radius * radius) continue;
+                    if(airport)
+                    {
+                        delta=Quaternion.Inverse(placementFacing)*delta;
+                        if(!ramp.Contains(new Vector2(delta.x,delta.z))) continue;
+                    }
+                    else if (delta.x * delta.x + delta.z * delta.z >= radius * radius) continue;
                     reason = "Площадка пересекает промышленный трубопровод";
                     return false;
                 }
@@ -968,7 +975,7 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
         bool OverCable(IEnumerable<SolarPowerCable> cables, Vector3 where)
         {
             foreach (SolarPowerCable cable in cables)
-                if (cable != null && (cable.Crosses(where,radius) || RampCrossesCable(ramp,where,cable))) return true;
+                if (cable != null && (!airport && cable.Crosses(where,radius) || RampCrossesCable(ramp,where,cable))) return true;
             return false;
         }
 
@@ -1220,11 +1227,12 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
     {
         offset.y = 0f;
         float combined = first.footprintRadius + second.footprintRadius;
-        if (offset.sqrMagnitude < combined * combined) return true;
-        Rect a = Extension(first);
-        Rect b = Extension(second);
-        if (DiskIntersects(a, Quaternion.Inverse(firstFacing) * offset, second.footprintRadius) ||
-            DiskIntersects(b, Quaternion.Inverse(secondFacing) * -offset, first.footprintRadius)) return true;
+        bool airportFirst=first.kind==BuildingKind.LunarAirport, airportSecond=second.kind==BuildingKind.LunarAirport;
+        if (!airportFirst && !airportSecond && offset.sqrMagnitude < combined * combined) return true;
+        Rect a = airportFirst?ShuttleConfiguration.AirportFootprint:Extension(first);
+        Rect b = airportSecond?ShuttleConfiguration.AirportFootprint:Extension(second);
+        if ((!airportSecond && DiskIntersects(a, Quaternion.Inverse(firstFacing) * offset, second.footprintRadius)) ||
+            (!airportFirst && DiskIntersects(b, Quaternion.Inverse(secondFacing) * -offset, first.footprintRadius))) return true;
         if (a.width <= 0f || b.width <= 0f) return false;
 
         Vector3 ax = firstFacing * Vector3.right, az = firstFacing * Vector3.forward;
@@ -1342,6 +1350,12 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
 
     static Vector3[] GetPerimeter(BuildingDefinition definition)
     {
+        if(definition.kind==BuildingKind.LunarAirport)
+        {
+            Rect area=ShuttleConfiguration.AirportFootprint;
+            return new[]{new Vector3(area.xMin,.72f,area.yMin),new Vector3(area.xMin,.72f,area.yMax),
+                new Vector3(area.xMax,.72f,area.yMax),new Vector3(area.xMax,.72f,area.yMin)};
+        }
         Rect ramp = Extension(definition);
         const int samples = 64;
         var perimeter = new List<Vector3>(samples + 4);

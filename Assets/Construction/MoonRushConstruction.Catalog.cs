@@ -114,11 +114,11 @@ public sealed partial class MoonRushConstruction
         var airport=ScriptableObject.CreateInstance<BuildingDefinition>();
         airport.kind=BuildingKind.LunarAirport;
         airport.title="Лунный аэропорт";
-        airport.description=airport.inspectionDescription="Автономный аэропорт с посадочной полосой, терминалом и стоянкой на один шаттл.";
+        airport.description=airport.inspectionDescription="Посадочная полоса 92 × 34 м и ангар на один шаттл.";
         airport.footprintRadius=ShuttleConfiguration.AirportRadius;
         airport.maximumCount=0;
-        airport.maximumSlope=2f;
-        airport.maximumRelief=.8f;
+        airport.maximumSlope=6f;
+        airport.maximumRelief=2.2f;
         airport.prefab=ShuttleModels.Airport(transform,OperationsMaterial);
         catalogBuildings.Add(airport.kind,airport);
         Add(airport.kind,0);

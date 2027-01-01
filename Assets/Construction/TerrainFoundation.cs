@@ -36,7 +36,9 @@ public sealed class TerrainFoundation : MonoBehaviour
     }
 
     static readonly Footprint[] Flag={new Footprint(.35f,0,1.7f,.45f)};
-    static readonly Footprint[] Airport={new Footprint(0,0,46,172),new Footprint(29,65,21,37),new Footprint(-32,69,9,9),new Footprint(33,34,8,28)};
+    static readonly Footprint[] Airport={
+        new Footprint(0,0,ShuttleConfiguration.RunwayWidth,ShuttleConfiguration.RunwayLength),
+        new Footprint(0,ShuttleConfiguration.ParkingZ,ShuttleConfiguration.HangarWidth,ShuttleConfiguration.HangarLength)};
     static readonly Footprint[] Landing = { new Footprint(0, 0, 41.2f, 41.2f, 8) };
     static readonly Footprint[] Command =
     {

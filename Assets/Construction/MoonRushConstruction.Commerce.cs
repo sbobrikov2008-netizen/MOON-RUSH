@@ -258,7 +258,7 @@ public sealed partial class MoonRushConstruction
                     model.root.Find("Retractable landing gear").gameObject.SetActive(time<15.5f);
                 }
                 else model.root.SetPositionAndRotation(flight.launchPosition+Vector3.up*(time*time*3f),flight.launchRotation);
-                model.exhaust.gameObject.SetActive(flight.shuttleId==null || time>=5f);
+                model.exhaust.gameObject.SetActive(flight.shuttleId==null || time>=ShuttleConfiguration.DepartureRollStart);
                 continue;
             }
             if(returnVehicles.TryGetValue(flight.id,out var ascent))

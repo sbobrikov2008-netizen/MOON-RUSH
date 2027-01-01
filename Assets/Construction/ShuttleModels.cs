@@ -8,53 +8,53 @@ internal static class ShuttleModels
     {
         var root=new GameObject("Lunar Airport",typeof(MeshFilter),typeof(MeshRenderer),typeof(BoxCollider));
         root.transform.SetParent(parent,false);
-        var mesh=new ExpeditionMesh(6);
+        const float half=ShuttleConfiguration.RunwayLength*.5f;
+        const float edge=ShuttleConfiguration.RunwayWidth*.5f;
+        const float hangarHalf=ShuttleConfiguration.HangarWidth*.5f;
+        const float parking=ShuttleConfiguration.ParkingZ;
+        const float hangarDepth=ShuttleConfiguration.HangarLength;
+        const float roof=11.4f;
+        var mesh=new ExpeditionMesh(5);
         void Box(int surface,float x,float y,float z,float w,float h,float d) =>
             mesh.Box(surface,new Vector3(x,y,z),new Vector3(w,h,d),Quaternion.identity);
-        Box(0,0,.24f,0,ShuttleConfiguration.RunwayWidth,.5f,ShuttleConfiguration.RunwayLength);
-        Box(0,29,.17f,65,21,.36f,37);
-        Box(0,33,.12f,34,8,.27f,28);
-        for(int z=-78;z<=73;z+=9) Box(1,0,.502f,z,.30f,.02f,4.2f);
+        Box(0,0,.25f,0,edge*2,.50f,half*2);
+        Box(0,0,.25f,parking,hangarHalf*2,.50f,hangarDepth);
+        for(float z=-half+6;z<half-4;z+=7) Box(1,0,.512f,z,.26f,.02f,3.5f);
         foreach(int side in new[]{-1,1})
         {
-            Box(1,side*21f,.502f,0,.18f,.02f,164);
-            for(int z=-80;z<=80;z+=8)
-            {
-                Box(2,side*22.2f,.55f,z,.48f,.23f,.58f);
-                Box(3,side*22.2f,.69f,z,.34f,.13f,.46f);
-            }
-            for(int mark=0;mark<5;mark++) Box(1,side*(3+mark*2.7f),.51f,-80,.8f,.025f,5.3f);
+            Box(1,side*(edge-1.4f),.51f,0,.15f,.02f,half*2-2);
+            for(float z=-half+3;z<half;z+=6)
+                Box(3,side*(edge-.55f),.57f,z,.27f,.12f,.40f);
+            for(int mark=0;mark<4;mark++)
+                Box(1,side*(2.5f+mark*2.1f),.51f,-half+2.8f,.62f,.02f,3.5f);
+
+            Box(2,side*(hangarHalf-.32f),5.8f,parking,.64f,10.6f,hangarDepth);
+            for(float z=parking-11;z<=parking+11;z+=4.4f)
+                Box(4,side*(hangarHalf+.04f),5.8f,z,.10f,10.6f,.24f);
+            Box(4,side*(hangarHalf-.37f),5.8f,half+.36f,.74f,10.6f,.74f);
+            Box(3,side*(hangarHalf-.80f),9.5f,half+.19f,.25f,.45f,.30f);
+            Box(1,side*9.6f,.51f,parking,.15f,.02f,24.5f);
         }
-        Box(2,34,2.1f,59,12,4,19);
-        Box(1,34,4.16f,59,13,.44f,20);
-        for(int bay=-1;bay<=1;bay++)
-        {
-            Box(4,27.94f,2.1f,59+bay*5.7f,.2f,2.7f,4.8f);
-            for(int panel=0;panel<5;panel++) Box(2,27.80f,1.05f+panel*.51f,59+bay*5.7f,.12f,.09f,4.8f);
-        }
-        Box(2,-32,4.7f,69,5.1f,9.3f,5.4f);
-        Box(1,-32,9.6f,69,8.2f,.6f,7.7f);
-        Box(4,-32,11.1f,69,7.6f,2.5f,7f);
-        Box(1,-32,12.65f,69,8.2f,.52f,7.7f);
-        mesh.Tube(2,new Vector3(-32,13,69),new Vector3(-32,17,69),.10f,.06f,8);
-        Box(3,-32,17.1f,69,.30f,.3f,.30f);
-        for(int i=0;i<5;i++)
-        {
-            float x=26+i%2*4.8f,z=76+i/2*3.1f;
-            Box(i%2==0?2:5,x,1.3f,z,4.1f,2.2f,2.7f);
-            for(int rib=-1;rib<=1;rib++) Box(1,x+rib*1.35f,1.3f,z-1.37f,.09f,2.18f,.07f);
-        }
-        Box(5,27,1.2f,46,3.8f,1.65f,2.6f);
-        Box(2,27,3.15f,44.7f,.6f,4.6f,.68f);
-        Box(2,27,4.6f,42.7f,.54f,.5f,4.6f);
-        root.GetComponent<MeshFilter>().sharedMesh=mesh.Build("Lunar Airport · runway, apron and terminal");
+        Box(2,0,5.8f,parking+hangarDepth*.5f-.35f,hangarHalf*2,10.6f,.7f);
+        Box(4,0,roof,parking,hangarHalf*2,.70f,hangarDepth);
+        Box(4,0,10.8f,half+.32f,hangarHalf*2,.9f,.64f);
+        for(float x=-8f;x<=8f;x+=4f)
+            Box(2,x,roof+.39f,parking,.14f,.09f,hangarDepth);
+        root.GetComponent<MeshFilter>().sharedMesh=mesh.Build("Lunar Airport · runway and single shuttle hangar");
         root.GetComponent<MeshRenderer>().sharedMaterials=new[]{
-            material("Airport basalt deck",new Color(.115f,.135f,.16f)),material("Airport white markings",new Color(.82f,.86f,.86f)),
-            material("Airport graphite frame",new Color(.28f,.33f,.38f)),Glow(material,"Airport guidance lights",new Color(.30f,.95f,.77f)),
-            material("Airport tower glazing",new Color(.085f,.28f,.38f)),material("Airport industrial marking",new Color(.8f,.46f,.16f))};
+            material("Airport basalt deck",new Color(.115f,.135f,.16f)),
+            material("Airport white markings",new Color(.82f,.86f,.86f)),
+            material("Airport graphite frame",new Color(.28f,.33f,.38f)),
+            Glow(material,"Airport guidance lights",new Color(.30f,.95f,.77f)),
+            material("Airport aluminum cladding",new Color(.56f,.61f,.64f))};
         var collider=root.GetComponent<BoxCollider>();
-        collider.center=new Vector3(0,.23f,0);
-        collider.size=new Vector3(46,.46f,172);
+        collider.center=new Vector3(0,.25f,0);
+        collider.size=new Vector3(edge*2,.50f,half*2);
+        var hangarFloor=new GameObject("Hangar deck",typeof(BoxCollider));
+        hangarFloor.transform.SetParent(root.transform,false);
+        var floor=hangarFloor.GetComponent<BoxCollider>();
+        floor.center=new Vector3(0,.25f,parking);
+        floor.size=new Vector3(hangarHalf*2,.50f,hangarDepth);
         root.SetActive(false);
         return root;
     }
@@ -133,10 +133,12 @@ internal static class ShuttleModels
         mesh.Quad(1,finLeading-finThickness,finTip-finThickness,finTip+finThickness,finLeading+finThickness);
         mesh.Quad(1,finTip-finThickness,finTipTrailing-finThickness,finTipTrailing+finThickness,finTip+finThickness);
         mesh.Quad(1,finTipTrailing-finThickness,finTrailing-finThickness,finTrailing+finThickness,finTipTrailing+finThickness);
-        foreach(float x in new[]{-1.48f,0f,1.48f})
+        foreach(float x in new[]{-1.19f,1.19f})
         {
-            mesh.Tube(1,new Vector3(x,3,-6.73f),new Vector3(x,3,-8.22f),.42f,.74f,16);
-            mesh.Tube(2,new Vector3(x,3,-8.21f),new Vector3(x,3,-8.43f),.74f,.60f,16);
+            mesh.Tube(0,new Vector3(x,3,-4.6f),new Vector3(x,3,-7.43f),.48f,1.01f,24);
+            mesh.Tube(1,new Vector3(x,3,-7.20f),new Vector3(x,3,-8.18f),.51f,.84f,24);
+            mesh.Tube(2,new Vector3(x,3,-8.18f),new Vector3(x,3,-8.27f),.85f,.80f,24);
+            mesh.Tube(1,new Vector3(x,3,-8.27f),new Vector3(x,3,-7.51f),.80f,.46f,24);
         }
         Part(root,"Shuttle airframe",mesh,new[]{skin,dark,mint,glass,white,red,blue});
         var gearMesh=new ExpeditionMesh(2);
@@ -147,8 +149,8 @@ internal static class ShuttleModels
         }
         var gear=Part(root,"Retractable landing gear",gearMesh,new[]{skin,dark});
         var plume=new ExpeditionMesh(1);
-        foreach(float x in new[]{-1.48f,0f,1.48f})
-            plume.Tube(0,new Vector3(x,3,-8.30f),new Vector3(x,3,-14.5f),.56f,.03f,12);
+        foreach(float x in new[]{-1.19f,1.19f})
+            plume.Tube(0,new Vector3(x,3,-8.24f),new Vector3(x,3,-14.5f),.56f,.03f,12);
         var exhaust=Part(root,"Shuttle engine plumes",plume,new[]{Glow(material,"Shuttle thrust",new Color(.36f,.61f,1f))});
         exhaust.gameObject.SetActive(false);
         return (root,exhaust,gear);
