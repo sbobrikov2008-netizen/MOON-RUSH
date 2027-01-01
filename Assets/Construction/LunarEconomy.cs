@@ -27,6 +27,13 @@ internal static class LunarEconomy
         ("50 жителей",100_000_000),("100 жителей",200_000_000)
     };
 
+    // Temporary playtest switch. The published economy tables stay available for normal play.
+    internal static readonly bool FreeConstructionForPlaytests=true;
+    internal static long ConstructionPrice(BuildingKind kind) =>
+        FreeConstructionForPlaytests?0L:Structure(kind);
+    internal static long ConstructionRate(long normalRate) =>
+        FreeConstructionForPlaytests?0L:normalRate;
+
     internal static long Structure(BuildingKind kind) => kind switch
     {
         BuildingKind.LandingPad=>15_000_000, BuildingKind.CommandPost=>25_000_000,

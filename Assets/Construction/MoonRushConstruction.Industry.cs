@@ -211,7 +211,7 @@ public sealed partial class MoonRushConstruction
             feedback.text="Маршрут не проходит между сооружениями";
             return;
         }
-        long price=RouteCost(route,conveyorMode?LunarEconomy.ConveyorPerMeter:LunarEconomy.PipePerMeter);
+        long price=RouteCost(route,LunarEconomy.ConstructionRate(conveyorMode?LunarEconomy.ConveyorPerMeter:LunarEconomy.PipePerMeter));
         if(hit!=quotedPipeTarget)
         {
             quotedPipeTarget=hit;

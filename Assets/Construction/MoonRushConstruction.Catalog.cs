@@ -377,7 +377,7 @@ public sealed partial class MoonRushConstruction
         return CatalogText(definition.inspectionDescription??definition.description)+"\n\n"+
             (definition.solarCapacityKw>0?"Выработка электроэнергии: до ":"Потребление электроэнергии: ")+energy+
             $"\nРаботники: {workers}"+(definition.capacity>0?$"\nВместимость: {definition.capacity}"+(kind==BuildingKind.FuelStorage?" кг":""):"")+
-            $"\nСтоимость: {(kind==BuildingKind.PressureCorridor?Cash(LunarEconomy.CorridorPerMeter)+"/м":Cash(LunarEconomy.Structure(kind)))}"+
+            $"\nСтоимость: {(kind==BuildingKind.PressureCorridor?Cash(LunarEconomy.ConstructionRate(LunarEconomy.CorridorPerMeter))+"/м":Cash(LunarEconomy.ConstructionPrice(kind)))}"+
             (production!=null?$"\nПроизводство: {production}":"")+"\n"+conditions+"\n"+CatalogText(definition.characteristics);
     }
 

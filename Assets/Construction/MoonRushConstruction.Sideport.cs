@@ -15,9 +15,14 @@ public sealed partial class MoonRushConstruction
     RawImage gantryArm, upperBridge, hoist, liftCrate, cargoTrolley, cargoTruck, forklift, forkTines, forkMast, fuelLine, ignitionGlow;
     RawImage hatchApproachCrate;
     RawImage shuttleTank, shuttleLeftBooster, shuttleRightBooster;
-    const float ShuttleStackScale=.82f, ShuttleBoosterOffset=98f*ShuttleStackScale;
+    // All launch artwork is rendered with one camera and cropped around each separable part.
+    const float ShuttleRenderScale=.423f, ShuttleBoosterOffset=133f*ShuttleRenderScale;
+    static readonly Vector2 ShuttleTankBase=new Vector2(0f,11f)*ShuttleRenderScale;
+    static readonly Vector2 ShuttleLeftBase=new Vector2(-118.5f,-7f)*ShuttleRenderScale;
+    static readonly Vector2 ShuttleRightBase=new Vector2(118.5f,-7f)*ShuttleRenderScale;
+    static readonly Vector2 ShuttleOrbiterBase=new Vector2(-6f,-9f)*ShuttleRenderScale;
     const float ShuttleBoosterRelease=10.6f, ShuttleTankRelease=12.4f;
-    static readonly float[] ShuttleNozzles={-17f,0f,17f};
+    static readonly float[] ShuttleNozzles={-27f,-4f,23f};
     readonly RawImage[] exhaustWash=new RawImage[2];
     RawImage boardingCrew, lowerFuelSocket;
     RawImage towerNumber;
@@ -157,9 +162,9 @@ public sealed partial class MoonRushConstruction
             Vector2.zero,new Vector2(6f,8f));
         lowerFuelSocket.color=new Color32(143,164,177,255);
         orbitalStage=RocketPart("OrbitalStage","Orbital insertion stage",OrbitalLength);
-        shuttleTank=PortObject(sideportWorld,"ShuttleTank","Shuttle external tank",LaunchFoot,new Vector2(110,500)*ShuttleStackScale);
-        shuttleLeftBooster=PortObject(sideportWorld,"ShuttleBooster","Shuttle left booster",LaunchFoot,new Vector2(60,380)*ShuttleStackScale);
-        shuttleRightBooster=PortObject(sideportWorld,"ShuttleBooster","Shuttle right booster",LaunchFoot,new Vector2(60,380)*ShuttleStackScale);
+        shuttleTank=PortObject(sideportWorld,"ShuttleTank","Shuttle external tank",LaunchFoot,new Vector2(176,953)*ShuttleRenderScale);
+        shuttleLeftBooster=PortObject(sideportWorld,"ShuttleBooster","Shuttle left booster",LaunchFoot,new Vector2(111,762)*ShuttleRenderScale);
+        shuttleRightBooster=PortObject(sideportWorld,"ShuttleBoosterRight","Shuttle right booster",LaunchFoot,new Vector2(111,762)*ShuttleRenderScale);
         transferVehicle=RocketPart("TransferVehicle","Transfer vehicle",180*StageScale);
         largeShipSprite=PortTexture("TransferVehicle");
         smallShipSprite=PortTexture("ExpeditionVehicle");
@@ -396,13 +401,13 @@ public sealed partial class MoonRushConstruction
         bool shuttleVisible=launchVisible && delivery.Shuttle;
         float tankAge=Mathf.Max(0f,seconds-ShuttleTankRelease);
         float boosterAge=Mathf.Max(0f,seconds-ShuttleBoosterRelease);
-        Pose(shuttleTank,climb+new Vector2(0f,-18f*tankAge*tankAge),shuttleVisible,-6f*tankAge);
-        Pose(shuttleLeftBooster,climb+Vector2.left*ShuttleBoosterOffset+
+        Pose(shuttleTank,climb+ShuttleTankBase+new Vector2(0f,-18f*tankAge*tankAge),shuttleVisible,-6f*tankAge);
+        Pose(shuttleLeftBooster,climb+ShuttleLeftBase+
             Drift(seconds,ShuttleBoosterRelease,-1f),shuttleVisible,-14f*boosterAge);
-        Pose(shuttleRightBooster,climb+Vector2.right*ShuttleBoosterOffset+
+        Pose(shuttleRightBooster,climb+ShuttleRightBase+
             Drift(seconds,ShuttleBoosterRelease,1f),shuttleVisible,14f*boosterAge);
-        if(delivery.Shuttle) transferVehicle.rectTransform.sizeDelta=new Vector2(320,334)*ShuttleStackScale;
-        Pose(transferVehicle,delivery.Shuttle?climb:shipOrigin,launchVisible,0);
+        if(delivery.Shuttle) transferVehicle.rectTransform.sizeDelta=new Vector2(412,631)*ShuttleRenderScale;
+        Pose(transferVehicle,delivery.Shuttle?climb+ShuttleOrbiterBase:shipOrigin,launchVisible,0);
         earthShipFlag.gameObject.SetActive(!delivery.Small && !delivery.Shuttle);
         float glow=thrust*(1-Ease(0,1,2.7f,6.5f,ignition));
         Pose(ignitionGlow,new Vector2(763,PadSurface),glow>.001f,0);
@@ -417,7 +422,7 @@ public sealed partial class MoonRushConstruction
             if(delivery.Shuttle)
             {
                 active=launchVisible && ignition>=0 && (i<3 || i>=4 && seconds<ShuttleBoosterRelease);
-                float offset=i<3?ShuttleNozzles[i]*ShuttleStackScale:i==4?-ShuttleBoosterOffset:ShuttleBoosterOffset;
+                float offset=i<3?ShuttleNozzles[i]*ShuttleRenderScale:i==4?-ShuttleBoosterOffset:ShuttleBoosterOffset;
                 nozzle=climb+new Vector2(offset,0f);
             }
             float pulse=1f+.07f*Mathf.Sin(now*24f+i*2.1f);
@@ -669,7 +674,7 @@ public sealed partial class MoonRushConstruction
         float connected=servicing?(phase==LunarDelivery.GroundPhase.Connect?Ease(0,1,0,1,progress):
             evacuation?Ease(1,0,0,.38f,progress):1f):0f;
         float couplingY=shuttle?221f:ServiceHeight(328f,small);
-        float couplingX=LaunchCenter+(shuttle?53f*ShuttleStackScale:45.5f*StageScale*(small?FalconBeam:1f));
+        float couplingX=LaunchCenter+(shuttle?82f*ShuttleRenderScale:45.5f*StageScale*(small?FalconBeam:1f));
         const float hingeX=887f;
         const float connectorInset=4f/160f;
         fuelLine.rectTransform.sizeDelta=new Vector2((hingeX-couplingX)/(1f-connectorInset),20f);

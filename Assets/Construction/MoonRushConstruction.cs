@@ -299,7 +299,7 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
             feedback.text=$"Эффективность добычи: {MiningEfficiency(origin):P0} · "+feedback.text;
         if(click && !valid && !string.IsNullOrEmpty(reason))
             Notify(NoticeKind.Warning,"Невозможно построить сооружение. "+reason);
-        long price=LunarEconomy.Structure(selection.kind);
+        long price=LunarEconomy.ConstructionPrice(selection.kind);
         feedback.text+=" · "+Cash(price);
         if (valid && click && Available(selection) && CanPay(price))
         {
@@ -423,7 +423,7 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
             return;
         }
 
-        long price=RouteCost(route,LunarEconomy.CorridorPerMeter);
+        long price=RouteCost(route,LunarEconomy.ConstructionRate(LunarEconomy.CorridorPerMeter));
         feedback.text = $"Левый клик — построить переход за {Cash(price)} · Esc — отмена";
         if (!click || !CanPay(price)) return;
 
@@ -1270,7 +1270,7 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
 
     void Select(BuildingDefinition definition)
     {
-        if(definition.kind!=BuildingKind.PressureCorridor && !CanPay(LunarEconomy.Structure(definition.kind))) return;
+        if(definition.kind!=BuildingKind.PressureCorridor && !CanPay(LunarEconomy.ConstructionPrice(definition.kind))) return;
         if(!RequireConstructionCrew()) return;
         if (!Available(definition))
         {
@@ -1434,10 +1434,10 @@ public sealed partial class MoonRushConstruction : MonoBehaviour
         {
             bool available=Available(entry.Key);
             entry.Value.button.interactable=true;
-            long cost=LunarEconomy.Structure(entry.Key.kind);
+            long cost=LunarEconomy.ConstructionPrice(entry.Key.kind);
             bool affordable=flightBudget>=cost;
             entry.Value.status.text=!available?"Установлено":entry.Key.kind==BuildingKind.PressureCorridor?
-                Cash(LunarEconomy.CorridorPerMeter)+"/м":affordable?Cash(cost):Cash(cost)+" · нет средств";
+                Cash(LunarEconomy.ConstructionRate(LunarEconomy.CorridorPerMeter))+"/м":affordable?Cash(cost):Cash(cost)+" · нет средств";
             entry.Value.status.color=affordable?Light:StatsRed;
         }
     }

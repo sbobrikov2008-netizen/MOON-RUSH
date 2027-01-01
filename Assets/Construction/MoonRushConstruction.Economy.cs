@@ -385,7 +385,7 @@ public sealed partial class MoonRushConstruction
         }
         var pending=cableQuotes[0];
         cableQuoteText.text=$"Кабель · {pending.source.Definition.title} → {pending.target.Definition.title}"+
-            $"\nСтоимость {Cash(RouteCost(pending.route,LunarEconomy.CablePerMeter))} · предложений {cableQuotes.Count}";
+            $"\nСтоимость {Cash(RouteCost(pending.route,LunarEconomy.ConstructionRate(LunarEconomy.CablePerMeter)))} · предложений {cableQuotes.Count}";
     }
 
     void RequestCableRemoval(BuildingInstance site)
@@ -428,7 +428,7 @@ public sealed partial class MoonRushConstruction
         RefreshCableQuote();
         if(cableQuotes.Count==0 || travelScreen!=0) return;
         var pending=cableQuotes[0];
-        long price=RouteCost(pending.route,LunarEconomy.CablePerMeter);
+        long price=RouteCost(pending.route,LunarEconomy.ConstructionRate(LunarEconomy.CablePerMeter));
         if(!CanPay(price)) return;
         var installed=SolarPowerCable.Install(pending.source,pending.target,pending.route);
         installed.PaidCost=price;
